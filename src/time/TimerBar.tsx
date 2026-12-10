@@ -1,0 +1,131 @@
+import { Play, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { type Entry, type Project, timeApi } from "./api";
+import { formatElapsed } from "./logic";
+import { ProjectSelect } from "./parts";
+
+/** Time since `since`, counting every second while the window is visible. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === "visible") setNow(Date.now());
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [since]);
+  return <>{formatElapsed(now - since)}</>;
+}
+
+interface Props {
+  /** The user's running entry, if any. */
+  running: Entry | null;
+  projects: Project[];
+  /** Something changed in the record: load it again. */
+  onChanged: () => void;
+  onError: (e: unknown) => void;
+}
+
+/**
+ * The user's timer. Stopped, it takes a project and a description and starts. Running, it shows
+ * the elapsed time, and the same two fields edit the running entry.
+ */
+export function TimerBar({ running, projects, onChanged, onError }: Props) {
+  const [project, setProject] = useState<number | null>(null);
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const typing = useRef(false);
+  const runningId = running?.id ?? null;
+
+  // The fields follow the running entry (also when something else changed it), except while
+  // the description is being typed.
+  useEffect(() => {
+    if (!running) return;
+    setProject(running.project_id);
+    if (!typing.current) setDescription(running.description);
+  }, [runningId, running?.project_id, running?.description]);
+
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    // A stopped timer leaves the project for the next start and clears the description.
+    if (wasRunning.current && runningId === null) setDescription("");
+    wasRunning.current = runningId !== null;
+  }, [runningId]);
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await action();
+      onError("");
+      onChanged();
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const start = () => run(() => timeApi.timerStart(project, description.trim()));
+  const stop = () => run(() => timeApi.timerStop());
+
+  const commitDescription = () => {
+    typing.current = false;
+    if (running && description.trim() !== running.description) {
+      run(() => timeApi.entryUpdate(running.id, { description: description.trim() }));
+    }
+  };
+
+  const changeProject = (id: number | null) => {
+    setProject(id);
+    if (running) run(() => timeApi.entryUpdate(running.id, { project_id: id }));
+  };
+
+  return (
+    <form
+      className="timer"
+      aria-label="Timer"
+      data-running={running ? "true" : "false"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (running) commitDescription();
+        else start();
+      }}
+    >
+      <ProjectSelect projects={projects} value={project} onChange={changeProject} label="Project of the timer" />
+      <input
+        type="text"
+        className="timer-description"
+        aria-label="What are you working on"
+        placeholder="What are you working on?"
+        maxLength={500}
+        value={description}
+        onChange={(e) => {
+          typing.current = true;
+          setDescription(e.target.value);
+        }}
+        onBlur={commitDescription}
+      />
+      {running ? (
+        <>
+          <span className="timer-elapsed" role="timer" aria-label="Elapsed time" data-since={running.start_ts}>
+            <Elapsed since={running.start_ts} />
+          </span>
+          <button type="button" className="primary-button timer-button" data-timer="stop" disabled={busy} onClick={stop}>
+            <Square size={14} />
+            <span>Stop</span>
+          </button>
+        </>
+      ) : (
+        <button type="submit" className="primary-button timer-button" data-timer="start" disabled={busy}>
+          <Play size={15} />
+          <span>Start</span>
+        </button>
+      )}
+    </form>
+  );
+}

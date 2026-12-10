@@ -104,9 +104,21 @@ export interface ArchiveInfo {
   version: string;
 }
 
-const inTauri = "__TAURI_INTERNALS__" in window;
+/** `pause` and `resume` act on screenshots and time tracking together. */
+export type RecorderCommand =
+  | "pause"
+  | "resume"
+  | "pause_screenshots"
+  | "resume_screenshots"
+  | "pause_tracking"
+  | "resume_tracking"
+  | "exit";
 
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+// Unit tests import this module without a window.
+const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** Run a backend command; in the browser preview during development, its sample counterpart. */
+export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (inTauri) return invoke<T>(command, args);
   if (import.meta.env.DEV) {
     // Browser preview during development: sample data instead of the Rust backend.
@@ -121,7 +133,7 @@ export const api = {
   defaultSettings: () => call<Settings>("default_settings"),
   saveSettings: (settings: Settings) => call<Settings>("save_settings", { settings }),
   recorderStatus: () => call<Status | null>("recorder_status"),
-  recorderCommand: (command: "pause" | "resume" | "exit") =>
+  recorderCommand: (command: RecorderCommand) =>
     call<Status | null>("recorder_command", { command }),
   startRecorder: () => call<void>("start_recorder"),
   listDays: () => call<DaySummary[]>("list_days"),

@@ -2,6 +2,7 @@
 //! `src/api.ts` mirrors the commands and types here; change both together.
 
 mod autostart;
+mod time_commands;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -86,6 +87,10 @@ fn recorder_command(command: String) -> Result<Option<Status>, String> {
     let request = match command.as_str() {
         "pause" => Request::Pause,
         "resume" => Request::Resume,
+        "pause_screenshots" => Request::PauseScreenshots,
+        "resume_screenshots" => Request::ResumeScreenshots,
+        "pause_tracking" => Request::PauseTracking,
+        "resume_tracking" => Request::ResumeTracking,
         "exit" => Request::Exit,
         other => return Err(format!("unknown command {other}")),
     };
@@ -197,6 +202,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(time_commands::TimeState::default())
         .register_asynchronous_uri_scheme_protocol("shot", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             let path = request.uri().path().to_string();
@@ -231,6 +237,27 @@ pub fn run() {
             get_autostart,
             set_autostart,
             open_archive_folder,
+            time_commands::time_spans,
+            time_commands::time_projects,
+            time_commands::time_project_create,
+            time_commands::time_project_update,
+            time_commands::time_project_delete,
+            time_commands::time_entries,
+            time_commands::time_timer_start,
+            time_commands::time_timer_stop,
+            time_commands::time_running,
+            time_commands::time_entry_add,
+            time_commands::time_entry_update,
+            time_commands::time_entry_delete,
+            time_commands::time_rules,
+            time_commands::time_rule_create,
+            time_commands::time_rule_update,
+            time_commands::time_rule_delete,
+            time_commands::time_activity_summary,
+            time_commands::time_entry_summary,
+            time_commands::time_entry_summary_by_day,
+            time_commands::time_daily_totals,
+            time_commands::time_suggestions,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the viewer");

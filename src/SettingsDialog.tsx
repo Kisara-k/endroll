@@ -72,6 +72,8 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
   const [draft, setDraft] = useState<Settings>(settings);
   const [excluded, setExcluded] = useState(settings.excluded_apps.join(", "));
   const [autostart, setAutostart] = useState<boolean | null>(null);
+  // Whole minutes read as minutes, anything else as seconds.
+  const [idleUnit, setIdleUnit] = useState<"min" | "s">(settings.idle_after_s % 60 === 0 ? "min" : "s");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const panel = useRef<HTMLDivElement | null>(null);
@@ -245,6 +247,41 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
                 spellCheck={false}
                 onChange={(e) => setExcluded(e.target.value)}
               />
+            </Row>
+          </div>
+
+          <h2 className="group-title">Time tracking</h2>
+          <div className="card" data-settings="time-tracking">
+            <Row
+              label="Record activity"
+              hint="Which application and window was in front, from when to when. Excluded applications are recorded without name or title."
+            >
+              <Switch label="Record activity" checked={draft.track_activity} onChange={(v) => set("track_activity", v)} />
+            </Row>
+            <Row label="Idle after" hint="Without input for this long you count as away. The period then ends at your last input.">
+              <div className="number-field">
+                <input
+                  type="number"
+                  aria-label="Idle after"
+                  value={idleUnit === "min" ? Math.round((draft.idle_after_s / 60) * 10) / 10 : draft.idle_after_s}
+                  min={idleUnit === "min" ? 0.5 : 30}
+                  max={idleUnit === "min" ? 60 : 3600}
+                  step={idleUnit === "min" ? 0.5 : 10}
+                  style={{ width: "7ch" }}
+                  onChange={(e) => set("idle_after_s", Math.round(Number(e.target.value) * (idleUnit === "min" ? 60 : 1)))}
+                />
+                <select aria-label="Unit of the idle time" value={idleUnit} onChange={(e) => setIdleUnit(e.target.value as "min" | "s")}>
+                  <option value="min">minutes</option>
+                  <option value="s">seconds</option>
+                </select>
+              </div>
+            </Row>
+            <Row label="Keep activity for" hint="Older activity periods are deleted. Entries, projects and rules are always kept. Set 0 to keep everything.">
+              <NumberField label="Keep activity for" value={draft.activity_retention_days} unit="days" max={36500}
+                onChange={(v) => set("activity_retention_days", v)} />
+            </Row>
+            <Row label="Agents may read window titles" hint="Off, agents see applications and times only. Agents never get screenshots.">
+              <Switch label="Agents may read window titles" checked={draft.agent_window_titles} onChange={(v) => set("agent_window_titles", v)} />
             </Row>
           </div>
 
