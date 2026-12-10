@@ -502,6 +502,7 @@ name = "chronicle-viewer"
 version = "0.1.0"
 dependencies = [
  "ch-core",
+ "ch-time",
  "serde",
  "serde_json",
  "tauri",
