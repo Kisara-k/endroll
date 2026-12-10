@@ -37,6 +37,30 @@ const result = await evaluate(`(async () => {
   const text = (sel) => document.querySelector(sel)?.textContent?.trim() ?? null;
   const out = {};
   await sleep(1500);
+  // The viewer opens on Time: read that screen first, then switch to Screenshots.
+  const view = (name) => document.querySelector('.segmented button[data-view="' + name + '"]');
+  view("time")?.click();
+  await sleep(1500);
+  out.time = {
+    screen: !!document.querySelector('[data-screen="time"]'),
+    spans: document.querySelectorAll('.lane[data-lane="activity"] .seg').length,
+    active: text('.stat[data-stat="active"]'),
+    tracking: document.querySelector('.recorder [data-part="tracking"]')?.dataset.state ?? null,
+  };
+  document.querySelector('button[data-timer="start"]')?.click();
+  await sleep(1500);
+  out.time.timerRunning = document.querySelector("form.timer")?.dataset.running ?? null;
+  document.querySelector('button[data-timer="stop"]')?.click();
+  await sleep(1500);
+  out.time.entryRows = document.querySelectorAll("tr.entry-row").length;
+  view("reports")?.click();
+  await sleep(1500);
+  out.reports = {
+    screen: !!document.querySelector('[data-screen="reports"]'),
+    bars: document.querySelectorAll("li.bar-row").length,
+  };
+  view("screenshots")?.click();
+  await sleep(1500);
   const thumbs = [...document.querySelectorAll(".thumb img")];
   out.thumbs = thumbs.length;
   out.thumbsLoaded = thumbs.filter((i) => i.complete && i.naturalWidth > 0).length;
