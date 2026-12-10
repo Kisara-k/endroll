@@ -12,8 +12,14 @@ use crate::paths;
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Request {
     Status,
+    /// Pause screenshots and time tracking.
     Pause,
+    /// Resume screenshots and time tracking.
     Resume,
+    PauseScreenshots,
+    ResumeScreenshots,
+    PauseTracking,
+    ResumeTracking,
     /// Re-read `settings.json`.
     Reload,
     OpenViewer,
@@ -48,14 +54,27 @@ pub struct Counters {
     pub action_keys: u64,
     pub shortcuts: u64,
     pub window_changes: u64,
+    /// Activity periods opened.
+    #[serde(default)]
+    pub spans: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Status {
     pub pid: u32,
     pub version: String,
-    /// Paused by the user.
+    /// Screenshots and time tracking are both paused by the user.
     pub paused: bool,
+    /// Screenshots are paused by the user.
+    #[serde(default)]
+    pub screenshots_paused: bool,
+    /// Time tracking is paused by the user.
+    #[serde(default)]
+    pub tracking_paused: bool,
+    /// An activity period can be recorded right now: the setting is on, tracking is not
+    /// paused or suspended, and the time database is open.
+    #[serde(default)]
+    pub tracking: bool,
     /// Not capturing because the session is locked or the machine is asleep.
     pub suspended: bool,
     /// When the recorder started, milliseconds since the Unix epoch.
@@ -130,6 +149,9 @@ mod tests {
                 pid: 1,
                 version: "0.1.0".into(),
                 paused: true,
+                screenshots_paused: true,
+                tracking_paused: true,
+                tracking: false,
                 suspended: false,
                 started_ts: 5,
                 archive_dir: "C:/x".into(),

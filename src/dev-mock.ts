@@ -71,6 +71,10 @@ let settings: Settings = {
   retention_days: 0,
   max_storage_mb: 20480,
   excluded_apps: [],
+  track_activity: true,
+  idle_after_s: 180,
+  activity_retention_days: 0,
+  agent_window_titles: false,
 };
 let autostart = false;
 let status: Status | null = params.has("stopped")
@@ -79,6 +83,9 @@ let status: Status | null = params.has("stopped")
       pid: 4242,
       version: "0.1.0",
       paused: false,
+      screenshots_paused: false,
+      tracking_paused: false,
+      tracking: true,
       suspended: false,
       started_ts: Date.now() - 3 * 3600_000,
       archive_dir: "C:\\Users\\me\\AppData\\Local\\Chronicle\\archive",
@@ -86,6 +93,7 @@ let status: Status | null = params.has("stopped")
         captured: 1412, stored: 1400, duplicates: 310, dropped: 2, excluded: 0, errors: 0,
         clicks: 2210, drags: 85, wheel: 9120, touchpad_scrolls: 640, touchpad_reports: 120044,
         typing_keys: 18233, action_keys: 2931, shortcuts: 804, window_changes: 512,
+        spans: 498,
       },
     };
 
@@ -107,9 +115,10 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
       return status;
     case "start_recorder":
       status = {
-        pid: 1, version: "0.1.0", paused: false, suspended: false, started_ts: Date.now(),
+        pid: 1, version: "0.1.0", paused: false, screenshots_paused: false, tracking_paused: false,
+        tracking: true, suspended: false, started_ts: Date.now(),
         archive_dir: "", counters: Object.fromEntries(
-          ["captured","stored","duplicates","dropped","excluded","errors","clicks","drags","wheel","touchpad_scrolls","touchpad_reports","typing_keys","action_keys","shortcuts","window_changes"].map((k) => [k, 0]),
+          ["captured","stored","duplicates","dropped","excluded","errors","clicks","drags","wheel","touchpad_scrolls","touchpad_reports","typing_keys","action_keys","shortcuts","window_changes","spans"].map((k) => [k, 0]),
         ) as unknown as Status["counters"],
       };
       return null;

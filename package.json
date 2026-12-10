@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
     "app:dev": "cargo build -p ch-recorder && tauri dev",
-    "build:all": "tauri build --no-bundle && cargo build --release -p ch-recorder",
+    "build:all": "tauri build --no-bundle && cargo build --release -p ch-recorder -p ch-cli",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "rust:test": "cargo test --workspace -q",

@@ -25,8 +25,13 @@ const MAX_REQUEST: usize = 1024;
 pub fn handle(request: Request, shared: &Shared) -> Response {
     match request {
         Request::Status => {}
-        Request::Pause => shared.set_paused(true),
-        Request::Resume => shared.set_paused(false),
+        // Placeholder until the tracker exists (M3 T4): the separate switches act on both.
+        Request::Pause | Request::PauseScreenshots | Request::PauseTracking => {
+            shared.set_paused(true)
+        }
+        Request::Resume | Request::ResumeScreenshots | Request::ResumeTracking => {
+            shared.set_paused(false)
+        }
         Request::Reload => shared.set_settings(Settings::load()),
         Request::OpenViewer => {
             if let Err(message) = crate::tray::open_viewer() {

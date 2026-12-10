@@ -9,6 +9,7 @@ use std::path::PathBuf;
 pub const HOME_ENV: &str = "CHRONICLE_HOME";
 pub const RECORDER_EXE: &str = "chronicle.exe";
 pub const VIEWER_EXE: &str = "chronicle-viewer.exe";
+pub const CLI_EXE: &str = "chronicle-cli.exe";
 
 fn home_override() -> Option<PathBuf> {
     std::env::var_os(HOME_ENV)
@@ -33,6 +34,12 @@ pub fn settings_path() -> PathBuf {
 
 pub fn log_path() -> PathBuf {
     home_dir().join("recorder.log")
+}
+
+/// The time record: activity periods, entries, projects and rules. It stays in the home
+/// directory whatever the archive location is.
+pub fn time_db_path() -> PathBuf {
+    home_dir().join("time.db")
 }
 
 /// Archive location used when the setting is empty.

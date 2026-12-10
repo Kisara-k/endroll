@@ -56,6 +56,10 @@ export interface Settings {
   retention_days: number;
   max_storage_mb: number;
   excluded_apps: string[];
+  track_activity: boolean;
+  idle_after_s: number;
+  activity_retention_days: number;
+  agent_window_titles: boolean;
 }
 
 export interface Counters {
@@ -74,12 +78,18 @@ export interface Counters {
   action_keys: number;
   shortcuts: number;
   window_changes: number;
+  spans: number;
 }
 
 export interface Status {
   pid: number;
   version: string;
+  /** Screenshots and time tracking are both paused. */
   paused: boolean;
+  screenshots_paused: boolean;
+  tracking_paused: boolean;
+  /** An activity period can be recorded right now. */
+  tracking: boolean;
   suspended: boolean;
   started_ts: number;
   archive_dir: string;

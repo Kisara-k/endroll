@@ -52,6 +52,7 @@ counters!(
     action_keys,
     shortcuts,
     window_changes,
+    spans,
 );
 
 pub fn bump(counter: &AtomicU64) {
@@ -197,6 +198,9 @@ impl Shared {
             pid: std::process::id(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             paused: self.is_paused(),
+            screenshots_paused: self.is_paused(),
+            tracking_paused: self.is_paused(),
+            tracking: false,
             suspended: self.suspended() != 0,
             started_ts: self.started_ts,
             archive_dir: self

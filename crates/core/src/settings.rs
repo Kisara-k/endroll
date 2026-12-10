@@ -64,6 +64,15 @@ pub struct Settings {
     pub max_storage_mb: u64,
     /// Executable names (for example `keepass.exe`) that are never captured while in front.
     pub excluded_apps: Vec<String>,
+    /// Record activity periods (which window was in front, for how long).
+    pub track_activity: bool,
+    /// No input for this long ends the open activity period at the last input.
+    pub idle_after_s: u32,
+    /// Delete activity periods older than this many days; 0 keeps them. Entries, projects and
+    /// rules are never deleted by retention.
+    pub activity_retention_days: u32,
+    /// Agents may read window titles through the command-line program.
+    pub agent_window_titles: bool,
 }
 
 impl Default for Settings {
@@ -86,6 +95,10 @@ impl Default for Settings {
             retention_days: 0,
             max_storage_mb: 20 * 1024,
             excluded_apps: Vec::new(),
+            track_activity: true,
+            idle_after_s: 180,
+            activity_retention_days: 0,
+            agent_window_titles: false,
         }
     }
 }
@@ -109,6 +122,8 @@ impl Settings {
         }
         self.quality = self.quality.clamp(1, 100);
         self.retention_days = self.retention_days.min(36_500);
+        self.idle_after_s = self.idle_after_s.clamp(30, 3_600);
+        self.activity_retention_days = self.activity_retention_days.min(36_500);
         self.excluded_apps = self
             .excluded_apps
             .iter()
