@@ -476,6 +476,7 @@ name = "ch-recorder"
 version = "0.1.0"
 dependencies = [
  "ch-core",
+ "ch-time",
  "jpeg-encoder",
  "libwebp-sys",
  "serde_json",

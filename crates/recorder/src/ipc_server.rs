@@ -25,13 +25,12 @@ const MAX_REQUEST: usize = 1024;
 pub fn handle(request: Request, shared: &Shared) -> Response {
     match request {
         Request::Status => {}
-        // Placeholder until the tracker exists (M3 T4): the separate switches act on both.
-        Request::Pause | Request::PauseScreenshots | Request::PauseTracking => {
-            shared.set_paused(true)
-        }
-        Request::Resume | Request::ResumeScreenshots | Request::ResumeTracking => {
-            shared.set_paused(false)
-        }
+        Request::Pause => shared.set_paused(true),
+        Request::Resume => shared.set_paused(false),
+        Request::PauseScreenshots => shared.set_screenshots_paused(true),
+        Request::ResumeScreenshots => shared.set_screenshots_paused(false),
+        Request::PauseTracking => shared.set_tracking_paused(true),
+        Request::ResumeTracking => shared.set_tracking_paused(false),
         Request::Reload => shared.set_settings(Settings::load()),
         Request::OpenViewer => {
             if let Err(message) = crate::tray::open_viewer() {
@@ -121,5 +120,59 @@ pub fn run(shared: Arc<Shared>) {
             DisconnectNamedPipe(pipe);
         }
         CloseHandle(pipe);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shared::testutil;
+
+    fn status(request: Request, shared: &Shared) -> ch_core::ipc::Status {
+        match handle(request, shared) {
+            Response::Ok { status } => status,
+            Response::Error { message } => panic!("{message}"),
+        }
+    }
+
+    #[test]
+    fn ipc_pause_requests_act_on_screenshots_tracking_or_both() {
+        let (shared, _rx, _track) = testutil::shared(Settings::default());
+        shared.set_tracking_ready(true);
+        let st = status(Request::Status, &shared);
+        assert!(!st.paused && !st.screenshots_paused && !st.tracking_paused && st.tracking);
+
+        let st = status(Request::PauseScreenshots, &shared);
+        assert!(st.screenshots_paused && !st.tracking_paused && !st.paused && st.tracking);
+        assert!(!shared.is_active() && shared.tracking_active());
+
+        let st = status(Request::PauseTracking, &shared);
+        assert!(st.screenshots_paused && st.tracking_paused && !st.tracking);
+        assert!(st.paused, "both paused one by one is paused");
+
+        let st = status(Request::ResumeScreenshots, &shared);
+        assert!(!st.screenshots_paused && st.tracking_paused && !st.paused && !st.tracking);
+        assert!(shared.is_active() && !shared.tracking_active());
+
+        let st = status(Request::ResumeTracking, &shared);
+        assert!(!st.screenshots_paused && !st.tracking_paused && st.tracking);
+
+        let st = status(Request::Pause, &shared);
+        assert!(st.paused && st.screenshots_paused && st.tracking_paused && !st.tracking);
+
+        // Resume undoes whatever was paused, also a single one.
+        let st = status(Request::Resume, &shared);
+        assert!(!st.paused && !st.screenshots_paused && !st.tracking_paused && st.tracking);
+        status(Request::PauseTracking, &shared);
+        let st = status(Request::Resume, &shared);
+        assert!(!st.tracking_paused && st.tracking);
+    }
+
+    #[test]
+    fn ipc_status_changes_nothing() {
+        let (shared, rx, track) = testutil::shared(Settings::default());
+        status(Request::Status, &shared);
+        assert!(rx.try_recv().is_err() && track.try_recv().is_err());
+        assert!(shared.is_active() && shared.tracking_active());
     }
 }

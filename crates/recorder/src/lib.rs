@@ -11,5 +11,7 @@ pub mod log;
 pub mod pipeline;
 pub mod shared;
 pub mod touchpad;
+pub mod tracker;
+pub mod tracking;
 pub mod tray;
 pub mod win;

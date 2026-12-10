@@ -2,7 +2,9 @@
 //!
 //! Windows calls the low-level hook procedures on this thread before the input reaches any
 //! application, and silently removes hooks that answer slowly. The callbacks therefore only
-//! classify, count and send a message; no I/O, no allocation, no locks.
+//! classify, count and send a message to the capture thread and one to the tracker thread;
+//! no I/O, no locks. The hooks stay installed for the life of the thread, whatever is paused:
+//! the two receiving threads ignore what they do not want.
 //!
 //! Privacy: the keyboard callback reduces the virtual-key code to a [`KeyClass`] on the spot
 //! and never stores or forwards the code.
@@ -31,7 +33,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use crate::keys::{KeyClass, classify};
 use crate::log::log;
-use crate::shared::{Msg, Shared, bump};
+use crate::shared::{Msg, Shared, TrackMsg, bump};
 
 const WM_REINSTALL: u32 = WM_APP + 1;
 /// Pointer travel (physical pixels, either axis) that turns a click into a drag.
@@ -39,6 +41,8 @@ const DRAG_THRESHOLD: i32 = 8;
 
 struct Ctx {
     tx: Sender<Msg>,
+    /// The tracker's channel: it gets the bare fact of input and of a window change.
+    track_tx: Sender<TrackMsg>,
     shared: Arc<Shared>,
 }
 
@@ -53,6 +57,11 @@ fn emit(event: Event) {
     if let Some(ctx) = CTX.get() {
         bump(&ctx.shared.hook_events);
         let _ = ctx.tx.send(Msg::Input(event));
+        // Sent directly, so tracking does not depend on the capture thread. Also while tracking
+        // is paused: a resume asks whether the user is there.
+        if ctx.shared.track_setting() {
+            let _ = ctx.track_tx.send(TrackMsg::Input);
+        }
     }
 }
 
@@ -154,6 +163,9 @@ unsafe extern "system" fn foreground_proc(
         bump(&ctx.shared.counters.window_changes);
         // Not counted as a hook event: it does not prove the low-level hooks are alive.
         let _ = ctx.tx.send(Msg::Input(Event::Foreground));
+        if ctx.shared.track_setting() {
+            let _ = ctx.track_tx.send(TrackMsg::Foreground);
+        }
     }
 }
 
@@ -218,6 +230,7 @@ pub fn run(shared: Arc<Shared>) {
     crate::win::make_thread_responsive();
     let _ = CTX.set(Ctx {
         tx: shared.sender(),
+        track_tx: shared.track_sender(),
         shared: shared.clone(),
     });
     // SAFETY: standard message loop; the hooks are removed before the thread ends.

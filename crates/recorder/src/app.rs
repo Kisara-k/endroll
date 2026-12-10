@@ -12,9 +12,9 @@ use windows_sys::Win32::System::Threading::CreateMutexW;
 
 use crate::log::log;
 use crate::pipeline::{self, GdiScreen, QUEUE_CAPACITY, Queue};
-use crate::shared::{Msg, Shared};
+use crate::shared::{Msg, Shared, TrackMsg};
 use crate::win::wide;
-use crate::{input, ipc_server, touchpad, tray};
+use crate::{input, ipc_server, touchpad, tracking, tray};
 
 /// Run the recorder until Exit. `background` (autostart) suppresses opening the viewer.
 pub fn run(background: bool) {
@@ -43,8 +43,15 @@ pub fn run(background: bool) {
     crate::log::init(&paths::log_path());
     log(&format!("recorder {} started", env!("CARGO_PKG_VERSION")));
     let (tx, rx) = channel();
-    let shared = Arc::new(Shared::new(Settings::load(), tx));
+    let (track_tx, track_rx) = channel();
+    let shared = Arc::new(Shared::new(Settings::load(), tx, track_tx));
     let queue = Arc::new(Queue::new(QUEUE_CAPACITY));
+
+    // Before the hooks, so the tracker is in its initial state when the first input arrives.
+    let tracker = spawn("tracker", {
+        let shared = shared.clone();
+        move || tracking::run(track_rx, shared)
+    });
 
     let store = spawn("store", {
         let (queue, shared) = (queue.clone(), shared.clone());
@@ -75,7 +82,10 @@ pub fn run(background: bool) {
     // Exit: stop taking input, finish what is queued, then leave.
     input::request_stop(&shared);
     touchpad::request_stop();
+    // The tracker closes the open period at this moment.
+    shared.send_track(TrackMsg::Shutdown);
     shared.send(Msg::Shutdown);
+    let _ = tracker.join();
     let _ = capture.join();
     queue.close();
     let _ = store.join();

@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 ch-core.workspace = true
+ch-time.workspace = true
 serde_json.workspace = true
 libwebp-sys = "0.14"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }

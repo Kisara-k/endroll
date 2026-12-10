@@ -173,12 +173,16 @@ impl<S: Screen> Capturer<S> {
         }
         // Only look at the window first when there is an exclusion list: a capture that
         // flushes typed text races the application's repaint, so the grab comes first.
-        if !settings.excluded_apps.is_empty() && settings.is_excluded(&self.screen.foreground().app)
-        {
-            bump(&c.excluded);
-            // The next allowed screen must be stored even if it equals the last stored one.
-            self.last = None;
-            return;
+        if !settings.excluded_apps.is_empty() {
+            let fg = self.screen.foreground();
+            if settings.is_excluded(&fg.app) {
+                // The tracker turns this into an unnamed period.
+                self.shared.observe(&fg);
+                bump(&c.excluded);
+                // The next allowed screen must be stored even if it equals the last stored one.
+                self.last = None;
+                return;
+            }
         }
         let frame = match self.screen.grab(settings.capture_scope) {
             Ok(frame) => frame,
@@ -196,6 +200,9 @@ impl<S: Screen> Capturer<S> {
         // The foreground window may have changed during the delay; read it again as close to
         // the pixels as possible, and honour the exclusion list for the new one too.
         let fg = self.screen.foreground();
+        // This reading comes after the input took effect, so it is the one the tracker uses
+        // for the window title, whether or not the screen is stored.
+        self.shared.observe(&fg);
         if settings.is_excluded(&fg.app) {
             bump(&c.excluded);
             self.last = None;
@@ -232,6 +239,33 @@ impl<S: Screen> Capturer<S> {
     }
 }
 
+/// Hook liveness: foreground changes normally follow a click or key seen by the low-level
+/// hooks. Several in a row without any hook event suggest that Windows removed the hooks.
+#[derive(Default)]
+pub struct HookWatch {
+    hook_events_at_last_window: u64,
+    silent_window_changes: u32,
+}
+
+impl HookWatch {
+    /// Call for every foreground change with the number of hook events seen so far. True when
+    /// the hooks should be installed again.
+    pub fn on_foreground(&mut self, hook_events: u64) -> bool {
+        let silent = hook_events == self.hook_events_at_last_window;
+        self.hook_events_at_last_window = hook_events;
+        if !silent {
+            self.silent_window_changes = 0;
+            return false;
+        }
+        self.silent_window_changes += 1;
+        if self.silent_window_changes < 3 {
+            return false;
+        }
+        self.silent_window_changes = 0;
+        true
+    }
+}
+
 /// The capture thread: owns the scheduler and sleeps until an event or the next deadline.
 pub fn capture_loop<S: Screen>(
     rx: Receiver<Msg>,
@@ -244,9 +278,7 @@ pub fn capture_loop<S: Screen>(
     let mut settings = shared.settings();
     let mut sched = Scheduler::new(SchedConfig::from(&settings));
     let mut capturer = Capturer::new(screen, queue, shared.clone());
-    // Hook liveness: foreground changes normally follow a click or key seen by the hooks.
-    let mut hook_events_at_last_window = 0u64;
-    let mut silent_window_changes = 0u32;
+    let mut hook_watch = HookWatch::default();
     if shared.is_active() {
         sched.on_event(Event::Resume, now());
     }
@@ -267,25 +299,21 @@ pub fn capture_loop<S: Screen>(
             },
         };
         match msg {
-            Some(Msg::Input(event)) if shared.is_active() => {
-                if event == Event::Foreground {
-                    let seen = shared.hook_events.load(Ordering::Relaxed);
-                    if seen == hook_events_at_last_window {
-                        silent_window_changes += 1;
-                        if silent_window_changes >= 3 {
-                            silent_window_changes = 0;
-                            crate::input::request_hook_reinstall(&shared);
-                        }
-                    } else {
-                        silent_window_changes = 0;
-                    }
-                    hook_events_at_last_window = seen;
+            Some(Msg::Input(event)) => {
+                // The hooks also feed the tracker, so they are watched while screenshots are
+                // paused; with everything stopped nothing depends on them.
+                if event == Event::Foreground
+                    && shared.is_recording()
+                    && hook_watch.on_foreground(shared.hook_events.load(Ordering::Relaxed))
+                {
+                    crate::input::request_hook_reinstall(&shared);
                 }
-                if let Some(trigger) = sched.on_event(event, now()) {
+                if shared.is_active()
+                    && let Some(trigger) = sched.on_event(event, now())
+                {
                     capturer.capture(trigger, &settings);
                 }
             }
-            Some(Msg::Input(_)) => {}
             Some(Msg::Activated) => {
                 sched.clear(now());
                 sched.on_event(Event::Resume, now());
@@ -461,7 +489,7 @@ pub fn store_loop(queue: Arc<Queue>, shared: Arc<Shared>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc::channel;
+    use crate::shared::TrackMsg;
 
     /// A screen whose content is one byte value, changeable between captures.
     struct FakeScreen {
@@ -510,13 +538,84 @@ mod tests {
         }
     }
 
+    thread_local! {
+        /// The tracker's end of the channel of the `Shared` made last by `setup`.
+        static TRACK: std::cell::RefCell<Option<Receiver<TrackMsg>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
     fn setup(settings: Settings) -> (Arc<Shared>, Arc<Queue>, Capturer<FakeScreen>, Settings) {
-        let (tx, rx) = channel();
+        let (shared, rx, track_rx) = crate::shared::testutil::shared(settings.clone());
         std::mem::forget(rx);
-        let shared = Arc::new(Shared::new(settings.clone(), tx));
+        TRACK.with(|t| *t.borrow_mut() = Some(track_rx));
         let queue = Arc::new(Queue::new(QUEUE_CAPACITY));
         let capturer = Capturer::new(FakeScreen::new(), queue.clone(), shared.clone());
         (shared, queue, capturer, settings)
+    }
+
+    /// The windows forwarded to the tracker since the last call, as `(app, title)`.
+    fn observed() -> Vec<(String, String)> {
+        TRACK.with(|t| {
+            t.borrow()
+                .as_ref()
+                .unwrap()
+                .try_iter()
+                .filter_map(|msg| match msg {
+                    TrackMsg::Observed(w) => Some((w.app, w.title)),
+                    _ => None,
+                })
+                .collect()
+        })
+    }
+
+    #[test]
+    fn pipeline_forwards_the_window_read_after_the_delay_to_the_tracker() {
+        let window = |app: &str| (app.to_string(), "notes.txt".to_string());
+        let settings = Settings {
+            excluded_apps: vec!["keepass.exe".into()],
+            ..Settings::default()
+        };
+        let (shared, queue, mut cap, s) = setup(settings);
+        cap.capture(Trigger::Click, &s);
+        assert_eq!(observed(), vec![window("editor.exe")], "stored screen");
+        // A duplicate screen is not stored, but its window is still reported.
+        cap.capture(Trigger::Click, &s);
+        assert_eq!(shared.counters.snapshot().duplicates, 1);
+        assert_eq!(observed(), vec![window("editor.exe")], "duplicate screen");
+        // So is an excluded one, which the tracker turns into an unnamed period.
+        cap.screen.app = "keepass.exe".into();
+        cap.capture(Trigger::Click, &s);
+        assert_eq!(shared.counters.snapshot().excluded, 1);
+        assert_eq!(observed(), vec![window("keepass.exe")], "excluded screen");
+        assert_eq!(queue.len(), 1);
+
+        // Nothing is forwarded while tracking is paused or turned off.
+        cap.screen.app = "editor.exe".into();
+        shared.set_tracking_paused(true);
+        cap.screen.fill = 20;
+        cap.capture(Trigger::Click, &s);
+        assert_eq!(queue.len(), 2, "screenshots go on");
+        assert_eq!(observed(), vec![]);
+    }
+
+    #[test]
+    fn pipeline_hook_watch_asks_for_new_hooks_after_three_silent_window_changes() {
+        let mut watch = HookWatch::default();
+        // Window changes that each follow input: the hooks are alive.
+        for events in [5, 9, 12] {
+            assert!(!watch.on_foreground(events));
+        }
+        // Three changes without a single hook event in between.
+        assert!(!watch.on_foreground(12));
+        assert!(!watch.on_foreground(12));
+        assert!(watch.on_foreground(12));
+        // Counting starts over, and one hook event clears the suspicion.
+        assert!(!watch.on_foreground(12));
+        assert!(!watch.on_foreground(12));
+        assert!(!watch.on_foreground(13));
+        assert!(!watch.on_foreground(13));
+        assert!(!watch.on_foreground(13));
+        assert!(watch.on_foreground(13));
     }
 
     #[test]

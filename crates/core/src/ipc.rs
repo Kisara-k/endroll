@@ -143,6 +143,34 @@ mod tests {
     }
 
     #[test]
+    fn separate_pause_requests_have_their_own_wire_names() {
+        for (request, wire) in [
+            (Request::PauseScreenshots, "pause_screenshots"),
+            (Request::ResumeScreenshots, "resume_screenshots"),
+            (Request::PauseTracking, "pause_tracking"),
+            (Request::ResumeTracking, "resume_tracking"),
+        ] {
+            let json = format!(r#"{{"cmd":"{wire}"}}"#);
+            assert_eq!(serde_json::to_string(&request).unwrap(), json);
+            assert_eq!(serde_json::from_str::<Request>(&json).unwrap(), request);
+        }
+    }
+
+    #[test]
+    fn a_status_from_an_older_recorder_reads_as_not_tracking() {
+        let json = r#"{"result":"ok","status":{"pid":1,"version":"0.1.0","paused":false,
+            "suspended":false,"started_ts":5,"archive_dir":"C:/x","counters":{"captured":0,
+            "stored":0,"duplicates":0,"dropped":0,"excluded":0,"errors":0,"clicks":0,"drags":0,
+            "wheel":0,"touchpad_scrolls":0,"touchpad_reports":0,"typing_keys":0,"action_keys":0,
+            "shortcuts":0,"window_changes":0}}}"#;
+        let Response::Ok { status } = serde_json::from_str::<Response>(json).unwrap() else {
+            panic!("not ok");
+        };
+        assert!(!status.tracking && !status.tracking_paused && !status.screenshots_paused);
+        assert_eq!(status.counters.spans, 0);
+    }
+
+    #[test]
     fn responses_round_trip() {
         let resp = Response::Ok {
             status: Status {

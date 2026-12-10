@@ -151,17 +151,36 @@ fn make_icon(recording: bool) -> HICON {
     }
 }
 
-fn tooltip(shared: &Shared) -> &'static str {
-    let suspended = shared.suspended();
-    if shared.is_paused() {
+/// The state in words, for the tooltip and the first menu line. When only one of screenshots
+/// and time tracking is paused, it says which.
+fn state_text(screenshots_paused: bool, tracking_paused: bool, suspended: u32) -> &'static str {
+    if screenshots_paused && tracking_paused {
         "Chronicle: paused"
     } else if suspended & SUSPEND_LOCKED != 0 {
         "Chronicle: waiting (locked)"
     } else if suspended != 0 {
         "Chronicle: waiting (display off)"
+    } else if screenshots_paused {
+        "Chronicle: tracking time, screenshots paused"
+    } else if tracking_paused {
+        "Chronicle: taking screenshots, time tracking paused"
     } else {
         "Chronicle: recording"
     }
+}
+
+fn tooltip(shared: &Shared) -> &'static str {
+    state_text(
+        shared.is_screenshots_paused(),
+        shared.is_tracking_paused(),
+        shared.suspended(),
+    )
+}
+
+/// Pause and Resume in the tray act on screenshots and time tracking together: Resume is
+/// offered as soon as either is paused.
+fn anything_paused(shared: &Shared) -> bool {
+    shared.is_screenshots_paused() || shared.is_tracking_paused()
 }
 
 fn notify(hwnd: HWND, action: u32) {
@@ -176,7 +195,7 @@ fn notify(hwnd: HWND, action: u32) {
         data.uID = TRAY_ID;
         data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         data.uCallbackMessage = WM_TRAY;
-        data.hIcon = if tray.shared.is_active() {
+        data.hIcon = if tray.shared.is_recording() {
             tray.icon_recording
         } else {
             tray.icon_paused
@@ -193,7 +212,8 @@ fn show_menu(hwnd: HWND, shared: &Shared) {
     unsafe {
         let menu = CreatePopupMenu();
         let open = wide("Open viewer");
-        let toggle = wide(if shared.is_paused() {
+        let paused = anything_paused(shared);
+        let toggle = wide(if paused {
             "Resume recording"
         } else {
             "Pause recording"
@@ -224,7 +244,7 @@ fn show_menu(hwnd: HWND, shared: &Shared) {
         DestroyMenu(menu);
         match cmd as usize {
             CMD_OPEN => open_viewer_or_tell(hwnd),
-            CMD_TOGGLE => shared.set_paused(!shared.is_paused()),
+            CMD_TOGGLE => shared.set_paused(!paused),
             CMD_EXIT => {
                 DestroyWindow(hwnd);
             }
@@ -409,5 +429,58 @@ pub fn run(shared: Arc<Shared>) {
             DestroyIcon(tray.icon_recording);
             DestroyIcon(tray.icon_paused);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_text_says_what_is_paused_when_only_one_is() {
+        assert_eq!(state_text(false, false, 0), "Chronicle: recording");
+        assert_eq!(state_text(true, true, 0), "Chronicle: paused");
+        assert_eq!(
+            state_text(true, false, 0),
+            "Chronicle: tracking time, screenshots paused"
+        );
+        assert_eq!(
+            state_text(false, true, 0),
+            "Chronicle: taking screenshots, time tracking paused"
+        );
+        // Locked or asleep nothing runs, whatever is paused; a full pause still says so.
+        assert_eq!(
+            state_text(true, false, SUSPEND_LOCKED),
+            "Chronicle: waiting (locked)"
+        );
+        assert_eq!(
+            state_text(false, false, SUSPEND_ASLEEP),
+            "Chronicle: waiting (display off)"
+        );
+        assert_eq!(state_text(true, true, SUSPEND_LOCKED), "Chronicle: paused");
+    }
+
+    #[test]
+    fn tray_text_fits_the_tooltip_and_has_no_long_dash() {
+        for (s, t) in [(false, false), (true, false), (false, true), (true, true)] {
+            for suspended in [0, SUSPEND_LOCKED, SUSPEND_DISPLAY_OFF] {
+                let text = state_text(s, t, suspended);
+                // NOTIFYICONDATAW.szTip holds 128 UTF-16 units including the terminator.
+                assert!(text.encode_utf16().count() < 128);
+                assert!(!text.contains('\u{2014}'));
+            }
+        }
+    }
+
+    #[test]
+    fn tray_toggle_resumes_both_as_soon_as_either_is_paused() {
+        let (shared, _rx, _track) = crate::shared::testutil::shared(ch_core::Settings::default());
+        assert!(!anything_paused(&shared));
+        shared.set_tracking_paused(true);
+        assert!(anything_paused(&shared));
+        shared.set_paused(!anything_paused(&shared));
+        assert!(!shared.is_screenshots_paused() && !shared.is_tracking_paused());
+        shared.set_paused(!anything_paused(&shared));
+        assert!(shared.is_paused());
     }
 }
