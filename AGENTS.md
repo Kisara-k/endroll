@@ -1,6 +1,6 @@
-# activity-archive
+# chronicle
 
-Windows activity archive: an event-driven Rust tray recorder storing screenshots with SQLite metadata, and a Tauri 2 + React viewer.
+Windows activity and time record: a Rust tray recorder (screenshots, activity periods), a Tauri 2 + React viewer, and a CLI/MCP server for agents.
 
 ## Commands
 From the repository root.
@@ -10,12 +10,13 @@ From the repository root.
 - Lint/format: `pnpm rust:fmt`, `pnpm rust:clippy`, `pnpm typecheck`
 - Test: `pnpm rust:test`, `pnpm test`
 - Verify: `pnpm verify`
-- Release-build checks (open real windows): `scripts/*-check.ps1`, `cargo run -p aa-recorder --example input_smoke`
+- Release-build checks (open real windows): `scripts/*-check.ps1`, `cargo run -p ch-recorder --example input_smoke`
 
 ## Rules
 - Requirements only in `docs/SPEC.md`, design in `docs/ARCHITECTURE.md`, visual tokens in `docs/DESIGN.md`; link, don't restate.
 - Key codes never leave the hook callback: only their class is sent on. Hook callbacks do no I/O.
-- Tests and scripts set `ACTIVITY_ARCHIVE_HOME` so they never touch the real archive.
+- Agents get no screenshots; window titles only through `ch_time::redact`.
+- Tests and scripts set `CHRONICLE_HOME` so they never touch real data.
 - Meaningful change: follow `docs/DEVELOPMENT.md`. Over 3 substantive files: plan first.
 - Done means the check ran; report command and result, labelled verified, reported, proposed or unknown.
 - Commit locally without asking; never push unasked.
