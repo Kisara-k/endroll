@@ -12,8 +12,12 @@ path = "src/main.rs"
 [dependencies]
 ch-core.workspace = true
 ch-time.workspace = true
-serde.workspace = true
 serde_json.workspace = true
+chrono.workspace = true
+# The official Rust MCP SDK. Only the server side and the stdio transport; the tool registry is
+# served by a hand-written `ServerHandler`, so the macros are not needed.
+rmcp = { version = "3.13", default-features = false, features = ["server", "transport-io"] }
+tokio = { version = "1", default-features = false, features = ["rt"] }
 
 [dev-dependencies]
 tempfile.workspace = true
