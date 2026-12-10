@@ -210,10 +210,10 @@ courtesy boundary for tool results, not protection against an agent with shell a
 
 ## Tasks
 `needs` lists task ids that must finish first; `[P]` tasks run in parallel in their own worktree.
-- [ ] T0 Rename to Chronicle - needs: -; owner: coordinator; done when: no old name in code, scripts and configuration, `pnpm verify` passes
-- [ ] T1 Foundations - needs: T0; owner: coordinator; the frozen settings, paths and pipe types above with placeholder handling in the recorder, empty `crates/time` and `crates/cli` in the workspace, DESIGN.md for the glass direction; verify: `pnpm verify`
-- [ ] T2 [P] Time record - needs: T1; owns: `crates/time/**`; done when: AC11; verify: `cargo test -p ch-time`, clippy and fmt for the crate
-- [ ] T3 [P] Glass theme and application shell - needs: T1; owns: `src/**`, `index.html`; done when: the existing screens use the DESIGN.md tokens, a navigation switches between Time, Screenshots, Reports and Projects (the three new ones as empty states), nothing of AC7's covered behavior is lost; verify: `pnpm typecheck`, `pnpm test`, the browser preview (`pnpm dev`) looked at in both the dense and the narrow layout
+- [x] T0 Rename to Chronicle - needs: -; owner: coordinator; done when: no old name in code, scripts and configuration, `pnpm verify` passes
+- [x] T1 Foundations - needs: T0; owner: coordinator; the frozen settings, paths and pipe types above with placeholder handling in the recorder, empty `crates/time` and `crates/cli` in the workspace, DESIGN.md for the glass direction; verify: `pnpm verify`
+- [x] T2 [P] Time record - needs: T1; owns: `crates/time/**`; done when: AC11; verify: `cargo test -p ch-time`, clippy and fmt for the crate
+- [x] T3 [P] Glass theme and application shell - needs: T1; owns: `src/**`, `index.html`; done when: the existing screens use the DESIGN.md tokens, a navigation switches between Time, Screenshots, Reports and Projects (the three new ones as empty states), nothing of AC7's covered behavior is lost; verify: `pnpm typecheck`, `pnpm test`, the browser preview (`pnpm dev`) looked at in both the dense and the narrow layout
 - [ ] T4 [P] Activity tracker in the recorder - needs: T2; owns: `crates/recorder/**`, `crates/core/src/ipc.rs`; done when: AC10, the pause variants work, `Status` is truthful; verify: `cargo test -p ch-recorder`, `cargo test -p ch-core`, clippy, a run of the debug recorder against a temporary home that leaves periods in `time.db`
 - [ ] T5 [P] Agent access - needs: T2; owns: `crates/cli/**`; done when: AC12 except the release-build script; verify: `cargo test -p ch-cli`, clippy
 - [ ] T6 [P] Time, Reports and Projects in the viewer - needs: T2, T3; owns: `src/**`, `src-tauri/**`; done when: R29 and the new settings of R15 work against the backend and in the browser preview with sample data, separate pause controls; verify: `pnpm typecheck`, `pnpm test`, `cargo clippy -p chronicle-viewer`, `pnpm tauri build --no-bundle`
@@ -235,11 +235,16 @@ lock file on a conflict. A worker that needs a new frontend package reports it i
 
 | Dispatch | Base commit | Worker | Tasks | Branch |
 |---|---|---|---|---|
-| wave 1 | (recorded at launch) | time | T2 | |
-| wave 1 | | shell | T3 | |
-| wave 2 | (recorded at launch) | tracker | T4 | |
-| wave 2 | | cli | T5 | |
-| wave 2 | | views | T6 | |
+| wave 1 | 7d375af | shell | T3 | `feat/m3-shell` (merged ef18209) |
+| wave 1 | 5cc003b (after the review amendments) | time | T2 | `feat/m3-time` (merged 36e8c8f) |
+| wave 2 | 36e8c8f | tracker | T4 | `feat/m3-tracker` |
+| wave 2 | 36e8c8f | cli | T5 | `feat/m3-cli` |
+| wave 2 | 36e8c8f | views | T6 | `feat/m3-views` |
+
+Worktrees are created by hand under `.claude/worktrees/` (the workspace root is not a repository,
+so the agent tool's own isolation is unavailable). The time record's API as merged is the code in
+`crates/time/src/`; it added `ActivityTotal.app_name`, `match_activity` (rules against executable
+and display name) and `redact_suggestions` to the list above.
 
 ## Verification map
 | Criterion | Check |
