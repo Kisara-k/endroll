@@ -143,6 +143,71 @@ accept `today`, `yesterday`, `this_week`, `last_7_days`. Results give every time
 `*_ts` (milliseconds) and as a local RFC 3339 string, and durations as milliseconds plus a
 readable form. Names over ids: tools accept a project by name and return project names.
 
+## Amendments from the design review
+Binding; where they differ from the text above, these apply. Review by the architecture critic,
+2026-12-10; every finding was accepted except where noted.
+
+Time record (`ch-time`):
+- **Several processes write this database.** Every read-then-write (timer start and stop, entry
+  changes, project deletion, schema creation and upgrade) runs in a `BEGIN IMMEDIATE` transaction.
+  The schema has `UNIQUE INDEX ... ON entries(owner) WHERE end_ts IS NULL`, so a second running
+  entry cannot exist whatever the callers do. The upgrade re-reads `user_version` inside its
+  transaction. `open` refuses a database newer than the build (`Error::Invalid`). AC11 includes a
+  test with two connections racing `timer_start`, and two racing `open` on a new file.
+- `open_read_only` is dropped.
+- `NewTimer` has `start_ts: Option<i64>` ("I started at 9:00"; default `now`). `timer_start` and
+  `timer_stop` end the previous entry at `max(now, its start)`.
+- `entry_add` requires an end; a running entry is created only by `timer_start`. `EntryPatch`
+  cannot clear an end (a stopped entry is restarted with `timer_start`); it can set the end of a
+  running entry, which stops it.
+- Entries of one owner may overlap. Sums per project count each entry in full;
+  `DayTotal.user_ms` and `agent_ms` count the union of covered time per owner, so a day never
+  exceeds 24 hours.
+- `entry_summary_by_day(from, to, owner, now) -> Vec<DayProjectTotal { day, project_id, owner, ms }>`
+  for week and month reports.
+- `redact(spans, titles: bool, excluded: &[String])`: also turns periods of applications that are
+  excluded now into unnamed periods, so adding an exclusion hides earlier periods from agents.
+  `redact_totals(totals, titles, excluded)` does the same for `ActivityTotal` (with titles off, a
+  `Title` grouping collapses to applications).
+- `prune_spans` is called by the recorder when the tracker starts and when a period opens on a new
+  local day.
+
+Recorder (T4):
+- Flags are split: screenshots paused, tracking paused, suspended. The hooks stay installed while
+  either screenshots or tracking is running. The hook callbacks send to the tracker's channel
+  directly as well as to the capture channel (two sends, no I/O), so tracking does not depend on
+  the capture thread. The hook-liveness check keeps running while screenshots are paused.
+- **Titles are read after the change, not before it.** The capture thread already reads the
+  foreground window 400 to 600 ms after a click, key or window change, also for duplicate screens;
+  it forwards that reading to the tracker as an observation. The tracker reads the foreground
+  itself only for a foreground-change event and, while screenshots are paused or excluded,
+  on input (at most once per second, after a short delay taken from the click delay setting).
+- A period is inserted once it has lasted 2 s, so cycling through windows leaves no rows.
+- Lock, sleep and pause end the open period at that moment, or at the idle deadline if that came
+  first. A foreground change while idle opens nothing; the first input after idle reads the
+  foreground again. A reload that changes the exclusion list or `track_activity` closes the open
+  period and starts over.
+- A time database that cannot be opened (or is newer than the build) is retried on reload and on
+  every activation, not only at start.
+- Tray: Pause and Resume act on both; the tooltip says what is paused when only one is.
+- AC10 covers all of the above cases.
+
+Agent tools (T5):
+- Settings are read on every tool call. With `agent_window_titles` off: `activity_timeline` and
+  `activity_summary` carry no titles, grouping by window is answered by application with a note,
+  title rules are not listed and cannot be created (an agent could otherwise probe titles through
+  a rule). `status` never includes the archive location.
+- `owner: self` needs an explicit agent name (`--agent`, `CHRONICLE_AGENT` or the tool's `agent`
+  argument); the MCP client's reported name is used for `created_by` only. Two sessions of one
+  client would otherwise stop each other's timers. Tool descriptions steer agents to log their own
+  finished work with `entry_add`.
+- Listing tools take `limit` (default 200, most recent first when cut) and a default range of
+  today; `activity_timeline` takes `min_ms` (default 60 s) to leave out short periods.
+
+Left as they are, for the user to change later: activity periods (with their titles) are kept
+until the user sets a retention; agents may edit and delete the user's entries; redaction is a
+courtesy boundary for tool results, not protection against an agent with shell access to the files.
+
 ## Tasks
 `needs` lists task ids that must finish first; `[P]` tasks run in parallel in their own worktree.
 - [ ] T0 Rename to Chronicle - needs: -; owner: coordinator; done when: no old name in code, scripts and configuration, `pnpm verify` passes
