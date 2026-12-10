@@ -1,20 +1,20 @@
 ﻿[package]
-name = "aa-recorder"
-description = "Activity Archive background recorder"
+name = "ch-recorder"
+description = "Chronicle background recorder"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-name = "aa_recorder"
+name = "ch_recorder"
 path = "src/lib.rs"
 
 [[bin]]
-name = "activity-archive"
+name = "chronicle"
 path = "src/main.rs"
 
 [dependencies]
-aa-core.workspace = true
+ch-core.workspace = true
 serde_json.workspace = true
 libwebp-sys = "0.14"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }

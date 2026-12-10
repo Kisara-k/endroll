@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU64
 use std::sync::mpsc::Sender;
 use std::sync::{Mutex, RwLock};
 
-use aa_core::ipc::{Counters, Status};
-use aa_core::{Event, Settings};
+use ch_core::ipc::{Counters, Status};
+use ch_core::{Event, Settings};
 
 /// Messages to the capture thread.
 #[derive(Debug)]
@@ -104,11 +104,11 @@ impl Shared {
             paused: AtomicBool::new(false),
             suspended: AtomicU32::new(0),
             epoch: AtomicU64::new(1),
-            active_since: AtomicI64::new(aa_core::now_ms()),
+            active_since: AtomicI64::new(ch_core::now_ms()),
             counters: AtomicCounters::default(),
             settings: RwLock::new(settings),
             settings_gen: AtomicU64::new(1),
-            started_ts: aa_core::now_ms(),
+            started_ts: ch_core::now_ms(),
             hook_events: AtomicU64::new(0),
             forget_hash: AtomicBool::new(false),
             main_hwnd: AtomicIsize::new(0),
@@ -170,7 +170,7 @@ impl Shared {
                 if active {
                     self.epoch.fetch_add(1, Ordering::Relaxed);
                     self.active_since
-                        .store(aa_core::now_ms(), Ordering::Relaxed);
+                        .store(ch_core::now_ms(), Ordering::Relaxed);
                     self.send(Msg::Activated);
                 } else {
                     self.send(Msg::Deactivated);

@@ -1,4 +1,4 @@
-//! Shared core of Activity Archive: everything the recorder and the viewer both need,
+//! Shared core of Chronicle: everything the recorder and the viewer both need,
 //! and nothing that touches Windows input or screen capture.
 
 pub mod ipc;

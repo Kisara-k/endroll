@@ -1,4 +1,4 @@
-//! Activity Archive recorder. The binary is a thin wrapper around [`app::run`]; the library
+//! Chronicle recorder. The binary is a thin wrapper around [`app::run`]; the library
 //! form exists so examples and tests can use the parts.
 
 pub mod app;

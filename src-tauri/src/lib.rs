@@ -1,4 +1,4 @@
-//! Viewer backend: Tauri commands over `aa-core` and the `shot://` image protocol.
+//! Viewer backend: Tauri commands over `ch-core` and the `shot://` image protocol.
 //! `src/api.ts` mirrors the commands and types here; change both together.
 
 mod autostart;
@@ -6,8 +6,8 @@ mod autostart;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use aa_core::ipc::{self, Request, Response, Status};
-use aa_core::{Archive, DaySummary, Settings, Shot, Stats, paths};
+use ch_core::ipc::{self, Request, Response, Status};
+use ch_core::{Archive, DaySummary, Settings, Shot, Stats, paths};
 use serde::Serialize;
 use tauri::http::{Response as HttpResponse, StatusCode};
 use tauri::{Manager, State};
@@ -30,7 +30,7 @@ impl AppState {
     /// Run `f` on the archive of the current settings, opening it when needed.
     fn with_archive<T>(
         &self,
-        f: impl FnOnce(&Archive) -> aa_core::storage::Result<T>,
+        f: impl FnOnce(&Archive) -> ch_core::storage::Result<T>,
     ) -> Result<T, String> {
         let dir = self.settings().archive_path();
         let mut slot = self.archive.lock().unwrap();

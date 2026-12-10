@@ -1,7 +1,7 @@
 //! Keyboard classification. A virtual-key code goes in, a category comes out; the code is
 //! not kept anywhere, so the recorder cannot reconstruct what was typed.
 
-use aa_core::Event;
+use ch_core::Event;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyClass {

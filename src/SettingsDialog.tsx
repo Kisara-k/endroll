@@ -319,7 +319,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
           </div>
           {info && (
             <p className="about">
-              Activity Archive {info.version}. Problems are written to {info.log_path}.
+              Chronicle {info.version}. Problems are written to {info.log_path}.
             </p>
           )}
         </div>

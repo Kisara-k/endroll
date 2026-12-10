@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use aa_core::ipc::{self, Request};
-use aa_core::{Settings, paths};
+use ch_core::ipc::{self, Request};
+use ch_core::{Settings, paths};
 use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 

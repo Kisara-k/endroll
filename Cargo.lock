@@ -3,46 +3,6 @@
 version = 4
 
 [[package]]
-name = "aa-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "aa-recorder"
-version = "0.1.0"
-dependencies = [
- "aa-core",
- "jpeg-encoder",
- "libwebp-sys",
- "serde_json",
- "tempfile",
- "windows-sys 0.59.0",
- "winresource",
- "xxhash-rust",
-]
-
-[[package]]
-name = "activity-archive-viewer"
-version = "0.1.0"
-dependencies = [
- "aa-core",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-single-instance",
- "tempfile",
- "windows-sys 0.59.0",
-]
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -488,6 +448,46 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "ch-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "ch-recorder"
+version = "0.1.0"
+dependencies = [
+ "ch-core",
+ "jpeg-encoder",
+ "libwebp-sys",
+ "serde_json",
+ "tempfile",
+ "windows-sys 0.59.0",
+ "winresource",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "chronicle-viewer"
+version = "0.1.0"
+dependencies = [
+ "ch-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-single-instance",
+ "tempfile",
+ "windows-sys 0.59.0",
+]
 
 [[package]]
 name = "chrono"

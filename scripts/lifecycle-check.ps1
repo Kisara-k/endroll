@@ -4,12 +4,12 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/lifecycle-check.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$recorderExe = Join-Path $root 'target\release\activity-archive.exe'
-$viewerExe = Join-Path $root 'target\release\activity-archive-viewer.exe'
+$recorderExe = Join-Path $root 'target\release\chronicle.exe'
+$viewerExe = Join-Path $root 'target\release\chronicle-viewer.exe'
 if (-not (Test-Path $recorderExe) -or -not (Test-Path $viewerExe)) { throw 'Run pnpm build:all first.' }
 
-$env:ACTIVITY_ARCHIVE_HOME = Join-Path $env:TEMP "aa-lifecycle-$PID"
-New-Item -ItemType Directory -Force $env:ACTIVITY_ARCHIVE_HOME | Out-Null
+$env:CHRONICLE_HOME = Join-Path $env:TEMP "ch-lifecycle-$PID"
+New-Item -ItemType Directory -Force $env:CHRONICLE_HOME | Out-Null
 $script:failed = 0
 
 # The leading comma keeps the result an array: a function otherwise unrolls a one-element
@@ -73,7 +73,7 @@ try {
     Start-Process $recorderExe -ArgumentList '--exit' -Wait
     $gone = Wait-Until { (Get-Ours $recorderExe).Count -eq 0 } 10
     Check 'exit ends the recorder' $gone
-    $log = Get-Content (Join-Path $env:ACTIVITY_ARCHIVE_HOME 'recorder.log') -ErrorAction SilentlyContinue
+    $log = Get-Content (Join-Path $env:CHRONICLE_HOME 'recorder.log') -ErrorAction SilentlyContinue
     Check 'log shows an orderly stop' (($log -join "`n") -match 'recorder stopped') ($log -join ' | ')
 }
 finally {

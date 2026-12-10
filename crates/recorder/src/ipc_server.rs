@@ -3,8 +3,8 @@
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-use aa_core::ipc::{Request, Response};
-use aa_core::{Settings, paths};
+use ch_core::ipc::{Request, Response};
+use ch_core::{Settings, paths};
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
 };

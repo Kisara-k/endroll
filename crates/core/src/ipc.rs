@@ -145,11 +145,7 @@ mod tests {
 
     #[test]
     fn a_missing_recorder_is_reported_as_not_running() {
-        let err = send_to(
-            r"\\.\pipe\ActivityArchive.test.nobody-listens",
-            Request::Status,
-        )
-        .unwrap_err();
+        let err = send_to(r"\\.\pipe\Chronicle.test.nobody-listens", Request::Status).unwrap_err();
         assert!(is_not_running(&err), "{err:?}");
     }
 }

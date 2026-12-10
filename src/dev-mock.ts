@@ -3,7 +3,7 @@
 import type { ArchiveInfo, DaySummary, Settings, Shot, Status } from "./api";
 
 const APPS: [string, string, string][] = [
-  ["code.exe", "Visual Studio Code", "scheduler.rs - activity-archive - Visual Studio Code"],
+  ["code.exe", "Visual Studio Code", "scheduler.rs - chronicle - Visual Studio Code"],
   ["chrome.exe", "Google Chrome", "SetWindowsHookExW function (winuser.h) - Win32 apps | Microsoft Learn - Google Chrome"],
   ["windowsterminal.exe", "Windows Terminal", "PowerShell"],
   ["explorer.exe", "Windows Explorer", "Downloads"],
@@ -81,7 +81,7 @@ let status: Status | null = params.has("stopped")
       paused: false,
       suspended: false,
       started_ts: Date.now() - 3 * 3600_000,
-      archive_dir: "C:\\Users\\me\\AppData\\Local\\ActivityArchive\\archive",
+      archive_dir: "C:\\Users\\me\\AppData\\Local\\Chronicle\\archive",
       counters: {
         captured: 1412, stored: 1400, duplicates: 310, dropped: 2, excluded: 0, errors: 0,
         clicks: 2210, drags: 85, wheel: 9120, touchpad_scrolls: 640, touchpad_reports: 120044,
@@ -136,9 +136,9 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
           last_ts: all.length ? Math.max(...all.map((s) => s.ts)) : null,
           recording_ms: empty ? 0 : 37.4 * 3600_000,
         },
-        archive_dir: settings.archive_dir || "C:\\Users\\me\\AppData\\Local\\ActivityArchive\\archive",
-        default_archive_dir: "C:\\Users\\me\\AppData\\Local\\ActivityArchive\\archive",
-        log_path: "C:\\Users\\me\\AppData\\Roaming\\ActivityArchive\\recorder.log",
+        archive_dir: settings.archive_dir || "C:\\Users\\me\\AppData\\Local\\Chronicle\\archive",
+        default_archive_dir: "C:\\Users\\me\\AppData\\Local\\Chronicle\\archive",
+        log_path: "C:\\Users\\me\\AppData\\Roaming\\Chronicle\\recorder.log",
         version: "0.1.0",
       };
       return info;

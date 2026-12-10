@@ -1,5 +1,5 @@
 {
-  "name": "activity-archive",
+  "name": "chronicle",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
-    "app:dev": "cargo build -p aa-recorder && tauri dev",
-    "build:all": "tauri build --no-bundle && cargo build --release -p aa-recorder",
+    "app:dev": "cargo build -p ch-recorder && tauri dev",
+    "build:all": "tauri build --no-bundle && cargo build --release -p ch-recorder",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "rust:test": "cargo test --workspace -q",

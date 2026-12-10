@@ -1,6 +1,6 @@
 [package]
-name = "activity-archive-viewer"
-description = "Activity Archive viewer"
+name = "chronicle-viewer"
+description = "Chronicle viewer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,14 +8,14 @@ license.workspace = true
 [lib]
 # The `_lib` suffix keeps the library name distinct from the binary on Windows,
 # see https://github.com/rust-lang/cargo/issues/8519
-name = "activity_archive_viewer_lib"
+name = "chronicle_viewer_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-aa-core.workspace = true
+ch-core.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"

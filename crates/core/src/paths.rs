@@ -1,14 +1,14 @@
 //! Locations and per-instance names.
 //!
-//! `ACTIVITY_ARCHIVE_HOME` moves the application home (settings, log, default archive) and,
+//! `CHRONICLE_HOME` moves the application home (settings, log, default archive) and,
 //! because the instance name is derived from it, gives tests and development runs their own
 //! mutex, pipe and events so they never collide with the real recorder.
 
 use std::path::PathBuf;
 
-pub const HOME_ENV: &str = "ACTIVITY_ARCHIVE_HOME";
-pub const RECORDER_EXE: &str = "activity-archive.exe";
-pub const VIEWER_EXE: &str = "activity-archive-viewer.exe";
+pub const HOME_ENV: &str = "CHRONICLE_HOME";
+pub const RECORDER_EXE: &str = "chronicle.exe";
+pub const VIEWER_EXE: &str = "chronicle-viewer.exe";
 
 fn home_override() -> Option<PathBuf> {
     std::env::var_os(HOME_ENV)
@@ -24,7 +24,7 @@ fn env_dir(name: &str) -> PathBuf {
 
 /// Directory of `settings.json` and `recorder.log`.
 pub fn home_dir() -> PathBuf {
-    home_override().unwrap_or_else(|| env_dir("APPDATA").join("ActivityArchive"))
+    home_override().unwrap_or_else(|| env_dir("APPDATA").join("Chronicle"))
 }
 
 pub fn settings_path() -> PathBuf {
@@ -39,9 +39,7 @@ pub fn log_path() -> PathBuf {
 pub fn default_archive_dir() -> PathBuf {
     match home_override() {
         Some(home) => home.join("archive"),
-        None => env_dir("LOCALAPPDATA")
-            .join("ActivityArchive")
-            .join("archive"),
+        None => env_dir("LOCALAPPDATA").join("Chronicle").join("archive"),
     }
 }
 
@@ -67,11 +65,11 @@ pub fn instance_name() -> String {
 }
 
 pub fn pipe_name() -> String {
-    format!(r"\\.\pipe\ActivityArchive.{}", instance_name())
+    format!(r"\\.\pipe\Chronicle.{}", instance_name())
 }
 
 pub fn recorder_mutex_name() -> String {
-    format!(r"Local\ActivityArchive.Recorder.{}", instance_name())
+    format!(r"Local\Chronicle.Recorder.{}", instance_name())
 }
 
 /// The other executable is expected beside the running one.
