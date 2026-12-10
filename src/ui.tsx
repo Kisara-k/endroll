@@ -91,7 +91,8 @@ export function Tooltip({ label, children }: TooltipProps) {
           >
             {label}
           </div>,
-          document.body,
+          // Inside the root element, where the design tokens are defined.
+          document.querySelector(".workspace") ?? document.body,
         )}
     </>
   );

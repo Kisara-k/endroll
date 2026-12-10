@@ -15,6 +15,10 @@ interface Props {
   resetKey: string;
   /** Shot to keep in view (after closing the lightbox). */
   focusId: number | null;
+  /** Shot to bring to the top and focus (a jump from another view); a new key repeats it. */
+  jump: { id: number; key: number } | null;
+  /** The jump was carried out and must not repeat when the list is shown again. */
+  onJumped: () => void;
   onOpen: (shot: Shot) => void;
   onMissing: (shot: Shot) => void;
 }
@@ -55,7 +59,7 @@ const Thumb = memo(function Thumb({
   );
 });
 
-export function Timeline({ shots, resetKey, focusId, onOpen, onMissing }: Props) {
+export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onMissing }: Props) {
   const scroller = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
 
@@ -105,6 +109,24 @@ export function Timeline({ shots, resetKey, focusId, onOpen, onMissing }: Props)
     // Only when the lightbox hands focus back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusId]);
+
+  // Declared after the scroll-to-top effect so a jump that arrives with a new day wins.
+  const measured = width > 0;
+  useEffect(() => {
+    if (!jump || !measured) return;
+    const index = rows.findIndex((r) => r.kind === "shots" && r.shots.some((s) => s.id === jump.id));
+    onJumped();
+    if (index < 0) return;
+    virtualizer.scrollToIndex(index, { align: "start" });
+    const focus = (tries: number) => {
+      const el = scroller.current?.querySelector<HTMLElement>(`[data-shot-id="${jump.id}"]`);
+      if (el) el.focus({ preventScroll: true });
+      else if (tries > 0) requestAnimationFrame(() => focus(tries - 1));
+    };
+    requestAnimationFrame(() => focus(10));
+    // Only for a new jump, once the column count is known.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump?.key, measured]);
 
   return (
     <div className="timeline" ref={scroller} tabIndex={-1}>

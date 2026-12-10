@@ -88,8 +88,11 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
     setDraft((d) => ({ ...d, [key]: value }));
 
   useEffect(() => {
+    // Focus goes into the dialog and back to the control that opened it.
+    const opener = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     api.getAutostart().then(setAutostart, () => setAutostart(false));
+    return () => opener?.focus?.();
   }, []);
 
   useEffect(() => {
@@ -142,7 +145,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
-        className="dialog"
+        className="dialog glass"
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
@@ -150,14 +153,14 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
         tabIndex={-1}
       >
         <header className="dialog-head">
-          <h1 id="settings-title">Settings</h1>
+          <h2 id="settings-title">Settings</h2>
           <IconButton label="Close" hint="Esc" onClick={onClose}>
             <X size={18} />
           </IconButton>
         </header>
 
         <div className="dialog-body">
-          <h2 className="overline">Keyboard</h2>
+          <h2 className="group-title">Keyboard</h2>
           <div className="card">
             <Row
               label="Capture while typing"
@@ -191,7 +194,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
             </Row>
           </div>
 
-          <h2 className="overline">Mouse, touchpad and windows</h2>
+          <h2 className="group-title">Mouse, touchpad and windows</h2>
           <div className="card">
             <Row label="Delay after a click or drag" hint="Gives the application time to show the result.">
               <NumberField label="Delay after a click or drag" value={draft.click_delay_ms} unit="ms" max={5000} step={50}
@@ -215,7 +218,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
             </Row>
           </div>
 
-          <h2 className="overline">Screen</h2>
+          <h2 className="group-title">Screen</h2>
           <div className="card">
             <Row label="Capture without input" hint="While you are at the computer but not typing or clicking. It stops after five minutes without input. Set 0 to turn it off.">
               <NumberField label="Capture without input every" value={draft.periodic_interval_s} unit="s" max={3600} step={5}
@@ -245,7 +248,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
             </Row>
           </div>
 
-          <h2 className="overline">Images</h2>
+          <h2 className="group-title">Images</h2>
           <div className="card">
             <Row label="Quality" hint="Higher values keep fine detail and use more disk space. 80 keeps text clear.">
               <div className="slider">
@@ -266,17 +269,17 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
             </Row>
           </div>
 
-          <h2 className="overline">Storage</h2>
+          <h2 className="group-title">Storage</h2>
           <div className="card">
             <Row label="Archive folder" hint="A new folder starts a new archive. Existing screenshots stay where they are.">
               <div className="folder">
                 <span className="path">{draft.archive_dir || info?.default_archive_dir || "Default folder"}</span>
                 <div className="folder-actions">
-                  <button type="button" className="button" onClick={browse}>
+                  <button type="button" className="soft-button small" onClick={browse}>
                     Choose
                   </button>
                   {draft.archive_dir !== "" && (
-                    <button type="button" className="button button-quiet" onClick={() => set("archive_dir", "")}>
+                    <button type="button" className="quiet-button small" onClick={() => set("archive_dir", "")}>
                       Use default
                     </button>
                   )}
@@ -296,7 +299,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
             </Row>
           </div>
 
-          <h2 className="overline">Input seen by the recorder</h2>
+          <h2 className="group-title">Input seen by the recorder</h2>
           <div className="card">
             {status ? (
               <>
@@ -325,7 +328,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
         </div>
 
         <footer className="dialog-foot">
-          <button type="button" className="button button-quiet" onClick={reset}>
+          <button type="button" className="quiet-button" onClick={reset}>
             Reset to defaults
           </button>
           {error && (
@@ -334,10 +337,10 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
             </p>
           )}
           <div className="dialog-foot-end">
-            <button type="button" className="button" onClick={onClose}>
+            <button type="button" className="soft-button" onClick={onClose}>
               {dirty ? "Cancel" : "Close"}
             </button>
-            <button type="button" className="button button-primary" disabled={!dirty || saving} onClick={save}>
+            <button type="button" className="primary-button" disabled={!dirty || saving} onClick={save}>
               Save
             </button>
           </div>
