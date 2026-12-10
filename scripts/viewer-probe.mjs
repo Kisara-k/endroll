@@ -1,0 +1,76 @@
+// Reads the state of a running viewer through the WebView2 remote debugging port.
+// Used by scripts/viewer-check.ps1; prints one JSON object.
+//   node scripts/viewer-probe.mjs <port>
+const port = process.argv[2] ?? "9333";
+const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const page = targets.find((t) => t.type === "page");
+if (!page) throw new Error("no page target");
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => {
+  ws.onopen = resolve;
+  ws.onerror = reject;
+});
+let nextId = 1;
+function evaluate(expression) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const onMessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.id !== id) return;
+      ws.removeEventListener("message", onMessage);
+      if (msg.result?.exceptionDetails) reject(new Error(JSON.stringify(msg.result.exceptionDetails)));
+      else resolve(msg.result.result.value);
+    };
+    ws.addEventListener("message", onMessage);
+    ws.send(
+      JSON.stringify({
+        id,
+        method: "Runtime.evaluate",
+        params: { expression, awaitPromise: true, returnByValue: true },
+      }),
+    );
+  });
+}
+const sleep = "(ms) => new Promise((r) => setTimeout(r, ms))";
+const result = await evaluate(`(async () => {
+  const sleep = ${sleep};
+  const text = (sel) => document.querySelector(sel)?.textContent?.trim() ?? null;
+  const out = {};
+  await sleep(1500);
+  const thumbs = [...document.querySelectorAll(".thumb img")];
+  out.thumbs = thumbs.length;
+  out.thumbsLoaded = thumbs.filter((i) => i.complete && i.naturalWidth > 0).length;
+  out.thumbSrc = thumbs[0]?.src ?? null;
+  out.recorder = text(".recorder");
+  out.days = document.querySelectorAll(".days button").length;
+  out.storage = text(".storage");
+  out.apps = [...document.querySelectorAll(".apps button")].map((b) => b.textContent.trim());
+  document.querySelector(".thumb")?.click();
+  await sleep(2500);
+  const full = document.querySelector(".lightbox img");
+  out.lightbox = !!document.querySelector(".lightbox");
+  out.fullSrc = full?.src ?? null;
+  out.fullSize = full ? [full.naturalWidth, full.naturalHeight] : null;
+  out.lightboxMeta = text(".lightbox-meta");
+  out.lightboxPosition = text(".lightbox-position");
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(300);
+  out.lightboxClosed = !document.querySelector(".lightbox");
+  const chip = document.querySelector(".apps button");
+  chip?.click();
+  await sleep(600);
+  out.afterAppFilter = { chip: chip?.textContent.trim(), thumbs: document.querySelectorAll(".thumb").length };
+  chip?.click();
+  const recorderButton = (label) =>
+    [...document.querySelectorAll(".recorder button")].find((b) => b.textContent.includes(label));
+  recorderButton("Pause")?.click();
+  await sleep(1200);
+  out.afterPause = text(".recorder");
+  recorderButton("Resume")?.click();
+  await sleep(1200);
+  out.afterResume = text(".recorder");
+  return out;
+})()`);
+console.log(JSON.stringify(result, null, 2));
+ws.close();

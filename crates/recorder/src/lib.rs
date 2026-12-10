@@ -1,0 +1,15 @@
+//! Activity Archive recorder. The binary is a thin wrapper around [`app::run`]; the library
+//! form exists so examples and tests can use the parts.
+
+pub mod app;
+pub mod capture;
+pub mod encode;
+pub mod input;
+pub mod ipc_server;
+pub mod keys;
+pub mod log;
+pub mod pipeline;
+pub mod shared;
+pub mod touchpad;
+pub mod tray;
+pub mod win;

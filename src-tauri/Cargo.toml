@@ -1,0 +1,30 @@
+[package]
+name = "activity-archive-viewer"
+description = "Activity Archive viewer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# The `_lib` suffix keeps the library name distinct from the binary on Windows,
+# see https://github.com/rust-lang/cargo/issues/8519
+name = "activity_archive_viewer_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+aa-core.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+serde.workspace = true
+serde_json.workspace = true
+
+[dependencies.windows-sys]
+version = "0.59"
+features = ["Win32_Foundation", "Win32_System_Registry"]
+
+[dev-dependencies]
+tempfile.workspace = true

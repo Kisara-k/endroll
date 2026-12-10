@@ -1,0 +1,150 @@
+// Mirrors the Tauri commands and types in src-tauri/src/lib.rs and crates/core.
+// Change both sides together.
+import { invoke } from "@tauri-apps/api/core";
+
+export interface Shot {
+  id: number;
+  /** Capture time, Unix milliseconds. */
+  ts: number;
+  trigger: string;
+  /** Executable name, lower case. */
+  app: string;
+  app_name: string;
+  title: string;
+  path: string;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+export interface DaySummary {
+  /** Local day as YYYYMMDD. */
+  day: number;
+  count: number;
+  first_ts: number;
+  last_ts: number;
+  bytes: number;
+}
+
+export interface Stats {
+  count: number;
+  bytes: number;
+  days: number;
+  first_ts: number | null;
+  last_ts: number | null;
+  recording_ms: number;
+}
+
+export type KeyboardMode = "typing_pause" | "every_key" | "action_keys";
+export type CaptureScope = "active_monitor" | "all_monitors";
+
+export interface Settings {
+  archive_dir: string;
+  keyboard_mode: KeyboardMode;
+  typing_pause_ms: number;
+  typing_max_interval_ms: number;
+  click_delay_ms: number;
+  key_delay_ms: number;
+  window_delay_ms: number;
+  scroll_interval_ms: number;
+  scroll_settle_ms: number;
+  max_coalesce_ms: number;
+  periodic_interval_s: number;
+  capture_scope: CaptureScope;
+  quality: number;
+  sharp_text: boolean;
+  retention_days: number;
+  max_storage_mb: number;
+  excluded_apps: string[];
+}
+
+export interface Counters {
+  captured: number;
+  stored: number;
+  duplicates: number;
+  dropped: number;
+  excluded: number;
+  errors: number;
+  clicks: number;
+  drags: number;
+  wheel: number;
+  touchpad_scrolls: number;
+  touchpad_reports: number;
+  typing_keys: number;
+  action_keys: number;
+  shortcuts: number;
+  window_changes: number;
+}
+
+export interface Status {
+  pid: number;
+  version: string;
+  paused: boolean;
+  suspended: boolean;
+  started_ts: number;
+  archive_dir: string;
+  counters: Counters;
+}
+
+export interface ArchiveInfo {
+  stats: Stats;
+  archive_dir: string;
+  default_archive_dir: string;
+  log_path: string;
+  version: string;
+}
+
+const inTauri = "__TAURI_INTERNALS__" in window;
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (inTauri) return invoke<T>(command, args);
+  if (import.meta.env.DEV) {
+    // Browser preview during development: sample data instead of the Rust backend.
+    const mock = await import("./dev-mock");
+    return mock.mockInvoke(command, args) as T;
+  }
+  throw new Error("The viewer backend is not available.");
+}
+
+export const api = {
+  getSettings: () => call<Settings>("get_settings"),
+  defaultSettings: () => call<Settings>("default_settings"),
+  saveSettings: (settings: Settings) => call<Settings>("save_settings", { settings }),
+  recorderStatus: () => call<Status | null>("recorder_status"),
+  recorderCommand: (command: "pause" | "resume" | "exit") =>
+    call<Status | null>("recorder_command", { command }),
+  startRecorder: () => call<void>("start_recorder"),
+  listDays: () => call<DaySummary[]>("list_days"),
+  listShots: (day: number) => call<Shot[]>("list_shots", { day }),
+  archiveInfo: () => call<ArchiveInfo>("archive_info"),
+  deleteShot: (id: number) => call<boolean>("delete_shot", { id }),
+  reportMissing: (id: number) => call<boolean>("report_missing", { id }),
+  getAutostart: () => call<boolean>("get_autostart"),
+  setAutostart: (enabled: boolean) => call<void>("set_autostart", { enabled }),
+  openArchiveFolder: () => call<void>("open_archive_folder"),
+  pickFolder: async (): Promise<string | null> => {
+    if (!inTauri) return null;
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const picked = await open({ directory: true, title: "Choose the archive folder" });
+    return typeof picked === "string" ? picked : null;
+  },
+};
+
+function mockImage(shot: Shot, small: boolean): string {
+  const hue = (shot.id * 47) % 360;
+  const [w, h] = small ? [512, 320] : [shot.width, shot.height];
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 512 320">` +
+    `<rect width="512" height="320" fill="hsl(${hue} 30% 22%)"/>` +
+    `<rect x="24" y="28" width="464" height="36" rx="6" fill="hsl(${hue} 30% 32%)"/>` +
+    `<rect x="24" y="84" width="300" height="200" rx="6" fill="hsl(${hue} 25% 28%)"/>` +
+    `<rect x="340" y="84" width="148" height="200" rx="6" fill="hsl(${hue} 25% 36%)"/>` +
+    `<text x="36" y="52" fill="#fff" font-family="sans-serif" font-size="16">${shot.app_name} #${shot.id}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+// The capture time in the URL is only a cache key: row ids can be reused after deletion.
+export const thumbUrl = (shot: Shot) =>
+  inTauri ? `http://shot.localhost/thumb/${shot.id}?t=${shot.ts}` : mockImage(shot, true);
+export const imageUrl = (shot: Shot) =>
+  inTauri ? `http://shot.localhost/image/${shot.id}?t=${shot.ts}` : mockImage(shot, false);

@@ -1,0 +1,159 @@
+// Sample backend for previewing the UI in a plain browser (`pnpm dev`). Never part of a
+// production build: api.ts only imports it when import.meta.env.DEV is set.
+import type { ArchiveInfo, DaySummary, Settings, Shot, Status } from "./api";
+
+const APPS: [string, string, string][] = [
+  ["code.exe", "Visual Studio Code", "scheduler.rs - activity-archive - Visual Studio Code"],
+  ["chrome.exe", "Google Chrome", "SetWindowsHookExW function (winuser.h) - Win32 apps | Microsoft Learn - Google Chrome"],
+  ["windowsterminal.exe", "Windows Terminal", "PowerShell"],
+  ["explorer.exe", "Windows Explorer", "Downloads"],
+  ["slack.exe", "Slack", "general (Channel) - Workspace - Slack"],
+  ["", "", ""],
+];
+const TRIGGERS = ["click", "typing_pause", "scroll", "scroll_end", "window", "action_key", "shortcut", "drag", "periodic"];
+
+function dayNumber(d: Date): number {
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+
+function makeDay(offset: number, count: number): Shot[] {
+  const start = new Date();
+  start.setDate(start.getDate() - offset);
+  start.setHours(8, 47, 0, 0);
+  const shots: Shot[] = [];
+  let t = start.getTime();
+  for (let i = 0; i < count; i++) {
+    t += 4000 + ((i * 7919) % 53) * 1000 + (i % 97 === 0 ? 45 * 60_000 : 0);
+    const app = APPS[Math.floor(i / 9) % APPS.length];
+    const portrait = i % 40 === 13;
+    shots.push({
+      id: offset * 100_000 + i + 1,
+      ts: t,
+      trigger: TRIGGERS[i % TRIGGERS.length],
+      app: app[0],
+      app_name: app[1],
+      title: app[2],
+      path: `images/${i}.webp`,
+      width: portrait ? 2160 : 2560,
+      height: portrait ? 3840 : 1600,
+      bytes: 180_000 + (i % 13) * 9000,
+    });
+  }
+  return shots;
+}
+
+const params = new URLSearchParams(location.search);
+const empty = params.has("empty");
+const data = new Map<number, Shot[]>();
+if (!empty) {
+  [1400, 620, 12, 310, 95].forEach((count, offset) => {
+    const d = new Date();
+    d.setDate(d.getDate() - offset * (offset > 2 ? 9 : 1));
+    data.set(dayNumber(d), makeDay(offset * (offset > 2 ? 9 : 1), count));
+  });
+}
+
+let settings: Settings = {
+  archive_dir: "",
+  keyboard_mode: "typing_pause",
+  typing_pause_ms: 1500,
+  typing_max_interval_ms: 20000,
+  click_delay_ms: 400,
+  key_delay_ms: 400,
+  window_delay_ms: 600,
+  scroll_interval_ms: 500,
+  scroll_settle_ms: 400,
+  max_coalesce_ms: 1000,
+  periodic_interval_s: 60,
+  capture_scope: "active_monitor",
+  quality: 80,
+  sharp_text: false,
+  retention_days: 0,
+  max_storage_mb: 20480,
+  excluded_apps: [],
+};
+let autostart = false;
+let status: Status | null = params.has("stopped")
+  ? null
+  : {
+      pid: 4242,
+      version: "0.1.0",
+      paused: false,
+      suspended: false,
+      started_ts: Date.now() - 3 * 3600_000,
+      archive_dir: "C:\\Users\\me\\AppData\\Local\\ActivityArchive\\archive",
+      counters: {
+        captured: 1412, stored: 1400, duplicates: 310, dropped: 2, excluded: 0, errors: 0,
+        clicks: 2210, drags: 85, wheel: 9120, touchpad_scrolls: 640, touchpad_reports: 120044,
+        typing_keys: 18233, action_keys: 2931, shortcuts: 804, window_changes: 512,
+      },
+    };
+
+export function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
+  const all = [...data.values()].flat();
+  switch (command) {
+    case "get_settings":
+    case "default_settings":
+      return { ...settings };
+    case "save_settings":
+      settings = { ...(args!.settings as Settings) };
+      return { ...settings };
+    case "recorder_status":
+      return status && { ...status, counters: { ...status.counters } };
+    case "recorder_command":
+      if (status && args!.command === "pause") status.paused = true;
+      if (status && args!.command === "resume") status.paused = false;
+      if (args!.command === "exit") status = null;
+      return status;
+    case "start_recorder":
+      status = {
+        pid: 1, version: "0.1.0", paused: false, suspended: false, started_ts: Date.now(),
+        archive_dir: "", counters: Object.fromEntries(
+          ["captured","stored","duplicates","dropped","excluded","errors","clicks","drags","wheel","touchpad_scrolls","touchpad_reports","typing_keys","action_keys","shortcuts","window_changes"].map((k) => [k, 0]),
+        ) as unknown as Status["counters"],
+      };
+      return null;
+    case "list_days":
+      return [...data.entries()]
+        .map(([day, shots]): DaySummary => ({
+          day,
+          count: shots.length,
+          first_ts: shots[0].ts,
+          last_ts: shots[shots.length - 1].ts,
+          bytes: shots.reduce((n, s) => n + s.bytes, 0),
+        }))
+        .filter((d) => d.count > 0)
+        .sort((a, b) => b.day - a.day);
+    case "list_shots":
+      return data.get(args!.day as number) ?? [];
+    case "archive_info": {
+      const info: ArchiveInfo = {
+        stats: {
+          count: all.length,
+          bytes: all.reduce((n, s) => n + s.bytes, 0) * 14,
+          days: data.size,
+          first_ts: all.length ? Math.min(...all.map((s) => s.ts)) : null,
+          last_ts: all.length ? Math.max(...all.map((s) => s.ts)) : null,
+          recording_ms: empty ? 0 : 37.4 * 3600_000,
+        },
+        archive_dir: settings.archive_dir || "C:\\Users\\me\\AppData\\Local\\ActivityArchive\\archive",
+        default_archive_dir: "C:\\Users\\me\\AppData\\Local\\ActivityArchive\\archive",
+        log_path: "C:\\Users\\me\\AppData\\Roaming\\ActivityArchive\\recorder.log",
+        version: "0.1.0",
+      };
+      return info;
+    }
+    case "delete_shot":
+      for (const [day, shots] of data) data.set(day, shots.filter((s) => s.id !== args!.id));
+      return true;
+    case "report_missing":
+      return false;
+    case "get_autostart":
+      return autostart;
+    case "set_autostart":
+      autostart = args!.enabled as boolean;
+      return null;
+    default:
+      return null;
+  }
+}

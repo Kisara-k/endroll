@@ -1,0 +1,92 @@
+//! Process lifecycle: single instance, thread start-up, orderly shutdown.
+
+use std::ptr::null;
+use std::sync::Arc;
+use std::sync::mpsc::channel;
+use std::time::Duration;
+
+use aa_core::ipc::{self, Request};
+use aa_core::{Settings, paths};
+use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+use windows_sys::Win32::System::Threading::CreateMutexW;
+
+use crate::log::log;
+use crate::pipeline::{self, GdiScreen, QUEUE_CAPACITY, Queue};
+use crate::shared::{Msg, Shared};
+use crate::win::wide;
+use crate::{input, ipc_server, touchpad, tray};
+
+/// Run the recorder until Exit. `background` (autostart) suppresses opening the viewer.
+pub fn run(background: bool) {
+    crate::win::set_dpi_aware();
+
+    // One recorder per user. The mutex lives as long as the process.
+    let name = wide(&paths::recorder_mutex_name());
+    // SAFETY: valid name; the handle is intentionally never closed.
+    let already_running = unsafe {
+        let mutex = CreateMutexW(null(), 0, name.as_ptr());
+        mutex.is_null() || GetLastError() == ERROR_ALREADY_EXISTS
+    };
+    if already_running {
+        if !background {
+            // The first instance may still be starting its pipe: retry briefly.
+            for _ in 0..25 {
+                if ipc::send(Request::OpenViewer).is_ok() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+        return;
+    }
+
+    crate::log::init(&paths::log_path());
+    log(&format!("recorder {} started", env!("CARGO_PKG_VERSION")));
+    let (tx, rx) = channel();
+    let shared = Arc::new(Shared::new(Settings::load(), tx));
+    let queue = Arc::new(Queue::new(QUEUE_CAPACITY));
+
+    let store = spawn("store", {
+        let (queue, shared) = (queue.clone(), shared.clone());
+        move || pipeline::store_loop(queue, shared)
+    });
+    let capture = spawn("capture", {
+        let (queue, shared) = (queue.clone(), shared.clone());
+        move || pipeline::capture_loop(rx, shared, queue, GdiScreen::default())
+    });
+    let hooks = spawn("hooks", {
+        let shared = shared.clone();
+        move || input::run(shared)
+    });
+    let pad = spawn("touchpad", {
+        let shared = shared.clone();
+        move || touchpad::run(shared)
+    });
+    spawn("ipc", {
+        let shared = shared.clone();
+        move || ipc_server::run(shared)
+    });
+
+    if !background && let Err(message) = tray::open_viewer() {
+        log(&message);
+    }
+    tray::run(shared.clone());
+
+    // Exit: stop taking input, finish what is queued, then leave.
+    input::request_stop(&shared);
+    touchpad::request_stop();
+    shared.send(Msg::Shutdown);
+    let _ = capture.join();
+    queue.close();
+    let _ = store.join();
+    let _ = hooks.join();
+    let _ = pad.join();
+    log("recorder stopped");
+}
+
+fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> std::thread::JoinHandle<()> {
+    std::thread::Builder::new()
+        .name(name.into())
+        .spawn(f)
+        .expect("thread start")
+}
