@@ -1,6 +1,7 @@
 // Sample backend for previewing the UI in a plain browser (`pnpm dev`). Never part of a
 // production build: api.ts only imports it when import.meta.env.DEV is set.
 import type { ArchiveInfo, DaySummary, Settings, Shot, Status } from "./api";
+import { mockTime } from "./time/mock";
 
 const APPS: [string, string, string][] = [
   ["code.exe", "Visual Studio Code", "scheduler.rs - chronicle - Visual Studio Code"],
@@ -105,14 +106,22 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
       return { ...settings };
     case "save_settings":
       settings = { ...(args!.settings as Settings) };
+      if (status) status.tracking = settings.track_activity && !status.tracking_paused;
       return { ...settings };
     case "recorder_status":
       return status && { ...status, counters: { ...status.counters } };
     case "recorder_command":
-      if (status && args!.command === "pause") status.paused = true;
-      if (status && args!.command === "resume") status.paused = false;
+      if (status) {
+        const [verb, part] = (args!.command as string).split("_");
+        if (verb === "pause" || verb === "resume") {
+          if (part !== "tracking") status.screenshots_paused = verb === "pause";
+          if (part !== "screenshots") status.tracking_paused = verb === "pause";
+          status.paused = status.screenshots_paused && status.tracking_paused;
+          status.tracking = settings.track_activity && !status.tracking_paused;
+        }
+      }
       if (args!.command === "exit") status = null;
-      return status;
+      return status && { ...status, counters: { ...status.counters } };
     case "start_recorder":
       status = {
         pid: 1, version: "0.1.0", paused: false, screenshots_paused: false, tracking_paused: false,
@@ -163,6 +172,7 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
       autostart = args!.enabled as boolean;
       return null;
     default:
-      return null;
+      // The time record has its own sample data.
+      return mockTime(command, args) ?? null;
   }
 }

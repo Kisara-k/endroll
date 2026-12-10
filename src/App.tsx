@@ -1,6 +1,14 @@
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type ArchiveInfo, type DaySummary, type Settings, type Shot, type Status, api } from "./api";
+import {
+  type ArchiveInfo,
+  type DaySummary,
+  type RecorderCommand,
+  type Settings,
+  type Shot,
+  type Status,
+  api,
+} from "./api";
 import {
   type Filters,
   NO_FILTERS,
@@ -197,6 +205,18 @@ export default function App() {
     }
   };
 
+  const sendRecorderCommand = async (command: RecorderCommand) => {
+    setBusy(true);
+    try {
+      setStatus(await api.recorderCommand(command));
+      setError("");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeLocally = useCallback((id: number) => {
     setShots((list) => list.filter((s) => s.id !== id));
   }, []);
@@ -249,6 +269,7 @@ export default function App() {
         statusKnown={statusKnown}
         busy={busy}
         onToggleRecording={toggleRecording}
+        onRecorderCommand={sendRecorderCommand}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
