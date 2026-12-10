@@ -97,7 +97,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
       ref={dialog}
       tabIndex={-1}
     >
-      <header className="lightbox-bar">
+      <header className="lightbox-bar glass">
         <div className="lightbox-meta">
           <span className="lightbox-time">{formatTime(shot.ts)}</span>
           <span className="chip">{appLabel(shot)}</span>
@@ -123,10 +123,10 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
           {confirming ? (
             <span className="confirm">
               <span>Delete this screenshot?</span>
-              <button type="button" className="button button-danger" onClick={() => onDelete(shot)}>
+              <button type="button" className="danger-button small" onClick={() => onDelete(shot)}>
                 Delete
               </button>
-              <button type="button" className="button" onClick={() => setConfirming(false)}>
+              <button type="button" className="soft-button small" onClick={() => setConfirming(false)}>
                 Keep
               </button>
             </span>
@@ -210,7 +210,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
         <ChevronRight size={22} />
       </button>
 
-      <div className="filmstrip" aria-label="Nearby screenshots">
+      <div className="filmstrip glass" aria-label="Nearby screenshots">
         {strip.map((s, i) => (
           <button
             key={s.id}

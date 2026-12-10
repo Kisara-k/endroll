@@ -6,6 +6,7 @@ import {
   NO_FILTERS,
   applyFilters,
   countApps,
+  dateToDay,
   formatClock,
   formatCount,
   formatDayLong,
@@ -15,10 +16,26 @@ import { Lightbox } from "./Lightbox";
 import { SettingsDialog } from "./SettingsDialog";
 import { Sidebar } from "./Sidebar";
 import { Timeline } from "./Timeline";
+import { TopBar, VIEWS, type View } from "./TopBar";
+import { ProjectsView } from "./time/ProjectsView";
+import { ReportsView } from "./time/ReportsView";
+import { TimeView } from "./time/TimeView";
 
 const STATUS_INTERVAL = 2000;
+const VIEW_KEY = "chronicle.view";
+
+function storedView(): View {
+  try {
+    const stored = localStorage.getItem(VIEW_KEY);
+    if (VIEWS.some((v) => v.id === stored)) return stored as View;
+  } catch {
+    // Storage is unavailable: start with the default view.
+  }
+  return "time";
+}
 
 export default function App() {
+  const [view, setView] = useState<View>(storedView);
   const [status, setStatus] = useState<Status | null>(null);
   const [statusKnown, setStatusKnown] = useState(false);
   const [days, setDays] = useState<DaySummary[]>([]);
@@ -30,6 +47,9 @@ export default function App() {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [openId, setOpenId] = useState<number | null>(null);
   const [focusId, setFocusId] = useState<number | null>(null);
+  /** A time another view asked to see; resolved to a screenshot once its day is loaded. */
+  const [jumpTs, setJumpTs] = useState<number | null>(null);
+  const [jump, setJump] = useState<{ id: number; key: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -38,6 +58,15 @@ export default function App() {
   selectedRef.current = selectedDay;
 
   const fail = useCallback((e: unknown) => setError(String(e)), []);
+
+  const changeView = useCallback((next: View) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // The view is just not remembered.
+    }
+  }, []);
 
   const refreshArchive = useCallback(async () => {
     try {
@@ -121,6 +150,28 @@ export default function App() {
   const visible = useMemo(() => applyFilters(dayShots, filters), [dayShots, filters]);
   const openIndex = openId === null ? -1 : visible.findIndex((s) => s.id === openId);
 
+  /** Screenshots view at the day of `ts`, scrolled to the first screenshot at or after it. */
+  const showScreenshots = useCallback(
+    (ts: number) => {
+      changeView("screenshots");
+      if (days.length === 0) return;
+      // Days are listed newest first. Without screenshots on that day, the closest earlier day is shown.
+      const wanted = dateToDay(new Date(ts));
+      const target = days.find((d) => d.day <= wanted) ?? days[days.length - 1];
+      setSelectedDay(target.day);
+      setFilters(NO_FILTERS);
+      setJumpTs(ts);
+    },
+    [changeView, days],
+  );
+
+  useEffect(() => {
+    if (jumpTs === null || selectedDay === null || loadedDay !== selectedDay) return;
+    const target = shots.find((s) => s.ts >= jumpTs) ?? shots[shots.length - 1];
+    setJumpTs(null);
+    if (target) setJump((j) => ({ id: target.id, key: (j?.key ?? 0) + 1 }));
+  }, [jumpTs, selectedDay, loadedDay, shots]);
+
   const toggleRecording = async () => {
     setBusy(true);
     try {
@@ -190,141 +241,158 @@ export default function App() {
   const loading = selectedDay !== null && loadedDay !== selectedDay;
 
   return (
-    <div className="app">
-      <Sidebar
+    <div className="workspace">
+      <TopBar
+        view={view}
+        onView={changeView}
         status={status}
         statusKnown={statusKnown}
-        days={days}
-        selectedDay={selectedDay}
-        info={info}
-        settings={settings}
         busy={busy}
-        onSelectDay={setSelectedDay}
         onToggleRecording={toggleRecording}
         onOpenSettings={() => setSettingsOpen(true)}
-        onOpenFolder={() => api.openArchiveFolder().catch(fail)}
       />
 
-      <main className="main">
-        {error && (
-          <div className="banner" role="alert">
-            <span>{error}</span>
-            <button type="button" className="button button-quiet" onClick={() => setError("")}>
-              Dismiss
-            </button>
-          </div>
-        )}
+      {error && (
+        <div className="banner" role="alert">
+          <span>{error}</span>
+          <button type="button" className="quiet-button small" onClick={() => setError("")}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
-        {selectedDay !== null && summary ? (
-          <>
-            <header className="day-head">
-              <div className="day-title">
-                <h1>{formatDayLong(selectedDay)}</h1>
+      {view === "time" && <TimeView onShowScreenshots={showScreenshots} />}
+      {view === "reports" && <ReportsView onShowScreenshots={showScreenshots} />}
+      {view === "projects" && <ProjectsView onShowScreenshots={showScreenshots} />}
+
+      {view === "screenshots" && (
+        <div className="layout">
+          <Sidebar
+            days={days}
+            selectedDay={selectedDay}
+            info={info}
+            settings={settings}
+            onSelectDay={setSelectedDay}
+            onOpenFolder={() => api.openArchiveFolder().catch(fail)}
+          />
+
+          <main className="main glass">
+            {selectedDay !== null && summary ? (
+              <>
+                <header className="day-head">
+                  <div className="day-title">
+                    <h2>{formatDayLong(selectedDay)}</h2>
+                    <p>
+                      <span>
+                        {filtered
+                          ? `${formatCount(visible.length)} of ${formatCount(dayShots.length)} screenshots`
+                          : `${formatCount(summary.count)} screenshots`}
+                      </span>
+                      <span className="day-span">
+                        {formatClock(summary.first_ts)} to {formatClock(summary.last_ts)}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="filters">
+                    <label className="search">
+                      <Search size={14} aria-hidden="true" />
+                      <input
+                        type="search"
+                        placeholder="Window title or app"
+                        aria-label="Filter by window title or application"
+                        value={filters.query}
+                        onChange={(e) => setFilters({ ...filters, query: e.target.value })}
+                      />
+                    </label>
+                    <label className="time-range">
+                      <span>From</span>
+                      <input
+                        type="time"
+                        aria-label="From time"
+                        value={filters.from}
+                        onChange={(e) => setFilters({ ...filters, from: e.target.value })}
+                      />
+                    </label>
+                    <label className="time-range">
+                      <span>To</span>
+                      <input
+                        type="time"
+                        aria-label="To time"
+                        value={filters.to}
+                        onChange={(e) => setFilters({ ...filters, to: e.target.value })}
+                      />
+                    </label>
+                    {filtered && (
+                      <button type="button" className="quiet-button small" onClick={() => setFilters(NO_FILTERS)}>
+                        <X size={14} />
+                        <span>Clear</span>
+                      </button>
+                    )}
+                  </div>
+                </header>
+
+                {apps.length > 1 && (
+                  <div className="apps" role="group" aria-label="Filter by application">
+                    {apps.map((a) => (
+                      <button
+                        key={a.app}
+                        type="button"
+                        className="chip chip-toggle"
+                        aria-pressed={filters.apps.has(a.app)}
+                        onClick={() => toggleApp(a.app)}
+                      >
+                        <span className="chip-label">{a.label}</span>
+                        <span className="chip-count">{formatCount(a.count)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {loading ? (
+                  <div className="empty" aria-busy="true" />
+                ) : visible.length === 0 ? (
+                  <div className="empty">
+                    <h2>No screenshots match these filters</h2>
+                    <p>Try another application or a wider time range.</p>
+                    <button type="button" className="soft-button" onClick={() => setFilters(NO_FILTERS)}>
+                      Clear filters
+                    </button>
+                  </div>
+                ) : (
+                  <Timeline
+                    shots={visible}
+                    resetKey={`${selectedDay}|${[...filters.apps].join()}|${filters.from}|${filters.to}|${filters.query}`}
+                    focusId={focusId}
+                    jump={jump}
+                    onJumped={() => setJump(null)}
+                    onOpen={(shot) => {
+                      setFocusId(null);
+                      setOpenId(shot.id);
+                    }}
+                    onMissing={onMissing}
+                  />
+                )}
+              </>
+            ) : (
+              <div className="empty">
+                <h2>Nothing recorded yet</h2>
                 <p>
-                  {filtered
-                    ? `${formatCount(visible.length)} of ${formatCount(dayShots.length)} screenshots`
-                    : `${formatCount(summary.count)} screenshots`}
-                  <span className="day-span">
-                    {formatClock(summary.first_ts)} to {formatClock(summary.last_ts)}
-                  </span>
+                  {status
+                    ? "Screenshots appear here as you click, type, scroll and switch windows."
+                    : "Start recording, then use your computer as usual. Screenshots appear here."}
                 </p>
-              </div>
-              <div className="filters">
-                <label className="search">
-                  <Search size={14} aria-hidden="true" />
-                  <input
-                    type="search"
-                    placeholder="Window title or app"
-                    aria-label="Filter by window title or application"
-                    value={filters.query}
-                    onChange={(e) => setFilters({ ...filters, query: e.target.value })}
-                  />
-                </label>
-                <label className="time-range">
-                  <span>From</span>
-                  <input
-                    type="time"
-                    aria-label="From time"
-                    value={filters.from}
-                    onChange={(e) => setFilters({ ...filters, from: e.target.value })}
-                  />
-                </label>
-                <label className="time-range">
-                  <span>To</span>
-                  <input
-                    type="time"
-                    aria-label="To time"
-                    value={filters.to}
-                    onChange={(e) => setFilters({ ...filters, to: e.target.value })}
-                  />
-                </label>
-                {filtered && (
-                  <button type="button" className="button button-quiet" onClick={() => setFilters(NO_FILTERS)}>
-                    <X size={14} />
-                    <span>Clear</span>
+                {statusKnown && !status && (
+                  <button type="button" className="soft-button" onClick={toggleRecording} disabled={busy}>
+                    Start recording
                   </button>
                 )}
               </div>
-            </header>
-
-            {apps.length > 1 && (
-              <div className="apps" role="group" aria-label="Filter by application">
-                {apps.map((a) => (
-                  <button
-                    key={a.app}
-                    type="button"
-                    className="chip chip-toggle"
-                    aria-pressed={filters.apps.has(a.app)}
-                    onClick={() => toggleApp(a.app)}
-                  >
-                    <span className="chip-label">{a.label}</span>
-                    <span className="chip-count">{formatCount(a.count)}</span>
-                  </button>
-                ))}
-              </div>
             )}
+          </main>
+        </div>
+      )}
 
-            {loading ? (
-              <div className="empty" aria-busy="true" />
-            ) : visible.length === 0 ? (
-              <div className="empty">
-                <h2>No screenshots match these filters</h2>
-                <p>Try another application or a wider time range.</p>
-                <button type="button" className="button" onClick={() => setFilters(NO_FILTERS)}>
-                  Clear filters
-                </button>
-              </div>
-            ) : (
-              <Timeline
-                shots={visible}
-                resetKey={`${selectedDay}|${[...filters.apps].join()}|${filters.from}|${filters.to}|${filters.query}`}
-                focusId={focusId}
-                onOpen={(shot) => {
-                  setFocusId(null);
-                  setOpenId(shot.id);
-                }}
-                onMissing={onMissing}
-              />
-            )}
-          </>
-        ) : (
-          <div className="empty">
-            <h2>Nothing recorded yet</h2>
-            <p>
-              {status
-                ? "Screenshots appear here as you click, type, scroll and switch windows."
-                : "Start recording, then use your computer as usual. Screenshots appear here."}
-            </p>
-            {statusKnown && !status && (
-              <button type="button" className="button button-primary" onClick={toggleRecording} disabled={busy}>
-                Start recording
-              </button>
-            )}
-          </div>
-        )}
-      </main>
-
-      {openIndex >= 0 && (
+      {view === "screenshots" && openIndex >= 0 && (
         <Lightbox
           shots={visible}
           index={openIndex}
