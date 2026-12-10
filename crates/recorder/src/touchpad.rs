@@ -33,7 +33,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::log::log;
-use crate::shared::{Msg, Shared, bump};
+use crate::shared::{Shared, bump};
 use crate::win::wide;
 
 const PAGE_GENERIC: u16 = 0x01;
@@ -288,7 +288,7 @@ fn on_input(handle: HRAWINPUT) {
             if moved && now.saturating_sub(*last_emit) >= EMIT_INTERVAL_MS {
                 *last_emit = now;
                 bump(&shared.counters.touchpad_scrolls);
-                shared.send(Msg::Input(Event::Scroll));
+                shared.send_input(Event::Scroll);
             }
         }
     });
