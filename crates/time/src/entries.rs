@@ -1,0 +1,687 @@
+//! Time entries and timers. A timer is an entry without an end.
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::db::TimeDb;
+use crate::error::{Error, Result, invalid};
+use crate::model::{Entry, EntryPatch, NewEntry, NewTimer, OwnerFilter};
+use crate::{MAX_NAME_CHARS, USER, projects};
+
+const COLUMNS: &str =
+    "id, start_ts, end_ts, project_id, description, owner, created_by, created_ts, updated_ts";
+
+fn row_to_entry(r: &rusqlite::Row) -> rusqlite::Result<Entry> {
+    Ok(Entry {
+        id: r.get(0)?,
+        start_ts: r.get(1)?,
+        end_ts: r.get(2)?,
+        project_id: r.get(3)?,
+        description: r.get(4)?,
+        owner: r.get(5)?,
+        created_by: r.get(6)?,
+        created_ts: r.get(7)?,
+        updated_ts: r.get(8)?,
+    })
+}
+
+/// An owner or creator name: trimmed, not empty, at most [`MAX_NAME_CHARS`] characters.
+fn clean_name(name: &str, what: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return invalid(format!("the {what} of an entry must not be empty"));
+    }
+    if name.chars().count() > MAX_NAME_CHARS {
+        return invalid(format!(
+            "the {what} of an entry can have at most {MAX_NAME_CHARS} characters"
+        ));
+    }
+    Ok(name.to_string())
+}
+
+fn get(conn: &Connection, id: i64) -> Result<Option<Entry>> {
+    Ok(conn
+        .prepare_cached(&format!("SELECT {COLUMNS} FROM entries WHERE id = ?1"))?
+        .query_row(params![id], row_to_entry)
+        .optional()?)
+}
+
+fn insert(conn: &Connection, e: &Entry) -> Result<Entry> {
+    conn.prepare_cached(
+        "INSERT INTO entries
+            (start_ts, end_ts, project_id, description, owner, created_by, created_ts, updated_ts)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+    )?
+    .execute(params![
+        e.start_ts,
+        e.end_ts,
+        e.project_id,
+        e.description,
+        e.owner,
+        e.created_by,
+        e.created_ts,
+        e.updated_ts
+    ])?;
+    get(conn, conn.last_insert_rowid())?.ok_or(Error::NotFound)
+}
+
+/// End the owner's running entry at `now`, or at its start when that lies after `now`.
+fn stop_running(conn: &Connection, owner: &str, now: i64) -> Result<Option<Entry>> {
+    let id: Option<i64> = conn
+        .prepare_cached(
+            "UPDATE entries SET end_ts = MAX(?2, start_ts), updated_ts = ?2
+             WHERE owner = ?1 AND end_ts IS NULL
+             RETURNING id",
+        )?
+        .query_row(params![owner, now], |r| r.get(0))
+        .optional()?;
+    match id {
+        Some(id) => get(conn, id),
+        None => Ok(None),
+    }
+}
+
+impl TimeDb {
+    /// Start a timer: a running entry from `t.start_ts` (default `now`). The same owner's
+    /// running entry, if any, is stopped first, at `now` or at its own start when that is later.
+    pub fn timer_start(&self, t: &NewTimer, now: i64) -> Result<Entry> {
+        let owner = clean_name(&t.owner, "owner")?;
+        let created_by = clean_name(&t.created_by, "creator")?;
+        self.write(|c| {
+            projects::must_exist(c, t.project_id)?;
+            stop_running(c, &owner, now)?;
+            insert(
+                c,
+                &Entry {
+                    id: 0,
+                    start_ts: t.start_ts.unwrap_or(now),
+                    end_ts: None,
+                    project_id: t.project_id,
+                    description: t.description.trim().to_string(),
+                    owner,
+                    created_by,
+                    created_ts: now,
+                    updated_ts: now,
+                },
+            )
+        })
+    }
+
+    /// Stop the owner's running entry at `now`, or at its start when that is later. `None` when
+    /// nothing was running.
+    pub fn timer_stop(&self, owner: &str, now: i64) -> Result<Option<Entry>> {
+        let owner = owner.trim();
+        self.write(|c| stop_running(c, owner, now))
+    }
+
+    /// The running entries: at most one per owner, the user's first, then by owner.
+    pub fn running(&self) -> Result<Vec<Entry>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM entries WHERE end_ts IS NULL ORDER BY owner <> ?1, owner"
+        ))?;
+        let rows = stmt.query_map(params![USER], row_to_entry)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Add a finished entry. It needs an end, not before its start; a running entry is created
+    /// only by [`TimeDb::timer_start`].
+    pub fn entry_add(&self, e: &NewEntry, now: i64) -> Result<Entry> {
+        let owner = clean_name(&e.owner, "owner")?;
+        let created_by = clean_name(&e.created_by, "creator")?;
+        let Some(end_ts) = e.end_ts else {
+            return invalid("an added entry needs an end; start a timer for a running entry");
+        };
+        if end_ts < e.start_ts {
+            return invalid("an entry cannot end before it starts");
+        }
+        self.write(|c| {
+            projects::must_exist(c, e.project_id)?;
+            insert(
+                c,
+                &Entry {
+                    id: 0,
+                    start_ts: e.start_ts,
+                    end_ts: Some(end_ts),
+                    project_id: e.project_id,
+                    description: e.description.trim().to_string(),
+                    owner,
+                    created_by,
+                    created_ts: now,
+                    updated_ts: now,
+                },
+            )
+        })
+    }
+
+    /// Change an entry. The end cannot be cleared; setting the end of a running entry stops it.
+    /// [`Error::NotFound`] for an unknown id.
+    pub fn entry_update(&self, id: i64, patch: &EntryPatch, now: i64) -> Result<Entry> {
+        self.write(|c| {
+            let mut e = get(c, id)?.ok_or(Error::NotFound)?;
+            if let Some(start_ts) = patch.start_ts {
+                e.start_ts = start_ts;
+            }
+            if let Some(end_ts) = patch.end_ts {
+                e.end_ts = Some(end_ts);
+            }
+            if let Some(description) = &patch.description {
+                e.description = description.trim().to_string();
+            }
+            if let Some(project_id) = patch.project_id {
+                projects::must_exist(c, project_id)?;
+                e.project_id = project_id;
+            }
+            if e.end_ts.is_some_and(|end| end < e.start_ts) {
+                return invalid("an entry cannot end before it starts");
+            }
+            e.updated_ts = now;
+            c.prepare_cached(
+                "UPDATE entries
+                 SET start_ts = ?2, end_ts = ?3, project_id = ?4, description = ?5, updated_ts = ?6
+                 WHERE id = ?1",
+            )?
+            .execute(params![
+                id,
+                e.start_ts,
+                e.end_ts,
+                e.project_id,
+                e.description,
+                e.updated_ts
+            ])?;
+            Ok(e)
+        })
+    }
+
+    /// Delete an entry. Returns false when the id is unknown.
+    pub fn entry_delete(&self, id: i64) -> Result<bool> {
+        let removed = self
+            .conn
+            .prepare_cached("DELETE FROM entries WHERE id = ?1")?
+            .execute(params![id])?;
+        Ok(removed > 0)
+    }
+
+    /// One entry by id.
+    pub fn entry(&self, id: i64) -> Result<Option<Entry>> {
+        get(&self.conn, id)
+    }
+
+    /// Entries that overlap `[from, to)`, by start; not clipped. A running entry is included
+    /// when it started before `to`; an entry without length when it lies inside the range.
+    pub fn entries_between(&self, from: i64, to: i64, owner: &OwnerFilter) -> Result<Vec<Entry>> {
+        if from >= to {
+            return Ok(Vec::new());
+        }
+        // ?3 chooses the comparison with ?4: 0 none, 1 equal, 2 different.
+        let (mode, name) = match owner {
+            OwnerFilter::All => (0, ""),
+            OwnerFilter::User => (1, USER),
+            OwnerFilter::Owner(name) => (1, name.trim()),
+            OwnerFilter::Agents => (2, USER),
+        };
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM entries
+             WHERE start_ts < ?2 AND (end_ts IS NULL OR end_ts > ?1 OR start_ts >= ?1)
+               AND (?3 = 0 OR (?3 = 1 AND owner = ?4) OR (?3 = 2 AND owner <> ?4))
+             ORDER BY start_ts, id"
+        ))?;
+        let rows = stmt.query_map(params![from, to, mode, name], row_to_entry)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod testutil {
+    use super::*;
+
+    /// A finished entry `[start, end)`.
+    pub fn entry(db: &TimeDb, start: i64, end: i64, owner: &str, project: Option<i64>) -> Entry {
+        db.entry_add(
+            &NewEntry {
+                start_ts: start,
+                end_ts: Some(end),
+                project_id: project,
+                description: String::new(),
+                owner: owner.into(),
+                created_by: owner.into(),
+            },
+            end,
+        )
+        .unwrap()
+    }
+
+    pub fn timer(owner: &str) -> NewTimer {
+        NewTimer {
+            start_ts: None,
+            project_id: None,
+            description: String::new(),
+            owner: owner.into(),
+            created_by: owner.into(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testutil::{entry, timer};
+    use super::*;
+    use crate::db::testutil::*;
+
+    fn new_entry(start: i64, end: Option<i64>) -> NewEntry {
+        NewEntry {
+            start_ts: start,
+            end_ts: end,
+            project_id: None,
+            description: String::new(),
+            owner: USER.into(),
+            created_by: USER.into(),
+        }
+    }
+
+    #[test]
+    fn starting_a_timer_stops_the_same_owners_running_entry() {
+        let (_d, db) = open();
+        let p = db.project_create("Chronicle", None, T0).unwrap();
+        let first = db
+            .timer_start(
+                &NewTimer {
+                    project_id: Some(p.id),
+                    description: "  first  ".into(),
+                    created_by: "claude".into(),
+                    ..timer(USER)
+                },
+                T0,
+            )
+            .unwrap();
+        assert_eq!(
+            first,
+            Entry {
+                id: first.id,
+                start_ts: T0,
+                end_ts: None,
+                project_id: Some(p.id),
+                description: "first".into(),
+                owner: USER.into(),
+                created_by: "claude".into(),
+                created_ts: T0,
+                updated_ts: T0,
+            }
+        );
+        let second = db.timer_start(&timer(USER), T0 + HOUR).unwrap();
+        assert_eq!(second.start_ts, T0 + HOUR);
+        let stopped = db.entry(first.id).unwrap().unwrap();
+        assert_eq!(stopped.end_ts, Some(T0 + HOUR));
+        assert_eq!(stopped.updated_ts, T0 + HOUR);
+        assert_eq!(db.running().unwrap(), vec![second]);
+    }
+
+    #[test]
+    fn there_is_one_running_entry_per_owner() {
+        let (_d, db) = open();
+        db.timer_start(&timer("codex"), T0).unwrap();
+        db.timer_start(&timer(USER), T0 + 1).unwrap();
+        db.timer_start(&timer("claude"), T0 + 2).unwrap();
+        // Starting again replaces only that owner's timer; the name is trimmed first.
+        let again = db.timer_start(&timer("  codex "), T0 + 3).unwrap();
+        assert_eq!(again.owner, "codex");
+        let running = db.running().unwrap();
+        assert_eq!(
+            running.iter().map(|e| e.owner.as_str()).collect::<Vec<_>>(),
+            vec![USER, "claude", "codex"]
+        );
+        assert_eq!(running[2].id, again.id);
+
+        let stopped = db.timer_stop(" claude ", T0 + MIN).unwrap().unwrap();
+        assert_eq!(stopped.end_ts, Some(T0 + MIN));
+        assert_eq!(db.timer_stop("claude", T0 + MIN).unwrap(), None);
+        assert_eq!(db.timer_stop("nobody", T0 + MIN).unwrap(), None);
+        assert_eq!(db.running().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_timer_can_start_in_the_past_and_the_previous_one_ends_at_now() {
+        let (_d, db) = open();
+        let first = db.timer_start(&timer(USER), T0).unwrap();
+        // "I started at 9:00", said at 10:00: the old entry still ends now.
+        let second = db
+            .timer_start(
+                &NewTimer {
+                    start_ts: Some(T0 + HOUR),
+                    ..timer(USER)
+                },
+                T0 + 2 * HOUR,
+            )
+            .unwrap();
+        assert_eq!(second.start_ts, T0 + HOUR);
+        assert_eq!(second.created_ts, T0 + 2 * HOUR);
+        assert_eq!(
+            db.entry(first.id).unwrap().unwrap().end_ts,
+            Some(T0 + 2 * HOUR)
+        );
+    }
+
+    #[test]
+    fn a_stopped_entry_never_ends_before_it_starts() {
+        let (_d, db) = open();
+        // A timer whose start lies after `now` (clock set back, or a start given ahead).
+        let ahead = db
+            .timer_start(
+                &NewTimer {
+                    start_ts: Some(T0 + HOUR),
+                    ..timer(USER)
+                },
+                T0,
+            )
+            .unwrap();
+        db.timer_start(&timer(USER), T0 + MIN).unwrap();
+        let stopped = db.entry(ahead.id).unwrap().unwrap();
+        assert_eq!(stopped.end_ts, Some(T0 + HOUR));
+
+        let ahead = db
+            .timer_start(
+                &NewTimer {
+                    start_ts: Some(T0 + 3 * HOUR),
+                    ..timer("codex")
+                },
+                T0,
+            )
+            .unwrap();
+        let stopped = db.timer_stop("codex", T0 + MIN).unwrap().unwrap();
+        assert_eq!(stopped.id, ahead.id);
+        assert_eq!(stopped.end_ts, Some(T0 + 3 * HOUR));
+    }
+
+    #[test]
+    fn an_added_entry_needs_an_end_that_is_not_before_its_start() {
+        let (_d, db) = open();
+        match db.entry_add(&new_entry(T0, None), T0) {
+            Err(Error::Invalid(msg)) => assert!(msg.contains("needs an end"), "{msg}"),
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+        match db.entry_add(&new_entry(T0, Some(T0 - 1)), T0) {
+            Err(Error::Invalid(msg)) => assert!(msg.contains("before it starts"), "{msg}"),
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+        let zero = db.entry_add(&new_entry(T0, Some(T0)), T0 + 5).unwrap();
+        assert_eq!((zero.start_ts, zero.end_ts), (T0, Some(T0)));
+        assert_eq!((zero.created_ts, zero.updated_ts), (T0 + 5, T0 + 5));
+        assert!(db.running().unwrap().is_empty());
+    }
+
+    #[test]
+    fn owner_creator_and_project_are_checked() {
+        let (_d, db) = open();
+        let long = "x".repeat(65);
+        for (owner, created_by) in [
+            ("", USER),
+            ("   ", USER),
+            (USER, ""),
+            (&long, USER),
+            (USER, &long),
+        ] {
+            let e = NewEntry {
+                owner: owner.into(),
+                created_by: created_by.into(),
+                ..new_entry(T0, Some(T0 + 1))
+            };
+            assert!(matches!(db.entry_add(&e, T0), Err(Error::Invalid(_))));
+            let t = NewTimer {
+                owner: owner.into(),
+                created_by: created_by.into(),
+                ..timer(USER)
+            };
+            assert!(matches!(db.timer_start(&t, T0), Err(Error::Invalid(_))));
+        }
+        let ok = NewEntry {
+            owner: format!(" {} ", "y".repeat(64)),
+            ..new_entry(T0, Some(T0 + 1))
+        };
+        assert_eq!(db.entry_add(&ok, T0).unwrap().owner, "y".repeat(64));
+
+        let no_project = NewEntry {
+            project_id: Some(99),
+            ..new_entry(T0, Some(T0 + 1))
+        };
+        match db.entry_add(&no_project, T0) {
+            Err(Error::Invalid(msg)) => assert!(msg.contains("does not exist"), "{msg}"),
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+        let t = NewTimer {
+            project_id: Some(99),
+            ..timer(USER)
+        };
+        assert!(matches!(db.timer_start(&t, T0), Err(Error::Invalid(_))));
+        // A refused timer start leaves the running entry alone.
+        let running = db.timer_start(&timer(USER), T0).unwrap();
+        assert!(matches!(
+            db.timer_start(&t, T0 + MIN),
+            Err(Error::Invalid(_))
+        ));
+        assert_eq!(db.running().unwrap(), vec![running]);
+    }
+
+    #[test]
+    fn a_patch_changes_times_description_and_project_but_cannot_clear_an_end() {
+        let (_d, db) = open();
+        let p = db.project_create("Chronicle", None, T0).unwrap();
+        let e = entry(&db, T0, T0 + HOUR, USER, None);
+
+        let patched = db
+            .entry_update(
+                e.id,
+                &EntryPatch {
+                    start_ts: Some(T0 + 10 * MIN),
+                    end_ts: Some(T0 + 50 * MIN),
+                    description: Some(" review ".into()),
+                    project_id: Some(Some(p.id)),
+                },
+                T0 + 2 * HOUR,
+            )
+            .unwrap();
+        assert_eq!(
+            patched,
+            Entry {
+                start_ts: T0 + 10 * MIN,
+                end_ts: Some(T0 + 50 * MIN),
+                description: "review".into(),
+                project_id: Some(p.id),
+                updated_ts: T0 + 2 * HOUR,
+                ..e.clone()
+            }
+        );
+        assert_eq!(db.entry(e.id).unwrap(), Some(patched.clone()));
+
+        // An empty patch keeps the end: there is no way to say "running again".
+        let same = db
+            .entry_update(e.id, &EntryPatch::default(), T0 + 3 * HOUR)
+            .unwrap();
+        assert_eq!(same.end_ts, Some(T0 + 50 * MIN));
+        assert_eq!(same.project_id, Some(p.id));
+
+        let cleared = db
+            .entry_update(
+                e.id,
+                &EntryPatch {
+                    project_id: Some(None),
+                    ..Default::default()
+                },
+                T0 + 3 * HOUR,
+            )
+            .unwrap();
+        assert_eq!(cleared.project_id, None);
+        assert_eq!(cleared.description, "review");
+
+        for bad in [
+            EntryPatch {
+                end_ts: Some(T0),
+                ..Default::default()
+            },
+            EntryPatch {
+                start_ts: Some(T0 + HOUR),
+                ..Default::default()
+            },
+            EntryPatch {
+                project_id: Some(Some(99)),
+                ..Default::default()
+            },
+        ] {
+            assert!(matches!(
+                db.entry_update(e.id, &bad, T0 + 4 * HOUR),
+                Err(Error::Invalid(_))
+            ));
+        }
+        assert_eq!(db.entry(e.id).unwrap(), Some(cleared));
+        assert!(matches!(
+            db.entry_update(e.id + 10, &EntryPatch::default(), T0),
+            Err(Error::NotFound)
+        ));
+    }
+
+    #[test]
+    fn setting_the_end_of_a_running_entry_stops_it() {
+        let (_d, db) = open();
+        let t = db.timer_start(&timer(USER), T0).unwrap();
+        // A running entry can be edited and stays running.
+        let moved = db
+            .entry_update(
+                t.id,
+                &EntryPatch {
+                    start_ts: Some(T0 - HOUR),
+                    ..Default::default()
+                },
+                T0 + MIN,
+            )
+            .unwrap();
+        assert_eq!((moved.start_ts, moved.end_ts), (T0 - HOUR, None));
+        assert_eq!(db.running().unwrap().len(), 1);
+        assert!(matches!(
+            db.entry_update(
+                t.id,
+                &EntryPatch {
+                    end_ts: Some(T0 - 2 * HOUR),
+                    ..Default::default()
+                },
+                T0 + MIN
+            ),
+            Err(Error::Invalid(_))
+        ));
+        let stopped = db
+            .entry_update(
+                t.id,
+                &EntryPatch {
+                    end_ts: Some(T0 + 30 * MIN),
+                    ..Default::default()
+                },
+                T0 + HOUR,
+            )
+            .unwrap();
+        assert_eq!(stopped.end_ts, Some(T0 + 30 * MIN));
+        assert!(db.running().unwrap().is_empty());
+        // The owner can start a new timer; nothing is left to stop.
+        let next = db.timer_start(&timer(USER), T0 + HOUR).unwrap();
+        assert_eq!(db.entry(t.id).unwrap().unwrap().end_ts, Some(T0 + 30 * MIN));
+        assert_eq!(db.running().unwrap(), vec![next]);
+    }
+
+    #[test]
+    fn entries_are_deleted_by_id() {
+        let (_d, db) = open();
+        let e = entry(&db, T0, T0 + HOUR, USER, None);
+        assert!(db.entry_delete(e.id).unwrap());
+        assert!(!db.entry_delete(e.id).unwrap());
+        assert_eq!(db.entry(e.id).unwrap(), None);
+    }
+
+    #[test]
+    fn entries_between_returns_overlapping_entries_of_the_asked_owners() {
+        let (_d, db) = open();
+        let before = entry(&db, T0 - 2 * HOUR, T0 - HOUR, USER, None);
+        let ends_at_from = entry(&db, T0 - HOUR, T0, USER, None);
+        let across = entry(&db, T0 - 30 * MIN, T0 + 30 * MIN, USER, None);
+        let agent = entry(&db, T0 + 10 * MIN, T0 + 20 * MIN, "codex", None);
+        let other = entry(&db, T0 + 15 * MIN, T0 + 25 * MIN, "claude", None);
+        let instant = entry(&db, T0 + 40 * MIN, T0 + 40 * MIN, USER, None);
+        let after = entry(&db, T0 + HOUR, T0 + 2 * HOUR, USER, None);
+        let running = db
+            .timer_start(
+                &NewTimer {
+                    start_ts: Some(T0 - 3 * HOUR),
+                    ..timer("codex")
+                },
+                T0,
+            )
+            .unwrap();
+        let ids = |f: &OwnerFilter| -> Vec<i64> {
+            db.entries_between(T0, T0 + HOUR, f)
+                .unwrap()
+                .iter()
+                .map(|e| e.id)
+                .collect()
+        };
+        assert_eq!(
+            ids(&OwnerFilter::All),
+            vec![running.id, across.id, agent.id, other.id, instant.id]
+        );
+        assert_eq!(ids(&OwnerFilter::User), vec![across.id, instant.id]);
+        assert_eq!(
+            ids(&OwnerFilter::Agents),
+            vec![running.id, agent.id, other.id]
+        );
+        assert_eq!(
+            ids(&OwnerFilter::Owner("codex".into())),
+            vec![running.id, agent.id]
+        );
+        assert_eq!(ids(&OwnerFilter::Owner(" claude ".into())), vec![other.id]);
+        assert!(ids(&OwnerFilter::Owner("nobody".into())).is_empty());
+        for e in [before, ends_at_from, after] {
+            assert!(!ids(&OwnerFilter::All).contains(&e.id));
+        }
+        // A timer that starts at or after the end of the range is not part of it.
+        assert!(
+            db.entries_between(T0 - 5 * HOUR, T0 - 3 * HOUR, &OwnerFilter::All)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            db.entries_between(T0 + HOUR, T0, &OwnerFilter::All)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn two_connections_racing_to_start_a_timer_leave_one_running_entry() {
+        let (dir, db) = open();
+        let path = dir.path().join("time.db");
+        const THREADS: usize = 4;
+        const ROUNDS: usize = 25;
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(THREADS));
+        let handles: Vec<_> = (0..THREADS)
+            .map(|n| {
+                let path = path.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    let db = TimeDb::open(&path).unwrap();
+                    barrier.wait();
+                    for i in 0..ROUNDS {
+                        db.timer_start(&timer(USER), T0 + (n * ROUNDS + i) as i64)
+                            .unwrap();
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        let running = db.running().unwrap();
+        assert_eq!(running.len(), 1);
+        let all = db
+            .entries_between(i64::MIN, i64::MAX, &OwnerFilter::All)
+            .unwrap();
+        assert_eq!(all.len(), THREADS * ROUNDS);
+        assert_eq!(all.iter().filter(|e| e.end_ts.is_none()).count(), 1);
+        assert!(
+            all.iter()
+                .all(|e| e.end_ts.is_none_or(|end| end >= e.start_ts))
+        );
+    }
+}

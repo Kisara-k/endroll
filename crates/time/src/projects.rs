@@ -1,0 +1,335 @@
+//! Projects.
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::db::TimeDb;
+use crate::error::{Error, Result, invalid};
+use crate::model::{Project, ProjectPatch};
+
+/// Colors given to new projects in turn when none is asked for.
+pub const PALETTE: [&str; 10] = [
+    "#4f8cff", "#34c38f", "#f1b44c", "#f46a6a", "#a78bfa", "#22b8cf", "#f783ac", "#94d82d",
+    "#ff922b", "#868e96",
+];
+
+/// Longest project name, in characters.
+const MAX_PROJECT_NAME_CHARS: usize = 100;
+
+const COLUMNS: &str = "id, name, color, archived, created_ts";
+
+fn row_to_project(r: &rusqlite::Row) -> rusqlite::Result<Project> {
+    Ok(Project {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        color: r.get(2)?,
+        archived: r.get(3)?,
+        created_ts: r.get(4)?,
+    })
+}
+
+fn clean_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return invalid("a project needs a name");
+    }
+    if name.chars().count() > MAX_PROJECT_NAME_CHARS {
+        return invalid(format!(
+            "a project name can have at most {MAX_PROJECT_NAME_CHARS} characters"
+        ));
+    }
+    Ok(name.to_string())
+}
+
+fn clean_color(color: &str) -> Result<String> {
+    let color = color.trim().to_ascii_lowercase();
+    let ok = color.len() == 7
+        && color.starts_with('#')
+        && color[1..].bytes().all(|b| b.is_ascii_hexdigit());
+    if !ok {
+        return invalid(format!("'{color}' is not a color; use the form #rrggbb"));
+    }
+    Ok(color)
+}
+
+fn get(conn: &Connection, id: i64) -> Result<Option<Project>> {
+    Ok(conn
+        .prepare_cached(&format!("SELECT {COLUMNS} FROM projects WHERE id = ?1"))?
+        .query_row(params![id], row_to_project)
+        .optional()?)
+}
+
+/// Fails when another project already has this name, ignoring case.
+fn name_must_be_free(conn: &Connection, name: &str, key: &str, except: Option<i64>) -> Result<()> {
+    let taken: Option<i64> = conn
+        .prepare_cached("SELECT id FROM projects WHERE name_key = ?1")?
+        .query_row(params![key], |r| r.get(0))
+        .optional()?;
+    match taken {
+        Some(id) if Some(id) != except => {
+            invalid(format!("a project named '{name}' already exists"))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Fails with [`Error::Invalid`] when `id` names no project.
+pub(crate) fn must_exist(conn: &Connection, id: Option<i64>) -> Result<()> {
+    let Some(id) = id else {
+        return Ok(());
+    };
+    let found: bool = conn
+        .prepare_cached("SELECT EXISTS (SELECT 1 FROM projects WHERE id = ?1)")?
+        .query_row(params![id], |r| r.get(0))?;
+    if !found {
+        return invalid(format!("project {id} does not exist"));
+    }
+    Ok(())
+}
+
+impl TimeDb {
+    /// Projects by name; archived ones only when asked for.
+    pub fn projects(&self, include_archived: bool) -> Result<Vec<Project>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM projects WHERE ?1 OR archived = 0 ORDER BY name_key, id"
+        ))?;
+        let rows = stmt.query_map(params![include_archived], row_to_project)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Create a project. The name must be new, ignoring case; without a color (`#rrggbb`) the
+    /// next one of [`PALETTE`] is taken.
+    pub fn project_create(&self, name: &str, color: Option<&str>, now: i64) -> Result<Project> {
+        let name = clean_name(name)?;
+        let key = name.to_lowercase();
+        let color = color.map(clean_color).transpose()?;
+        self.write(|c| {
+            name_must_be_free(c, &name, &key, None)?;
+            let color = match color {
+                Some(color) => color,
+                None => {
+                    // Ids are never reused, so the highest id counts every project ever made.
+                    let made: i64 =
+                        c.query_row("SELECT COALESCE(MAX(id), 0) FROM projects", [], |r| {
+                            r.get(0)
+                        })?;
+                    PALETTE[made.rem_euclid(PALETTE.len() as i64) as usize].to_string()
+                }
+            };
+            c.prepare_cached(
+                "INSERT INTO projects (name, name_key, color, archived, created_ts)
+                 VALUES (?1, ?2, ?3, 0, ?4)",
+            )?
+            .execute(params![name, key, color, now])?;
+            get(c, c.last_insert_rowid())?.ok_or(Error::NotFound)
+        })
+    }
+
+    /// Rename, recolor, archive or restore a project. [`Error::NotFound`] for an unknown id.
+    pub fn project_update(&self, id: i64, patch: &ProjectPatch) -> Result<Project> {
+        let name = patch.name.as_deref().map(clean_name).transpose()?;
+        let color = patch.color.as_deref().map(clean_color).transpose()?;
+        self.write(|c| {
+            let mut p = get(c, id)?.ok_or(Error::NotFound)?;
+            if let Some(name) = name {
+                name_must_be_free(c, &name, &name.to_lowercase(), Some(id))?;
+                p.name = name;
+            }
+            if let Some(color) = color {
+                p.color = color;
+            }
+            if let Some(archived) = patch.archived {
+                p.archived = archived;
+            }
+            c.prepare_cached(
+                "UPDATE projects SET name = ?2, name_key = ?3, color = ?4, archived = ?5
+                 WHERE id = ?1",
+            )?
+            .execute(params![
+                id,
+                p.name,
+                p.name.to_lowercase(),
+                p.color,
+                p.archived
+            ])?;
+            Ok(p)
+        })
+    }
+
+    /// Delete a project. Its entries stay, without a project; its rules go. Returns false when
+    /// the id is unknown.
+    pub fn project_delete(&self, id: i64) -> Result<bool> {
+        self.write(|c| {
+            // Stated here as well as in the schema, so it holds for a connection that was opened
+            // without foreign key enforcement.
+            c.execute(
+                "UPDATE entries SET project_id = NULL WHERE project_id = ?1",
+                params![id],
+            )?;
+            c.execute("DELETE FROM rules WHERE project_id = ?1", params![id])?;
+            let removed = c.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
+            Ok(removed > 0)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::testutil::*;
+    use crate::{NewEntry, NewRule, RuleField, USER};
+
+    #[test]
+    fn projects_are_created_listed_by_name_and_get_palette_colors_in_turn() {
+        let (_d, db) = open();
+        let b = db.project_create("  beta ", None, T0).unwrap();
+        let a = db.project_create("Alpha", Some("#AABBCC"), T0 + 1).unwrap();
+        let c = db.project_create("gamma", None, T0 + 2).unwrap();
+        assert_eq!(b.name, "beta");
+        assert_eq!(b.color, PALETTE[0]);
+        assert_eq!(a.color, "#aabbcc");
+        assert_eq!(c.color, PALETTE[2]);
+        assert!(!b.archived);
+        assert_eq!(b.created_ts, T0);
+        assert_eq!(db.projects(false).unwrap(), vec![a, b, c]);
+    }
+
+    #[test]
+    fn project_names_are_unique_ignoring_case() {
+        let (_d, db) = open();
+        let p = db.project_create("Übung Eins", None, T0).unwrap();
+        for dup in ["Übung Eins", "übung eins", "ÜBUNG EINS", "  übung Eins  "] {
+            match db.project_create(dup, None, T0) {
+                Err(Error::Invalid(msg)) => assert!(msg.contains("already exists"), "{msg}"),
+                other => panic!("{dup}: expected Invalid, got {other:?}"),
+            }
+        }
+        let other = db.project_create("Other", None, T0).unwrap();
+        let rename = ProjectPatch {
+            name: Some("übung eins".into()),
+            ..Default::default()
+        };
+        assert!(matches!(
+            db.project_update(other.id, &rename),
+            Err(Error::Invalid(_))
+        ));
+        // A project may change the case of its own name.
+        assert_eq!(db.project_update(p.id, &rename).unwrap().name, "übung eins");
+        assert_eq!(db.projects(true).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn names_and_colors_are_checked() {
+        let (_d, db) = open();
+        assert!(matches!(
+            db.project_create("   ", None, T0),
+            Err(Error::Invalid(_))
+        ));
+        assert!(matches!(
+            db.project_create(&"x".repeat(101), None, T0),
+            Err(Error::Invalid(_))
+        ));
+        for bad in ["red", "#12345", "#12345g", "1234567", "#1234567"] {
+            assert!(
+                matches!(
+                    db.project_create("P", Some(bad), T0),
+                    Err(Error::Invalid(_))
+                ),
+                "{bad}"
+            );
+        }
+        assert!(db.projects(true).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_project_is_renamed_recolored_archived_and_restored() {
+        let (_d, db) = open();
+        let p = db.project_create("Old", None, T0).unwrap();
+        let q = db
+            .project_update(
+                p.id,
+                &ProjectPatch {
+                    name: Some("New".into()),
+                    color: Some("#010203".into()),
+                    archived: Some(true),
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            q,
+            Project {
+                id: p.id,
+                name: "New".into(),
+                color: "#010203".into(),
+                archived: true,
+                created_ts: T0,
+            }
+        );
+        assert!(db.projects(false).unwrap().is_empty());
+        assert_eq!(db.projects(true).unwrap(), vec![q.clone()]);
+        let r = db
+            .project_update(
+                p.id,
+                &ProjectPatch {
+                    archived: Some(false),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(r.name, "New");
+        assert_eq!(db.projects(false).unwrap().len(), 1);
+        assert!(matches!(
+            db.project_update(p.id + 50, &ProjectPatch::default()),
+            Err(Error::NotFound)
+        ));
+        // The old name is free again.
+        db.project_create("old", None, T0).unwrap();
+    }
+
+    #[test]
+    fn deleting_a_project_keeps_its_entries_and_removes_its_rules() {
+        let (_d, db) = open();
+        let gone = db.project_create("Gone", None, T0).unwrap();
+        let stays = db.project_create("Stays", None, T0).unwrap();
+        let entry = |project: i64| {
+            db.entry_add(
+                &NewEntry {
+                    start_ts: T0,
+                    end_ts: Some(T0 + HOUR),
+                    project_id: Some(project),
+                    description: "work".into(),
+                    owner: USER.into(),
+                    created_by: USER.into(),
+                },
+                T0 + HOUR,
+            )
+            .unwrap()
+        };
+        let rule = |project: i64| {
+            db.rule_create(&NewRule {
+                project_id: project,
+                field: RuleField::App,
+                pattern: "code".into(),
+                priority: 0,
+                enabled: true,
+            })
+            .unwrap()
+        };
+        let (e1, e2) = (entry(gone.id), entry(stays.id));
+        let (_r1, r2) = (rule(gone.id), rule(stays.id));
+
+        assert!(db.project_delete(gone.id).unwrap());
+        assert!(!db.project_delete(gone.id).unwrap());
+
+        let kept = db.entry(e1.id).unwrap().unwrap();
+        assert_eq!(kept.project_id, None);
+        assert_eq!(
+            (kept.start_ts, kept.end_ts, kept.description.as_str()),
+            (T0, Some(T0 + HOUR), "work")
+        );
+        assert_eq!(db.entry(e2.id).unwrap().unwrap().project_id, Some(stays.id));
+        assert_eq!(db.rules().unwrap(), vec![r2]);
+        assert_eq!(db.projects(true).unwrap(), vec![stays]);
+        // The id of the deleted project is not handed out again.
+        assert!(db.project_create("Next", None, T0).unwrap().id > gone.id);
+    }
+}
