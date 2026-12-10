@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 updated: 2026-12-10
 milestone: M3
 ---
@@ -13,7 +13,9 @@ R31, N6, N7, AC10 to AC14). Design: [../ARCHITECTURE.md](../ARCHITECTURE.md). Vi
 ## Settled decisions
 - One application, two stores, three executables (D5).
 - MCP through the official Rust SDK (`rmcp`), stdio transport, in `ch-cli` only. The worker
-  confirms the current version and API from docs.rs before writing code and records it here.
+  confirms the current version and API before writing code and records it here: `rmcp` 3.13.0
+  (features `server`, `transport-io`; API read from the published crate source), with a
+  hand-written `ServerHandler` over the tool registry instead of the macros.
 - No chart library: bars and the day axis are plain CSS and SVG.
 - No online tracker in this milestone (out of scope in SPEC).
 
@@ -214,11 +216,11 @@ courtesy boundary for tool results, not protection against an agent with shell a
 - [x] T1 Foundations - needs: T0; owner: coordinator; the frozen settings, paths and pipe types above with placeholder handling in the recorder, empty `crates/time` and `crates/cli` in the workspace, DESIGN.md for the glass direction; verify: `pnpm verify`
 - [x] T2 [P] Time record - needs: T1; owns: `crates/time/**`; done when: AC11; verify: `cargo test -p ch-time`, clippy and fmt for the crate
 - [x] T3 [P] Glass theme and application shell - needs: T1; owns: `src/**`, `index.html`; done when: the existing screens use the DESIGN.md tokens, a navigation switches between Time, Screenshots, Reports and Projects (the three new ones as empty states), nothing of AC7's covered behavior is lost; verify: `pnpm typecheck`, `pnpm test`, the browser preview (`pnpm dev`) looked at in both the dense and the narrow layout
-- [ ] T4 [P] Activity tracker in the recorder - needs: T2; owns: `crates/recorder/**`, `crates/core/src/ipc.rs`; done when: AC10, the pause variants work, `Status` is truthful; verify: `cargo test -p ch-recorder`, `cargo test -p ch-core`, clippy, a run of the debug recorder against a temporary home that leaves periods in `time.db`
-- [ ] T5 [P] Agent access - needs: T2; owns: `crates/cli/**`; done when: AC12 except the release-build script; verify: `cargo test -p ch-cli`, clippy
-- [ ] T6 [P] Time, Reports and Projects in the viewer - needs: T2, T3; owns: `src/**`, `src-tauri/**`; done when: R29 and the new settings of R15 work against the backend and in the browser preview with sample data, separate pause controls; verify: `pnpm typecheck`, `pnpm test`, `cargo clippy -p chronicle-viewer`, `pnpm tauri build --no-bundle`
-- [ ] T7 Release checks and scripts - needs: T4, T5, T6; owner: coordinator; `build:all` builds three executables; `scripts/tracking-check.ps1`, `scripts/mcp-check.ps1`, Time and Reports steps in `scripts/viewer-check.ps1`; done when: AC12, AC13 and the scripted part of AC14 pass on the release build
-- [ ] T8 Documents and workspace index - needs: T7; owner: coordinator; README, AGENTS.md, HANDOFF, history record, `PROJECTS.md`, root shortcut
+- [x] T4 [P] Activity tracker in the recorder - needs: T2; owns: `crates/recorder/**`, `crates/core/src/ipc.rs`; done when: AC10, the pause variants work, `Status` is truthful; verify: `cargo test -p ch-recorder`, `cargo test -p ch-core`, clippy, a run of the debug recorder against a temporary home that leaves periods in `time.db`
+- [x] T5 [P] Agent access - needs: T2; owns: `crates/cli/**`; done when: AC12 except the release-build script; verify: `cargo test -p ch-cli`, clippy
+- [x] T6 [P] Time, Reports and Projects in the viewer - needs: T2, T3; owns: `src/**`, `src-tauri/**`; done when: R29 and the new settings of R15 work against the backend and in the browser preview with sample data, separate pause controls; verify: `pnpm typecheck`, `pnpm test`, `cargo clippy -p chronicle-viewer`, `pnpm tauri build --no-bundle`
+- [x] T7 Release checks and scripts - needs: T4, T5, T6; owner: coordinator; `build:all` builds three executables; `scripts/tracking-check.ps1`, `scripts/mcp-check.ps1`, Time and Reports steps in `scripts/viewer-check.ps1`; done when: AC12, AC13 and the scripted part of AC14 pass on the release build
+- [x] T8 Documents and workspace index - needs: T7; owner: coordinator; README, AGENTS.md, HANDOFF, history record, `PROJECTS.md`, root shortcut
 
 ## Checkpoints
 - C1 after T1: base for wave 1. C2 after T2 and T3 are merged: base for wave 2. C3 after T4 to T6

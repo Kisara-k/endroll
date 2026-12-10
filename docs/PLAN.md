@@ -15,7 +15,7 @@ go in [plans/](plans/README.md); finished ones move to `plans/archive/`. Complet
 |---|---|---|---|---|
 | M1 | Recorder and viewer built and tested end to end | R1-R19, AC1-AC7 | done | none |
 | M2 | Behavior that needs a person at the machine is confirmed | AC7 (rest), AC8, AC9 | planned | none (tasks below) |
-| M3 | Time tracking, glass interface and agent access | R20-R31, N6, N7, AC10-AC14 | active | [plans/m3-time-tracking.md](plans/m3-time-tracking.md) |
+| M3 | Time tracking, glass interface and agent access | R20-R31, N6, N7, AC10-AC14 | done (AC13 and AC14 have manual steps open) | [plans/m3-time-tracking.md](plans/m3-time-tracking.md) |
 
 Status: `planned`, `active`, `done`. Each milestone leaves the repository working and demonstrable.
 

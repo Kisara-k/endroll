@@ -4,8 +4,8 @@ How the system is built. States the current outcome only: reasoning and rejected
 in [history/](history/README.md), required behavior in [SPEC.md](SPEC.md), upcoming work in
 [PLAN.md](PLAN.md).
 
-Status: partly implemented (the screenshot archive is built; time tracking and agent access are
-being built under M3, see [PLAN.md](PLAN.md))
+Status: implemented (hardware confirmation of touchpad, lock and sleep is open, see
+[PLAN.md](PLAN.md))
 
 ## Context and scope
 Three executables for one Windows user session, built from one Cargo workspace:
@@ -21,19 +21,23 @@ The recorder is a plain Win32 process whose threads all block on events:
 ```
 main thread      hidden window: tray icon and menu, session lock, power, display state, shutdown
 hook thread      WH_MOUSE_LL, WH_KEYBOARD_LL, foreground WinEvent hook; raised priority;
-                   classifies and sends an Event over a channel, nothing else
+                   classifies and sends an Event to the capture channel and, while activity
+                   tracking is on, "input" or "foreground changed" to the tracker channel;
+                   nothing else
 touchpad thread  Raw Input for the Precision Touchpad HID collection (usage page 0x0D, usage 0x05);
                    two or more moving contacts count as scrolling (taps arrive as clicks in the
                    mouse hook)
 capture thread   owns the Scheduler (pure state machine) and sleeps until its next deadline; on a
                    due capture: GDI BitBlt of the monitor, xxh3 hash for duplicates, foreground
-                   window metadata, then a bounded queue (capacity 2); forwards input and state
-                   changes to the tracker thread
+                   window metadata, then a bounded queue (capacity 2); passes each window reading
+                   it takes (stored, duplicate or excluded) to the tracker thread
 store thread     WebP encode of the image and a thumbnail, temp file and rename, SQLite insert,
                    retention; runs with EcoQoS so it prefers efficiency cores
 tracker thread   owns the Tracker (pure state machine) and the time database connection; turns
-                   foreground changes, input and state changes into activity periods; sleeps on
-                   its channel, with a timeout only while a period is open (the idle deadline)
+                   input, window readings and state changes into activity periods; reads the
+                   foreground window itself only on a foreground change and, while screenshots
+                   are paused, shortly after input; sleeps on its channel, with a timeout only
+                   while a period is open (the idle deadline or that delayed read)
 ipc thread       blocking named-pipe server: status, pause and resume (both, screenshots only,
                    tracking only), reload, open viewer, exit
 ```
@@ -108,8 +112,10 @@ tools, `chronicle-cli call <tool> [json]` runs one tool and prints its JSON resu
 - Write order for screenshots: image to `*.tmp`, rename, then insert the row with its thumbnail in
   one transaction. Deletion: row first, then file. A crash can leave an untracked file, never a row
   without a complete image. The viewer removes a row when its image turns out to be missing.
-- An activity period is inserted when it opens and its end is moved forward on every change and at
-  least every 30 s while input arrives, so a crash loses at most that.
+- An activity period is inserted once it has lasted 2 s (seen at the next input or at its end;
+  shorter ones are dropped) and its end is moved forward at least every 30 s while input arrives,
+  so a crash loses at most that. Only input counts as presence: starting, unlocking or a window
+  change alone opens nothing, and a period that ends by idling ends at the last input.
 - Changing the archive location starts a new archive there; existing data is not moved. The time
   record does not move with it.
 
