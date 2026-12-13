@@ -39,6 +39,7 @@ date: 2026-11-17
 kind: decision
 summary: One line, 160 characters or fewer, written so a reader can decide whether to open the record.
 tags: [history, format]
+decided-by: owner
 supersedes: [2026-10-02-monthly-folders]
 related: [2026-10-20-index-format]
 commits: [3f9c2ab]
@@ -53,8 +54,8 @@ commits: [3f9c2ab]
 ## Consequences
 ```
 
-Fields (all required except `supersedes`, `related` and `commits`; frontmatter is simple `key: value` lines,
-with lists written inline as `[a, b]`):
+Fields (all required except `decided-by`, `supersedes`, `related` and `commits`; frontmatter is simple
+`key: value` lines, with lists written inline as `[a, b]`):
 
 | Field | Meaning |
 |---|---|
@@ -64,12 +65,30 @@ with lists written inline as `[a, b]`):
 | `kind` | `decision`, `change`, `incident`, `finding` or `milestone`. |
 | `summary` | The line shown in the index. |
 | `tags` | Lowercase kebab-case topics for filtering; may be `[]`. |
+| `decided-by` | Decisions only, and required on every new decision: `owner` or `agent` (see "Who decided" below). |
 | `supersedes` | Ids of earlier records that this one replaces. Optional. |
 | `related` | Ids of other records worth reading alongside. Optional. |
 | `commits` | Git commits the record is about: the revision studied, the change made, a commit that failed. Hex hashes, 7 to 40 characters. Optional. |
 
 Keep records short: more than a commit message, less than a design document. State the reason, not
 only the outcome, and name the alternatives that were rejected.
+
+**Who decided.** Every decision says whose call it was, so that a later reader never takes an
+agent's working choice for the owner's settled preference.
+- `owner`: the project owner made the decision in their own words: they asked for it, chose it from
+  options offered, or approved a recommendation or plan that stated it. In the Decision section, give
+  their reason (or their words) and the date.
+- `agent`: a coding agent chose it while working, as a default, a judgment or a recommendation the
+  owner has not confirmed. In the Decision section, give the agent's reason.
+- Never infer `owner` from silence, from approval of something else, or from an instruction that did
+  not cover this choice. When in doubt, it is `agent`.
+- An `owner` decision is settled: do not reverse it or propose it again unless the owner reopens it or
+  new evidence makes it unworkable, and then ask the owner first. An `agent` decision may be revisited
+  when there is a reason; say the reason in the new record.
+- When the owner later confirms, changes or rejects an `agent` decision, write a new record that
+  supersedes it with `decided-by: owner`. A rejection says whose rejection it was.
+- Records written before this field existed have no `decided-by`; treat them as not recorded and do
+  not add it by guessing. If the owner states who decided one, record that in a new record.
 
 **What to write.** Decisions: context, the decision, alternatives considered with why each was
 rejected, evidence, consequences. Findings, incidents and changes: context, what happened,
