@@ -320,7 +320,9 @@ user said not to commit.
    Never paste a diff into either; git has it. A file cannot name the commit it is saved in, so a
    record or handoff committed together with the work cites only earlier commits; its own commit
    is found with `git log -1 -- <path>`. Commit the handoff with the work it describes.
-7. **Local only.** A commit is local. Pushing (force-push and remote branch deletion included),
+7. **Push ordinarily.** When the repository has a remote, push the branch after committing a
+   finished, verified change: an ordinary push that only adds commits (set upstream on first push);
+   skip it mid-task or while checks fail. Force-push, remote branch deletion, mirror or prune pushes,
    opening a pull request, publishing and anything else that changes external state need the user's
    explicit authorization each time. Rewriting local history (`--amend`, `rebase`, `reset --hard`,
    `branch -D`, `clean`, `stash`) is ordinary local work and needs no approval; as a habit, avoid
@@ -410,7 +412,7 @@ locally under Committing above, staging only owned paths.
 result, paths changed (all inside the owned set, or which were not), needed interface or shared-file
 changes, unresolved questions.
 
-**Integrate** (the integrator, locally; no pushes without authorization):
+**Integrate** (the integrator, locally; afterwards push the integrated branch ordinarily, as in step 7):
 1. For each worker branch check the boundary and the content before merging:
    `git log --oneline <base>..<branch>`, `git diff --name-only <base>...<branch>` against the owned
    paths, and run Verify on the branch.

@@ -19,7 +19,7 @@ From the repository root.
 - Tests and scripts set `CHRONICLE_HOME` so they never touch real data.
 - Meaningful change: follow `docs/DEVELOPMENT.md`. Over 3 substantive files: plan first.
 - Done means the check ran; report command and result, labelled verified, reported, proposed or unknown.
-- Commit locally without asking; never push unasked.
+- Commit locally without asking. With a remote, push finished, verified work (ordinary pushes only); force, delete or mirror pushes need approval.
 - Record decisions in `docs/history/`. Update `docs/HANDOFF.md` before stopping; on resuming, read it and confirm `git status`.
 
 ## Read on demand
