@@ -100,6 +100,17 @@ export function pollInterval(countdowns: CountdownView[]): number {
   return countdowns.some((c) => c.phase === "running") ? 1000 : 3000;
 }
 
+/**
+ * The countdown a preset starts again instead of adding a copy: same name and duration, and
+ * neither running nor paused. The tray menu follows the same rule in the recorder.
+ */
+export function reusableFor(countdowns: CountdownView[], name: string, duration_ms: number): number | null {
+  const found = countdowns.find(
+    (c) => c.name === name && c.duration_ms === duration_ms && (c.phase === "idle" || c.phase === "finished"),
+  );
+  return found ? found.id : null;
+}
+
 /** What the main button of a countdown does. */
 export function primaryCommand(phase: Phase): { command: "start" | "pause" | "resume"; label: string } {
   switch (phase) {

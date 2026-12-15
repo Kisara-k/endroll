@@ -20,6 +20,7 @@ import {
   primaryCommand,
   remainingAt,
   resetsOnSave,
+  reusableFor,
   splitDuration,
   toHex,
 } from "./logic";
@@ -117,6 +118,20 @@ describe("the countdown display", () => {
     expect(primaryCommand("finished").command).toBe("start");
     expect(primaryCommand("running").command).toBe("pause");
     expect(primaryCommand("paused").command).toBe("resume");
+  });
+});
+
+describe("starting a preset", () => {
+  it("reuses an idle or finished countdown with the same name and duration", () => {
+    const list = [view({ id: 1, phase: "running" }), view({ id: 2, phase: "finished" }), view({ id: 3 })];
+    expect(reusableFor(list, "Tea", 180_000)).toBe(2);
+    expect(reusableFor([view({ id: 3 })], "Tea", 180_000)).toBe(3);
+  });
+
+  it("adds a copy when the match is running or paused, or differs", () => {
+    expect(reusableFor([view({ phase: "running" }), view({ id: 2, phase: "paused" })], "Tea", 180_000)).toBeNull();
+    expect(reusableFor([view()], "Tea", 240_000)).toBeNull();
+    expect(reusableFor([view()], "Coffee", 180_000)).toBeNull();
   });
 });
 

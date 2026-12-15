@@ -56,6 +56,15 @@ Defined on `.workspace`, the root element of the viewer.
   shows time and application; trigger and window title are in the tooltip and the full view. Full
   view: the image on a `--well` stage, metadata bar above, filmstrip of neighbours below. Fit to
   window by default, `Z` toggles 100% with drag to pan.
+- **Timers**: two sections on one switch. Timers: presets as chips above the countdown list (name,
+  state and a thin progress line per row, the one shown in the tray marked "In tray"), with the
+  editor of the selected countdown beside it. Tray icon: the preview on the left, drawn by the
+  recorder's own renderer at 16 to 32 px on a dark and a light taskbar, and the settings in
+  grouped panels on the right; Save and Revert sit in the header and act on the whole tab.
+- **Tags**: small outlined chips, in the timer bar, the entry dialog and under an entry's
+  description; one tag field everywhere (a comma or Enter ends a tag, suggestions below).
+- **Time away**: a banner above the timer bar with the two choices, keep or discard; it never
+  opens a dialog on its own.
 - **Reports**: range presets, totals as horizontal bars with the value at the end, user time and
   agent time in separate groups.
 - **Projects**: the project list with color and archive state, and the rules of the selected
@@ -69,4 +78,5 @@ Defined on `.workspace`, the root element of the viewer.
   full view and dialogs and focus returns to the opener.
 - Empty, loading, error and "recorder not running" states each have their own message and action.
 - Durations read as `1 h 05 min` or `12 min`; a running timer counts in `H:MM:SS`.
+- A countdown counts in `H:MM:SS` from the recorder's clock, so the window and the tray agree.
 - No em dashes in interface text.

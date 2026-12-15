@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 updated: 2026-12-15
 ---
 
@@ -16,12 +16,17 @@ go in [plans/](plans/README.md); finished ones move to `plans/archive/`. Complet
 | M1 | Recorder and viewer built and tested end to end | R1-R19, AC1-AC7 | done | none |
 | M2 | Behavior that needs a person at the machine is confirmed | AC7 (rest), AC8, AC9 | planned | none (tasks below) |
 | M3 | Time tracking, glass interface and agent access | R20-R31, N6, N7, AC10-AC14 | done (AC13 and AC14 have manual steps open) | [plans/m3-time-tracking.md](plans/m3-time-tracking.md) |
-| M4 | Endroll: countdowns from tray-timer, tracker features, Franziska Studio | R32-R43, N8, AC15-AC22 | active | [plans/m4-endroll.md](plans/m4-endroll.md) |
+| M4 | Endroll: countdowns from tray-timer, tracker features, Franziska Studio | R32-R43, N8, AC15-AC22 | done (AC18 and AC21 have manual steps open) | [plans/archive/m4-endroll.md](plans/archive/m4-endroll.md) |
 
 Status: `planned`, `active`, `done`. Each milestone leaves the repository working and demonstrable.
 
-## Current milestone: M4
-Tasks, interfaces, ownership and checkpoints are in [plans/m4-endroll.md](plans/m4-endroll.md).
+## Current milestone: none
+M4 is built and checked. What remains needs a person at the machine and is listed below.
+
+## Waiting: M4
+- [ ] T9 AC18 on the real desktop - done when: the tray icon shows the indicator while a countdown runs, the menu controls countdowns and the time-entry timer, a notification with sound appears at zero and both shortcuts work; verify: by hand, with a tray screenshot
+- [ ] T10 Rest of AC21 in the built viewer - done when: a countdown is created, edited and deleted, an indicator change shows in the preview and in the tray, a real absence brings the away prompt and discard cuts the entry, and a CSV file is exported and imported through the file dialogs; verify: by hand
+- [ ] T11 CSV against Toggl Track - done when: an exported file, with the Email column set to the account's address, imports into a Toggl Track workspace; verify: by hand with an account
 
 ## Waiting: M2
 These need a person at the machine and were not started before M3.

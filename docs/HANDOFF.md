@@ -13,38 +13,38 @@ go to `docs/history/`, not here.
 
 ## Goal
 Deliver what [SPEC.md](SPEC.md) specifies. M4 (rename to Endroll, countdowns from tray-timer,
-tags, continue, time away, CSV exchange, agent tools, Franziska Studio) is built and merged; its
-release build of the viewer and the checks that need a person are open.
+tags, continue, time away, CSV exchange, agent tools, Franziska Studio) is built, merged and
+checked on the release build; only checks that need a person remain.
 
 ## State (M4, 2026-12-15)
-- [verified] `pnpm verify` passes on main after all merges: 55 frontend tests, 355 Rust tests.
-- [verified] Release recorder and command-line program: `scripts/countdown-check.ps1` 14 of 14
-  (AC17), `scripts/mcp-check.ps1` (23 tools).
-- [verified, mock data only] Timers view, Tray icon tab, tags, continue, away banner and CSV were
-  looked at by the workers in the browser preview at 1280 px and about 700 px.
-- [not run] `pnpm build:all` since the viewer changes (the viewer executable in `target/release`
-  is missing or stale), `scripts/viewer-check.ps1`, `scripts/lifecycle-check.ps1`,
-  `scripts/tracking-check.ps1`, the root `Endroll.lnk` shortcut.
-- [unverified, needs a person] AC18: the countdown icon in the real tray, the finish
-  notification and its sound, both global shortcuts, the tray timer menu, and a real absence
-  leading to the away prompt and a discard. AC21 in the built viewer, including the file dialogs.
+- [verified] `pnpm verify` passed on main after all merges (355 Rust tests); after the last viewer
+  change `pnpm typecheck` and `pnpm test` pass (57 frontend tests).
+- [verified] `pnpm build:all`; the root `Endroll.lnk` points at `target/release/endroll.exe`.
+- [verified] Release scripts: `lifecycle-check.ps1` (all pass), `viewer-check.ps1` (passes; now
+  covers a tag on the timer, Continue, a preset start and the drawn tray icon preview, and exits
+  1 on a failure), `countdown-check.ps1` (14 of 14), `mcp-check.ps1` (23 tools),
+  `idle-check.ps1` (exit 0), `tracking-check.ps1` (failed once with "no period for window B",
+  passed on the repeat; see Gotchas).
+- [verified, sample data] Timers view, Tray icon tab, Time view with tags, Reports with CSV
+  buttons and Projects with the tag list, in the browser preview at 1280 px and 700 px, no
+  console errors.
+- [unverified, needs a person] AC18 and the rest of AC21: PLAN.md, "Waiting: M4".
 - [unverified] The CSV layout against a real Toggl Track account.
-- Acceptance criteria AC15 to AC22 are not yet ticked in SPEC.md; AC15, AC16, AC17, AC19, AC20
-  and AC22 have passing checks and can be ticked after a re-run.
+- AC15, AC16, AC17, AC19, AC20 and AC22 are ticked; AC18 and AC21 are open.
 
 ## Next steps
-1. `pnpm build:all`, recreate `Endroll.lnk` in the project root, run the four release scripts.
-2. Walk AC18 and AC21 by hand; tick the criteria in SPEC.md; set M4 done in PLAN.md and move
-   `plans/m4-endroll.md` to `plans/archive/`.
-3. Franziska Studio (`Apps/franziska-studio`) has three local commits for her Endroll module
-   (a4a6cd3, 174405c, a1f6689), verified there, not pushed.
-4. This repository has no remote. `Apps/tray-timer` is untouched; retiring it is the owner's call.
+1. Walk T9 to T11 in PLAN.md ("Waiting: M4") and the older M2 list by hand.
+2. Franziska Studio (`Apps/franziska-studio`) carries her Endroll module (a4a6cd3, 174405c,
+   a1f6689).
 
 ## Gotchas
 - A test must never call `TimeDb::open_default` or `timer::open`: pass a temporary path
   (`ipc_server::handle_with`). One did during development and created an empty
   `%APPDATA%\Endroll\time.db`, which was removed.
 - Vitest also collects tests from `.claude/worktrees/` while worktrees exist.
+- `tracking-check.ps1` needs the keyboard focus. Run together with other windows being clicked
+  (here: a browser preview driven at the same time) window B never came to the front and the
+  check failed; run alone it passed. Cause not confirmed beyond that.
 
 ## Earlier state (M1 to M3)
 ## Constraints

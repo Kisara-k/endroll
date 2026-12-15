@@ -22,6 +22,7 @@ import {
   primaryCommand,
   remainingAt,
   resetsOnSave,
+  reusableFor,
 } from "./logic";
 import { TrayTab } from "./TrayTab";
 
@@ -363,8 +364,19 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
   const selected = !creating ? (countdowns.find((c) => c.id === selectedId) ?? null) : null;
   const presets = settings?.countdown.presets ?? [];
 
-  const startPreset = (p: Preset) =>
-    act({ action: "add", name: p.name, duration_ms: p.duration_ms, start: true }).then((s) => s && selectNewest(s));
+  // Repeating a preset starts the idle or finished countdown it made before, not another copy.
+  const startPreset = async (p: Preset) => {
+    const id = reusableFor(countdowns, p.name, p.duration_ms);
+    if (id === null) {
+      const s = await act({ action: "add", name: p.name, duration_ms: p.duration_ms, start: true });
+      if (s) selectNewest(s);
+      return;
+    }
+    if (!(await act({ action: "command", id, command: "restart" }))) return;
+    await act({ action: "show", id });
+    setCreating(false);
+    setSelectedId(id);
+  };
   const selectNewest = (s: Status) => {
     const list = s.countdowns ?? [];
     if (list.length === 0) return;

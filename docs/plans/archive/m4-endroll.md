@@ -1,14 +1,14 @@
 ---
-status: active
+status: done
 updated: 2026-12-15
 milestone: M4
 ---
 
 # M4: Endroll, countdowns and tracker features
 
-Implementation part only. Requirements and acceptance criteria: [../SPEC.md](../SPEC.md) (R32 to
-R43, N8, AC15 to AC22). Design as built goes to [../ARCHITECTURE.md](../ARCHITECTURE.md) at the end.
-Decision record: [2026-12-15-endroll-countdowns-and-tracker-features](../history/records/2026-12-15-endroll-countdowns-and-tracker-features.md).
+Implementation part only. Requirements and acceptance criteria: [../SPEC.md](../../SPEC.md) (R32 to
+R43, N8, AC15 to AC22). Design as built goes to [../ARCHITECTURE.md](../../ARCHITECTURE.md) at the end.
+Decision record: [2026-12-15-endroll-countdowns-and-tracker-features](../../history/records/2026-12-15-endroll-countdowns-and-tracker-features.md).
 
 ## Settled decisions
 - Renamed to Endroll (done, 6688d1f). No data existed under the old name; nothing is migrated.
@@ -175,9 +175,9 @@ spike on whether the monotonic clock counts sleep (both guards are cheap, so the
   Verify: typecheck, vitest, browser preview with mock data.
 - [x] T5 Viewer, tracker features: tags, continue, away banner, CSV export and import, tag filter
   in reports. After T3. Verify as T4.
-- [ ] T6 Scripts and release checks: `scripts/countdown-check.ps1`, updates to the mcp and viewer
+- [x] T6 Scripts and release checks: `scripts/countdown-check.ps1`, updates to the mcp and viewer
   checks, release build, shortcut. AC17, AC21, AC22.
-- [ ] T7 Documents: ARCHITECTURE, DESIGN, README, AGENTS, HANDOFF, workspace index.
+- [x] T7 Documents: ARCHITECTURE, DESIGN, README, AGENTS, HANDOFF, workspace index.
 - [x] T8 Franziska Studio: `endroll` extension in her repository calling `endroll-cli`.
 
 ## Parallelism and ownership
@@ -196,7 +196,7 @@ manifest and reports it. Worktrees are created by hand under `.claude/worktrees/
 | wave 1 | a2846f34d6ebb510f1609ed0ca89893cd290bf36 | viewer | T4 (owns `src`, `src-tauri`, `index.html`) | `feat/m4-viewer` |
 | wave 2 | 80e65153e86b18825da6bfe8912408d1b21c0d62 | viewer | T5 | merged |
 
-All wave 1 workers committed on the branches their tool-made worktrees had (`worktree-agent-*`), not the planned names; all are merged and removed. T2b was done by the coordinator on main. T6 is partly done (countdown and MCP scripts); T7 lacks DESIGN.md.
+All wave 1 workers committed on the branches their tool-made worktrees had (`worktree-agent-*`), not the planned names; all are merged and removed. T2b was done by the coordinator on main. T6 and T7 were finished by the coordinator on main afterwards: the viewer check now covers tags, Continue, a preset start and the drawn preview, and it fails on its own instead of only printing.
 
 ## Verification map
 | Criterion | Check |

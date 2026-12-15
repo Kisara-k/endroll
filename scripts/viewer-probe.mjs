@@ -47,12 +47,52 @@ const result = await evaluate(`(async () => {
     active: text('.stat[data-stat="active"]'),
     tracking: document.querySelector('.recorder [data-part="tracking"]')?.dataset.state ?? null,
   };
+  // A comma ends a tag, so typing "probe," into the timer's tag field adds the tag.
+  const tagField = document.querySelector('form.timer input.tag-text');
+  if (tagField) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(tagField, "probe,");
+    tagField.dispatchEvent(new Event("input", { bubbles: true }));
+    await sleep(300);
+  }
+  out.time.timerTags = [...document.querySelectorAll("form.timer .tag-name")].map((t) => t.textContent);
   document.querySelector('button[data-timer="start"]')?.click();
   await sleep(1500);
   out.time.timerRunning = document.querySelector("form.timer")?.dataset.running ?? null;
   document.querySelector('button[data-timer="stop"]')?.click();
   await sleep(1500);
   out.time.entryRows = document.querySelectorAll("tr.entry-row").length;
+  out.time.taggedRows = document.querySelectorAll("tr.entry-row .entry-tags").length;
+  // Continue starts a new running entry with the same tags.
+  document.querySelector('tr.entry-row [data-action="continue-entry"]')?.click();
+  await sleep(1500);
+  out.time.continuedRunning = document.querySelector("form.timer")?.dataset.running ?? null;
+  out.time.continuedTags = [...document.querySelectorAll("form.timer .tag-name")].map((t) => t.textContent);
+  document.querySelector('button[data-timer="stop"]')?.click();
+  await sleep(1500);
+  out.time.rowsAfterContinue = document.querySelectorAll("tr.entry-row").length;
+  out.time.taggedAfterContinue = document.querySelectorAll("tr.entry-row .entry-tags").length;
+  view("timers")?.click();
+  await sleep(1500);
+  out.timers = { presets: document.querySelectorAll(".preset-start").length };
+  document.querySelector(".preset-start")?.click();
+  await sleep(2000);
+  out.timers.countdowns = document.querySelectorAll(".countdown-list > li").length;
+  out.timers.rows = [...document.querySelectorAll(".countdown-list > li")].map((li) => li.textContent.trim());
+  const section = (label) =>
+    [...document.querySelectorAll('nav[aria-label="Timers sections"] button')].find((b) => b.textContent.trim() === label);
+  section("Tray icon")?.click();
+  await sleep(2500);
+  // The preview is drawn by the same renderer as the tray icon; a drawn canvas has opaque pixels.
+  const canvases = [...document.querySelectorAll(".swatch-pair canvas")];
+  out.timers.previewCanvases = canvases.length;
+  out.timers.previewDrawn = canvases.filter((c) => {
+    if (!c.width || !c.height) return false;
+    const data = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 0) return true;
+    return false;
+  }).length;
+  section("Timers")?.click();
+  await sleep(500);
   view("reports")?.click();
   await sleep(1500);
   out.reports = {
@@ -98,3 +138,21 @@ const result = await evaluate(`(async () => {
 })()`);
 console.log(JSON.stringify(result, null, 2));
 ws.close();
+// The countdown and tag steps are checked here; the rest of the output is read by a person.
+const failures = [];
+const expect = (ok, what) => ok || failures.push(what);
+expect(result.time.timerTags?.includes("probe"), "the timer's tag field did not take a tag");
+expect(result.time.taggedRows === 1, "the stopped entry does not show its tag");
+expect(result.time.continuedRunning === "true", "Continue did not start a running entry");
+expect(result.time.continuedTags?.includes("probe"), "the continued entry lost its tag");
+expect(result.time.rowsAfterContinue === 2 && result.time.taggedAfterContinue === 2, "expected two tagged entries after Continue");
+expect(result.timers.presets > 0, "the Timers view shows no presets");
+// A new home has Focus and Short break; the Focus preset starts that Focus, not a copy.
+expect(result.timers.rows?.filter((r) => /Running/.test(r)).length === 1, "starting a preset did not give one running countdown");
+expect(result.timers.countdowns === 2, "starting a preset added a copy of an idle countdown");
+expect(result.timers.previewCanvases > 0 && result.timers.previewDrawn === result.timers.previewCanvases, "the tray icon preview is not drawn");
+if (failures.length) {
+  console.log("FAILED: " + failures.join("; "));
+  process.exit(1);
+}
+console.log("viewer check passed");
