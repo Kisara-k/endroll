@@ -67,7 +67,7 @@ Fields (all required except `decided-by`, `owner-words`, `supersedes`, `related`
 | `summary` | The line shown in the index. |
 | `tags` | Lowercase kebab-case topics for filtering; may be `[]`. |
 | `decided-by` | Decisions only, and required on every new decision: `owner` or `agent` (see "Who decided" below). |
-| `owner-words` | Required when `decided-by` is `owner`, and only then: the owner's verbatim words that made this choice, in double quotes, then the date they said them: `"<words>" (YYYY-MM-DD)`. |
+| `owner-words` | Required when `decided-by` is `owner`, and only then: the owner's verbatim words that made this choice, in double quotes, then the date they said them: `"<words>" (YYYY-MM-DD)`. One unbroken excerpt of one message: never join parts with `...`; quote other messages in Context. |
 | `supersedes` | Ids of earlier records that this one replaces. Optional. |
 | `related` | Ids of other records worth reading alongside. Optional. |
 | `commits` | Git commits the record is about: the revision studied, the change made, a commit that failed. Hex hashes, 7 to 40 characters. Optional. |
