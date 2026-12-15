@@ -5,6 +5,7 @@ date: 2026-12-10
 kind: decision
 summary: Screenshots are stored as lossy WebP (quality 80, method 2); JPEG was about three times faster but 50 to 100 percent larger; sharp chroma is optional.
 tags: [codec, webp, storage]
+decided-by: agent
 ---
 
 # Lossy WebP quality 80 as the only codec

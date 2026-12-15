@@ -175,7 +175,8 @@ No `allow` rules and no machine paths in the shared file (an allow rule is a gra
   the project root).
 - When the application holds sensitive data, calls external services or requests sensitive
   permissions, keep docs/security.md: what is protected, data flows and external services, permissions
-  requested and why, accepted risks, and how to re-check them. Link it from the documentation map.
+  requested and why, risks (each accepted by the owner, quoting their yes and its date, or open),
+  and how to re-check them. Link it from the documentation map.
   Skip the file when none of that applies.
 
 ## Changing the code

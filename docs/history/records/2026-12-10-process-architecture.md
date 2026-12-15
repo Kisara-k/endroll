@@ -5,6 +5,7 @@ date: 2026-12-10
 kind: decision
 summary: The recorder is a plain Win32 process; the Tauri viewer is a second executable it spawns, controlled over a named pipe.
 tags: [architecture, recorder, viewer, ipc]
+decided-by: agent
 ---
 
 # Two processes, a Win32 recorder and a separate Tauri viewer

@@ -5,6 +5,8 @@ date: 2026-12-10
 kind: decision
 summary: Time tracking and agent access are built into the former Activity Archive, in a separate database written by the existing recorder; an online tracker and a separate application were rejected; the application is renamed Chronicle.
 tags: [architecture, time-tracking, agents, mcp, naming]
+decided-by: owner
+owner-words: "That is fine. Activity Archive was built today, after all." (2026-12-10)
 ---
 
 # Time tracking inside the application, renamed Chronicle
@@ -30,6 +32,9 @@ out of the screenshot archive, which had been built the same day.
 - The application and its folder are renamed from Activity Archive to Chronicle, since it is no
   longer only an archive. Executables, crates (`aa-*` to `ch-*`), the home folder, the pipe and the
   `CHRONICLE_HOME` variable follow. No data existed under the old name, so nothing is converted.
+- Who chose what: the owner approved building time tracking into this application; the separate
+  database, the agent program and the name Chronicle were the agent's, the rename being left to it
+  ("if appropriate").
 
 ## Alternatives considered
 - Toggl as the store, through its official MCP server: a cloud dependency, 30 API requests an hour

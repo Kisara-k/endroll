@@ -40,6 +40,7 @@ kind: decision
 summary: One line, 160 characters or fewer, written so a reader can decide whether to open the record.
 tags: [history, format]
 decided-by: owner
+owner-words: "Keep every record in one folder." (2026-11-17)
 supersedes: [2026-10-02-monthly-folders]
 related: [2026-10-20-index-format]
 commits: [3f9c2ab]
@@ -54,7 +55,7 @@ commits: [3f9c2ab]
 ## Consequences
 ```
 
-Fields (all required except `decided-by`, `supersedes`, `related` and `commits`; frontmatter is simple
+Fields (all required except `decided-by`, `owner-words`, `supersedes`, `related` and `commits`; frontmatter is simple
 `key: value` lines, with lists written inline as `[a, b]`):
 
 | Field | Meaning |
@@ -66,6 +67,7 @@ Fields (all required except `decided-by`, `supersedes`, `related` and `commits`;
 | `summary` | The line shown in the index. |
 | `tags` | Lowercase kebab-case topics for filtering; may be `[]`. |
 | `decided-by` | Decisions only, and required on every new decision: `owner` or `agent` (see "Who decided" below). |
+| `owner-words` | Required when `decided-by` is `owner`, and only then: the owner's verbatim words that made this choice, in double quotes, then the date they said them: `"<words>" (YYYY-MM-DD)`. One unbroken excerpt of one message: never join parts with `...`; quote other messages in Context. |
 | `supersedes` | Ids of earlier records that this one replaces. Optional. |
 | `related` | Ids of other records worth reading alongside. Optional. |
 | `commits` | Git commits the record is about: the revision studied, the change made, a commit that failed. Hex hashes, 7 to 40 characters. Optional. |
@@ -75,20 +77,30 @@ only the outcome, and name the alternatives that were rejected.
 
 **Who decided.** Every decision says whose call it was, so that a later reader never takes an
 agent's working choice for the owner's settled preference.
-- `owner`: the project owner made the decision in their own words: they asked for it, chose it from
-  options offered, or approved a recommendation or plan that stated it. In the Decision section, give
-  their reason (or their words) and the date.
+- `owner`: the project owner made the decision in their own words: they asked for this choice, chose
+  it from options offered, or approved a recommendation or plan that stated it. No proof, no owner:
+  `owner-words` quotes those words and their date, and the quoted words must themselves make the
+  choice the record states.
 - `agent`: a coding agent chose it while working, as a default, a judgment or a recommendation the
   owner has not confirmed. In the Decision section, give the agent's reason.
 - Never infer `owner` from silence, from approval of something else, or from an instruction that did
-  not cover this choice. When in doubt, it is `agent`.
+  not cover this choice. A request for the goal but not this way of reaching it, a suggestion, or
+  words that leave the choice open ("use your best judgment", "if appropriate", "just a suggestion")
+  make it `agent`; quote them in Context. When in doubt, it is `agent`.
+- A risk is accepted by the owner only when they said yes to that risk after being told of it; quote
+  them. Otherwise write the risk as open, "not accepted by the owner", and say when they were told.
+- A record wrongly marked `owner` is corrected in place: set `agent`, remove `owner-words`, fix the
+  sentences that credit the owner, and end the Decision section with a dated `Correction:` line. This is
+  the one substantive edit allowed, because a false `owner` makes an unreviewed choice look settled.
 - An `owner` decision is settled: do not reverse it or propose it again unless the owner reopens it or
   new evidence makes it unworkable, and then ask the owner first. An `agent` decision may be revisited
   when there is a reason; say the reason in the new record.
 - When the owner later confirms, changes or rejects an `agent` decision, write a new record that
   supersedes it with `decided-by: owner`. A rejection says whose rejection it was.
-- Records written before this field existed have no `decided-by`; treat them as not recorded and do
-  not add it by guessing. If the owner states who decided one, record that in a new record.
+- A decision written before this field existed may lack `decided-by`. Add it in place only from
+  evidence of who made the choice, such as the chat where it was made: `owner` needs `owner-words`
+  as above; a choice the agent made or proposed that the owner's words did not make is `agent`. With
+  no evidence, leave the field out. Never fill it in by guessing.
 
 **What to write.** Decisions: context, the decision, alternatives considered with why each was
 rejected, evidence, consequences. Findings, incidents and changes: context, what happened,
