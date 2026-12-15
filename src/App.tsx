@@ -28,6 +28,7 @@ import { TopBar, VIEWS, type View } from "./TopBar";
 import { ProjectsView } from "./time/ProjectsView";
 import { ReportsView } from "./time/ReportsView";
 import { TimeView } from "./time/TimeView";
+import { TimersView } from "./countdown/TimersView";
 
 const STATUS_INTERVAL = 2000;
 const VIEW_KEY = "endroll.view";
@@ -283,6 +284,9 @@ export default function App() {
       )}
 
       {view === "time" && <TimeView onShowScreenshots={showScreenshots} />}
+      {view === "timers" && (
+        <TimersView settings={settings} onSettingsSaved={setSettings} onStartRecorder={toggleRecording} busy={busy} />
+      )}
       {view === "reports" && <ReportsView onShowScreenshots={showScreenshots} />}
       {view === "projects" && <ProjectsView onShowScreenshots={showScreenshots} />}
 

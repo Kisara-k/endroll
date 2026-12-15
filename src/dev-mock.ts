@@ -1,6 +1,8 @@
 // Sample backend for previewing the UI in a plain browser (`pnpm dev`). Never part of a
 // production build: api.ts only imports it when import.meta.env.DEV is set.
 import type { ArchiveInfo, DaySummary, Settings, Shot, Status } from "./api";
+import type { CountdownAction, IndicatorStyle, PreviewVisual } from "./countdown/api";
+import { THEMES, defaultCountdownSettings, mockCountdownAction, mockCountdowns, mockPreview } from "./countdown/mock";
 import { mockTime } from "./time/mock";
 
 const APPS: [string, string, string][] = [
@@ -76,6 +78,9 @@ let settings: Settings = {
   idle_after_s: 180,
   activity_retention_days: 0,
   agent_window_titles: false,
+  away_prompt: true,
+  timer_hotkey: "off",
+  countdown: defaultCountdownSettings(),
 };
 let autostart = false;
 let status: Status | null = params.has("stopped")
@@ -98,18 +103,23 @@ let status: Status | null = params.has("stopped")
       },
     };
 
+/** The status as the recorder reports it, with the sample countdowns. */
+function currentStatus(): Status | null {
+  return status && { ...status, counters: { ...status.counters }, ...mockCountdowns(), away: null };
+}
+
 export function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
   const all = [...data.values()].flat();
   switch (command) {
     case "get_settings":
     case "default_settings":
-      return { ...settings };
+      return command === "default_settings" ? { ...settings, countdown: defaultCountdownSettings(), away_prompt: true, timer_hotkey: "off" } : { ...settings };
     case "save_settings":
       settings = { ...(args!.settings as Settings) };
       if (status) status.tracking = settings.track_activity && !status.tracking_paused;
       return { ...settings };
     case "recorder_status":
-      return status && { ...status, counters: { ...status.counters } };
+      return currentStatus();
     case "recorder_command":
       if (status) {
         const [verb, part] = (args!.command as string).split("_");
@@ -121,7 +131,7 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
         }
       }
       if (args!.command === "exit") status = null;
-      return status && { ...status, counters: { ...status.counters } };
+      return currentStatus();
     case "start_recorder":
       status = {
         pid: 1, version: "0.1.0", paused: false, screenshots_paused: false, tracking_paused: false,
@@ -131,6 +141,16 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
         ) as unknown as Status["counters"],
       };
       return null;
+    case "countdown_action":
+      if (!status) throw "The recorder is not running. Start it to use countdowns.";
+      mockCountdownAction(args!.action as CountdownAction);
+      return currentStatus();
+    case "resolve_away":
+      return currentStatus();
+    case "indicator_themes":
+      return THEMES;
+    case "indicator_preview":
+      return mockPreview(args!.style as IndicatorStyle, args!.visual as PreviewVisual, args!.fraction as number, args!.sizes as number[]);
     case "list_days":
       return [...data.entries()]
         .map(([day, shots]): DaySummary => ({

@@ -1,6 +1,7 @@
 // Mirrors the Tauri commands and types in src-tauri/src/lib.rs and crates/core.
 // Change both sides together.
 import { invoke } from "@tauri-apps/api/core";
+import type { Away, CountdownSettings, CountdownView, Hotkey } from "./countdown/api";
 
 export interface Shot {
   id: number;
@@ -60,6 +61,11 @@ export interface Settings {
   idle_after_s: number;
   activity_retention_days: number;
   agent_window_titles: boolean;
+  /** Offer to discard time away while the user's timer ran. */
+  away_prompt: boolean;
+  /** Starts or stops the user's timer; never equal to the countdown shortcut unless off. */
+  timer_hotkey: Hotkey;
+  countdown: CountdownSettings;
 }
 
 export interface Counters {
@@ -94,6 +100,11 @@ export interface Status {
   started_ts: number;
   archive_dir: string;
   counters: Counters;
+  /** When the status was taken. */
+  now_ts?: number;
+  /** Absent from a recorder without countdowns. */
+  countdowns?: CountdownView[];
+  away?: Away | null;
 }
 
 export interface ArchiveInfo {
