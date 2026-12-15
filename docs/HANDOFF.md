@@ -1,7 +1,7 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-15
 branch: main
-history: [2026-12-10-time-tracking-in-one-app, 2026-12-10-process-architecture, 2026-12-10-input-mechanisms, 2026-12-10-capture-api, 2026-12-10-image-codec]
+history: [2026-12-15-endroll-countdowns-and-tracker-features, 2026-12-10-time-tracking-in-one-app, 2026-12-10-process-architecture]
 plan: docs/PLAN.md
 ---
 
@@ -12,10 +12,41 @@ previous conversation. Overwrite it at each handoff (git keeps earlier versions)
 go to `docs/history/`, not here.
 
 ## Goal
-Deliver what [SPEC.md](SPEC.md) specifies. M1 (screenshot archive) and M3 (time tracking, glass
-interface, agent access) are built; M2 and the manual parts of AC13 and AC14 need a person at the
-machine.
+Deliver what [SPEC.md](SPEC.md) specifies. M4 (rename to Endroll, countdowns from tray-timer,
+tags, continue, time away, CSV exchange, agent tools, Franziska Studio) is built and merged; its
+release build of the viewer and the checks that need a person are open.
 
+## State (M4, 2026-12-15)
+- [verified] `pnpm verify` passes on main after all merges: 55 frontend tests, 355 Rust tests.
+- [verified] Release recorder and command-line program: `scripts/countdown-check.ps1` 14 of 14
+  (AC17), `scripts/mcp-check.ps1` (23 tools).
+- [verified, mock data only] Timers view, Tray icon tab, tags, continue, away banner and CSV were
+  looked at by the workers in the browser preview at 1280 px and about 700 px.
+- [not run] `pnpm build:all` since the viewer changes (the viewer executable in `target/release`
+  is missing or stale), `scripts/viewer-check.ps1`, `scripts/lifecycle-check.ps1`,
+  `scripts/tracking-check.ps1`, the root `Endroll.lnk` shortcut.
+- [unverified, needs a person] AC18: the countdown icon in the real tray, the finish
+  notification and its sound, both global shortcuts, the tray timer menu, and a real absence
+  leading to the away prompt and a discard. AC21 in the built viewer, including the file dialogs.
+- [unverified] The CSV layout against a real Toggl Track account.
+- Acceptance criteria AC15 to AC22 are not yet ticked in SPEC.md; AC15, AC16, AC17, AC19, AC20
+  and AC22 have passing checks and can be ticked after a re-run.
+
+## Next steps
+1. `pnpm build:all`, recreate `Endroll.lnk` in the project root, run the four release scripts.
+2. Walk AC18 and AC21 by hand; tick the criteria in SPEC.md; set M4 done in PLAN.md and move
+   `plans/m4-endroll.md` to `plans/archive/`.
+3. Franziska Studio (`Apps/franziska-studio`) has three local commits for her Endroll module
+   (a4a6cd3, 174405c, a1f6689), verified there, not pushed.
+4. This repository has no remote. `Apps/tray-timer` is untouched; retiring it is the owner's call.
+
+## Gotchas
+- A test must never call `TimeDb::open_default` or `timer::open`: pass a temporary path
+  (`ipc_server::handle_with`). One did during development and created an empty
+  `%APPDATA%\Endroll\time.db`, which was removed.
+- Vitest also collects tests from `.claude/worktrees/` while worktrees exist.
+
+## Earlier state (M1 to M3)
 ## Constraints
 - Requirements and criteria are in [SPEC.md](SPEC.md); design in [ARCHITECTURE.md](ARCHITECTURE.md).
 - Typed characters are never stored; no video, audio, OCR, AI analysis or cloud features.

@@ -165,20 +165,20 @@ spike on whether the monotonic clock counts sleep (both guards are cheap, so the
 - [x] T0 Rename (6688d1f).
 - [x] T1 Foundations (a2846f3): `end-countdown` crate, settings, paths, pipe types, this plan. Done when
   `pnpm verify` passes.
-- [ ] T2 Recorder, countdowns: host, tray icon, countdown menu, notification, countdown shortcut,
+- [x] T2 Recorder, countdowns: host, tray icon, countdown menu, notification, countdown shortcut,
   away detection and `ResolveAway` without discard. Verify: `cargo test -p end-recorder`, AC20.
-- [ ] T2b Recorder, timer (wave 2, coordinator): tray start, stop and continue, timer shortcut,
+- [x] T2b Recorder, timer (wave 2, coordinator): tray start, stop and continue, timer shortcut,
   `ResolveAway` with discard, short busy timeout for tray reads.
-- [ ] T3 Time record and agent tools: tags, continue, cut, CSV, new tools. Verify: AC19, AC22
+- [x] T3 Time record and agent tools: tags, continue, cut, CSV, new tools. Verify: AC19, AC22
   (tests).
-- [ ] T4 Viewer, countdowns: Timers view, indicator settings with preview, behavior settings.
+- [x] T4 Viewer, countdowns: Timers view, indicator settings with preview, behavior settings.
   Verify: typecheck, vitest, browser preview with mock data.
-- [ ] T5 Viewer, tracker features: tags, continue, away banner, CSV export and import, tag filter
+- [x] T5 Viewer, tracker features: tags, continue, away banner, CSV export and import, tag filter
   in reports. After T3. Verify as T4.
 - [ ] T6 Scripts and release checks: `scripts/countdown-check.ps1`, updates to the mcp and viewer
   checks, release build, shortcut. AC17, AC21, AC22.
 - [ ] T7 Documents: ARCHITECTURE, DESIGN, README, AGENTS, HANDOFF, workspace index.
-- [ ] T8 Franziska Studio: `endroll` extension in her repository calling `endroll-cli`.
+- [x] T8 Franziska Studio: `endroll` extension in her repository calling `endroll-cli`.
 
 ## Parallelism and ownership
 Wave 1 runs T2, T3 and T4 together on the T1 commit: their paths are disjoint
@@ -194,6 +194,9 @@ manifest and reports it. Worktrees are created by hand under `.claude/worktrees/
 | wave 1 | a2846f34d6ebb510f1609ed0ca89893cd290bf36 | recorder | T2 (owns `crates/recorder`) | `feat/m4-recorder` |
 | wave 1 | a2846f34d6ebb510f1609ed0ca89893cd290bf36 | time | T3 (owns `crates/time`, `crates/cli`) | `feat/m4-time` |
 | wave 1 | a2846f34d6ebb510f1609ed0ca89893cd290bf36 | viewer | T4 (owns `src`, `src-tauri`, `index.html`) | `feat/m4-viewer` |
+| wave 2 | 80e65153e86b18825da6bfe8912408d1b21c0d62 | viewer | T5 | merged |
+
+All wave 1 workers committed on the branches their tool-made worktrees had (`worktree-agent-*`), not the planned names; all are merged and removed. T2b was done by the coordinator on main. T6 is partly done (countdown and MCP scripts); T7 lacks DESIGN.md.
 
 ## Verification map
 | Criterion | Check |
