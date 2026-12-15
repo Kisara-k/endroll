@@ -62,6 +62,19 @@ const MIGRATIONS: &[&str] = &[
         enabled INTEGER NOT NULL DEFAULT 1
     );
     CREATE INDEX rules_project ON rules(project_id);",
+    // Version 2: tags on entries. `name_key` is the lower-cased name, as for projects. A tag is
+    // created by use and stays until it is deleted; deleting a tag or an entry removes the links.
+    "CREATE TABLE tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE
+    );
+    CREATE TABLE entry_tags (
+        entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+        tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+        PRIMARY KEY (entry_id, tag_id)
+    );
+    CREATE INDEX entry_tags_tag ON entry_tags(tag_id);",
 ];
 
 /// The time record: one connection to `time.db`.
@@ -233,6 +246,7 @@ mod tests {
                     description: "work".into(),
                     owner: USER.into(),
                     created_by: USER.into(),
+                    tags: Vec::new(),
                 },
                 T0 + HOUR,
             )
@@ -301,6 +315,47 @@ mod tests {
 
         // And the older build now refuses the upgraded file.
         assert!(matches!(TimeDb::open(&path), Err(Error::Invalid(_))));
+    }
+
+    #[test]
+    fn a_version_1_file_is_upgraded_to_version_2_and_keeps_its_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("time.db");
+        // A file as the previous release left it: only the first step applied.
+        let old = TimeDb::open_with(&path, &MIGRATIONS[..1]).unwrap();
+        assert_eq!(version(&old), 1);
+        let p = old.project_create("Endroll", None, T0).unwrap();
+        old.conn
+            .execute(
+                "INSERT INTO entries (start_ts, end_ts, project_id, description, owner, created_by,
+                                      created_ts, updated_ts)
+                 VALUES (?1, ?2, ?3, 'old work', 'user', 'user', 0, 0)",
+                (T0, T0 + HOUR, p.id),
+            )
+            .unwrap();
+        drop(old);
+
+        let db = TimeDb::open(&path).unwrap();
+        assert_eq!(version(&db), 2);
+        let all = db
+            .entries_between(T0 - 1, T0 + 2 * HOUR, &crate::OwnerFilter::All)
+            .unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].description, "old work");
+        assert!(all[0].tags.is_empty());
+        assert!(db.tags().unwrap().is_empty());
+        // The new tables work on the upgraded file.
+        let tagged = db
+            .entry_update(
+                all[0].id,
+                &crate::EntryPatch {
+                    tags: Some(vec!["deep".into()]),
+                    ..Default::default()
+                },
+                T0,
+            )
+            .unwrap();
+        assert_eq!(tagged.tags, vec!["deep".to_string()]);
     }
 
     #[test]

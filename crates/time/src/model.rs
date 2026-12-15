@@ -82,6 +82,53 @@ pub struct Entry {
     pub created_ts: i64,
     /// Time of the last change, Unix milliseconds.
     pub updated_ts: i64,
+    /// Tags, sorted by name without regard to case.
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// A tag and the number of entries that carry it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tag {
+    /// Row id; never reused.
+    pub id: i64,
+    /// Name as first written; unique without regard to case.
+    pub name: String,
+    /// Entries (of every owner) with this tag.
+    pub entries: u64,
+}
+
+/// Result of [`crate::TimeDb::import_csv`].
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ImportReport {
+    /// Entries added.
+    pub added: u64,
+    /// Rows left out because the user already has the entry, or an earlier row of the file is
+    /// the same entry.
+    pub skipped: u64,
+    /// Projects created for names the record did not have.
+    pub projects_created: u64,
+    /// Tags created for names the record did not have.
+    pub tags_created: u64,
+    /// One readable sentence per row that could not be read; those rows are skipped too.
+    pub errors: Vec<String>,
+}
+
+/// What a query over entries is narrowed to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntryFilter {
+    /// Whose entries.
+    pub owner: OwnerFilter,
+    /// Only entries with this tag (compared without case); an unknown tag matches nothing.
+    #[serde(default)]
+    pub tag: Option<String>,
+}
+
+impl EntryFilter {
+    /// Every entry of the owners `owner` covers.
+    pub fn owner(owner: OwnerFilter) -> Self {
+        Self { owner, tag: None }
+    }
 }
 
 /// A finished entry to add. `end_ts` is required by [`crate::TimeDb::entry_add`]; a running
@@ -103,6 +150,9 @@ pub struct NewEntry {
     pub owner: String,
     /// Who creates the entry.
     pub created_by: String,
+    /// Tags; created when new. Names are trimmed, 1 to 40 characters, without a comma.
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 /// A timer to start.
@@ -121,6 +171,9 @@ pub struct NewTimer {
     pub owner: String,
     /// Who starts the timer.
     pub created_by: String,
+    /// Tags; created when new.
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 /// Changes to an entry; `None` leaves a field as it is. An end cannot be cleared; setting the end
@@ -141,6 +194,8 @@ pub struct EntryPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub project_id: Option<Option<i64>>,
+    /// Replaces the tags (an empty list removes them all); `None` leaves them.
+    pub tags: Option<Vec<String>>,
 }
 
 /// Deserialize a present key (also `null`) as `Some(..)`, so a missing key stays `None`.

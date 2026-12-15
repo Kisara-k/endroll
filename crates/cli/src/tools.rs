@@ -12,6 +12,7 @@
 
 mod activity;
 mod catalog;
+mod countdown;
 mod entries;
 #[cfg(test)]
 pub(crate) mod testkit;
@@ -72,7 +73,7 @@ pub struct Tool {
 
 /// Every tool, in the order they are listed.
 pub fn registry() -> &'static [Tool] {
-    static TOOLS: [Tool; 17] = [
+    static TOOLS: [Tool; 23] = [
         entries::STATUS,
         entries::TIMER_START,
         entries::TIMER_STOP,
@@ -80,6 +81,8 @@ pub fn registry() -> &'static [Tool] {
         entries::ENTRY_ADD,
         entries::ENTRY_UPDATE,
         entries::ENTRY_DELETE,
+        entries::ENTRY_CONTINUE,
+        catalog::TAGS_LIST,
         catalog::PROJECTS_LIST,
         catalog::PROJECT_CREATE,
         catalog::PROJECT_UPDATE,
@@ -90,6 +93,10 @@ pub fn registry() -> &'static [Tool] {
         activity::ACTIVITY_TIMELINE,
         entries::REPORT,
         activity::SUGGEST_ENTRIES,
+        countdown::COUNTDOWN_LIST,
+        countdown::COUNTDOWN_ADD,
+        countdown::COUNTDOWN_CONTROL,
+        countdown::COUNTDOWN_REMOVE,
     ];
     &TOOLS
 }
@@ -183,10 +190,34 @@ impl Ctx {
         Ok(TimeDb::open(&self.db_path)?)
     }
 
-    /// Ask the recorder for its status. Never includes the archive location.
-    pub(crate) fn recorder(&self) -> Value {
-        match ipc::send_to(&self.pipe, ipc::Request::Status) {
-            Ok(ipc::Response::Ok { status }) => {
+    /// Send one request to the recorder and sort the answer.
+    pub(crate) fn ask_recorder(&self, request: ipc::Request) -> Recorder {
+        match ipc::send_to(&self.pipe, request) {
+            Ok(ipc::Response::Ok { status }) => Recorder::Up(Box::new(status)),
+            Ok(ipc::Response::Error { message }) => Recorder::Refused(message),
+            Err(e) if ipc::is_not_running(&e) => Recorder::Down,
+            Err(e) => Recorder::Failed(format!("the recorder could not be asked: {e}")),
+        }
+    }
+}
+
+/// The answer of the recorder to one request.
+pub(crate) enum Recorder {
+    /// It answered with its status.
+    Up(Box<ipc::Status>),
+    /// Nothing listens on the control pipe.
+    Down,
+    /// It answered with an error sentence.
+    Refused(String),
+    /// The pipe exists but the conversation failed.
+    Failed(String),
+}
+
+impl Recorder {
+    /// The `recorder` part of `status`. Never includes the archive location.
+    pub(crate) fn json(&self) -> Value {
+        match self {
+            Recorder::Up(status) => {
                 let mut out = obj(json!({
                     "running": true,
                     "tracking": status.tracking,
@@ -198,16 +229,13 @@ impl Ctx {
                 put_time(&mut out, "started", status.started_ts);
                 Value::Object(out)
             }
-            Ok(ipc::Response::Error { message }) => json!({ "running": true, "error": message }),
-            Err(e) if ipc::is_not_running(&e) => json!({
+            Recorder::Refused(message) => json!({ "running": true, "error": message }),
+            Recorder::Down => json!({
                 "running": false,
                 "tracking": false,
-                "note": "The recorder is not running, so no activity is being recorded. Timers, entries, projects and reports work all the same.",
+                "note": "The recorder is not running, so no activity is being recorded. Timers, entries, projects and reports work all the same. Countdowns need the recorder.",
             }),
-            Err(e) => json!({
-                "running": null,
-                "error": format!("the recorder could not be asked: {e}"),
-            }),
+            Recorder::Failed(message) => json!({ "running": null, "error": message }),
         }
     }
 }
@@ -296,6 +324,15 @@ pub(crate) fn agent_prop() -> (&'static str, Value) {
     )
 }
 
+/// The `tags` property of the tools that write entries.
+pub(crate) fn tags_prop(what: &str) -> Value {
+    json!({
+        "type": "array",
+        "items": { "type": "string" },
+        "description": format!("{what} Tag names are 1 to 40 characters without a comma, compared without regard to case; new names are created."),
+    })
+}
+
 // ---------------------------------------------------------------------------------------------
 // Arguments
 
@@ -319,6 +356,29 @@ pub(crate) fn req_str<'a>(args: &'a Args, key: &str) -> Result<&'a str, ToolErro
     match str_arg(args, key)? {
         Some(s) => Ok(s),
         None => fail(format!("\"{key}\" is required")),
+    }
+}
+
+/// A list of tag names: an array of text, or one text with the names separated by commas.
+pub(crate) fn tags_arg(args: &Args, key: &str) -> Result<Option<Vec<String>>, ToolError> {
+    match arg(args, key) {
+        None => Ok(None),
+        Some(Value::String(s)) => Ok(Some(
+            s.split(',')
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(str::to_string)
+                .collect(),
+        )),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|v| match v {
+                Value::String(s) => Ok(s.clone()),
+                _ => fail(format!("\"{key}\" must be a list of texts")),
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(_) => fail(format!("\"{key}\" must be a list of texts")),
     }
 }
 
@@ -638,6 +698,7 @@ pub(crate) fn entry_json(e: &Entry, projects: &Projects, now: i64) -> Value {
     out.insert("description".into(), json!(e.description));
     out.insert("owner".into(), json!(e.owner));
     out.insert("created_by".into(), json!(e.created_by));
+    out.insert("tags".into(), json!(e.tags));
     Value::Object(out)
 }
 
@@ -659,6 +720,8 @@ mod tests {
                 "entry_add",
                 "entry_update",
                 "entry_delete",
+                "entry_continue",
+                "tags_list",
                 "projects_list",
                 "project_create",
                 "project_update",
@@ -669,6 +732,10 @@ mod tests {
                 "activity_timeline",
                 "report",
                 "suggest_entries",
+                "countdown_list",
+                "countdown_add",
+                "countdown_control",
+                "countdown_remove",
             ]
         );
         for t in registry() {
@@ -688,7 +755,7 @@ mod tests {
             assert!(t.description.contains("Example"), "{}", t.name);
         }
         let described = describe();
-        assert_eq!(described["tools"].as_array().unwrap().len(), 17);
+        assert_eq!(described["tools"].as_array().unwrap().len(), 23);
         assert!(described["tools"][0]["input_schema"]["properties"].is_object());
     }
 

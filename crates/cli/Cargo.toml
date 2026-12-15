@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 end-core.workspace = true
 end-time.workspace = true
+end-countdown.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 # The official Rust MCP SDK. Only the server side and the stdio transport; the tool registry is
@@ -21,3 +22,14 @@ tokio = { version = "1", default-features = false, features = ["rt"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+# A fake recorder on a real named pipe for the countdown tool tests.
+[target.'cfg(windows)'.dev-dependencies.windows-sys]
+version = "0.59"
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+]

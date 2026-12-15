@@ -11,6 +11,10 @@ serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true
 chrono.workspace = true
+# Toggl Track compatible CSV files; the maintained reader and writer, so quoting is not hand-made.
+csv = "1"
 
 [dev-dependencies]
 tempfile.workspace = true
+# Time zones with daylight saving rules for the CSV tests, independent of the machine's zone.
+chrono-tz = "0.10"

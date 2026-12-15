@@ -27,7 +27,7 @@ fn row_to_project(r: &rusqlite::Row) -> rusqlite::Result<Project> {
     })
 }
 
-fn clean_name(name: &str) -> Result<String> {
+pub(crate) fn clean_name(name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {
         return invalid("a project needs a name");
@@ -84,6 +84,29 @@ pub(crate) fn must_exist(conn: &Connection, id: Option<i64>) -> Result<()> {
         return invalid(format!("project {id} does not exist"));
     }
     Ok(())
+}
+
+/// The project with this (clean) name, ignoring case, created when missing; true when created.
+pub(crate) fn find_or_create(conn: &Connection, name: &str, now: i64) -> Result<(i64, bool)> {
+    let key = name.to_lowercase();
+    let found: Option<i64> = conn
+        .prepare_cached("SELECT id FROM projects WHERE name_key = ?1")?
+        .query_row(params![key], |r| r.get(0))
+        .optional()?;
+    if let Some(id) = found {
+        return Ok((id, false));
+    }
+    // Ids are never reused, so the highest id counts every project ever made.
+    let made: i64 = conn.query_row("SELECT COALESCE(MAX(id), 0) FROM projects", [], |r| {
+        r.get(0)
+    })?;
+    let color = PALETTE[made.rem_euclid(PALETTE.len() as i64) as usize];
+    conn.prepare_cached(
+        "INSERT INTO projects (name, name_key, color, archived, created_ts)
+         VALUES (?1, ?2, ?3, 0, ?4)",
+    )?
+    .execute(params![name, key, color, now])?;
+    Ok((conn.last_insert_rowid(), true))
 }
 
 impl TimeDb {
@@ -299,6 +322,7 @@ mod tests {
                     description: "work".into(),
                     owner: USER.into(),
                     created_by: USER.into(),
+                    tags: Vec::new(),
                 },
                 T0 + HOUR,
             )
