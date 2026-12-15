@@ -4,8 +4,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
-use crate::model::{Entry, EntryPatch, NewEntry, NewTimer, OwnerFilter};
-use crate::{MAX_NAME_CHARS, USER, projects};
+use crate::model::{Entry, EntryFilter, EntryPatch, NewEntry, NewTimer, OwnerFilter};
+use crate::{MAX_NAME_CHARS, USER, projects, tags};
 
 const COLUMNS: &str =
     "id, start_ts, end_ts, project_id, description, owner, created_by, created_ts, updated_ts";
@@ -21,11 +21,20 @@ fn row_to_entry(r: &rusqlite::Row) -> rusqlite::Result<Entry> {
         created_by: r.get(6)?,
         created_ts: r.get(7)?,
         updated_ts: r.get(8)?,
+        tags: Vec::new(),
     })
 }
 
+/// Load the tags of each entry.
+fn fill_tags(conn: &Connection, entries: &mut [Entry]) -> Result<()> {
+    for e in entries {
+        e.tags = tags::of_entry(conn, e.id)?;
+    }
+    Ok(())
+}
+
 /// An owner or creator name: trimmed, not empty, at most [`MAX_NAME_CHARS`] characters.
-fn clean_name(name: &str, what: &str) -> Result<String> {
+pub(crate) fn clean_name(name: &str, what: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {
         return invalid(format!("the {what} of an entry must not be empty"));
@@ -38,14 +47,26 @@ fn clean_name(name: &str, what: &str) -> Result<String> {
     Ok(name.to_string())
 }
 
-fn get(conn: &Connection, id: i64) -> Result<Option<Entry>> {
-    Ok(conn
+pub(crate) fn get(conn: &Connection, id: i64) -> Result<Option<Entry>> {
+    let entry = conn
         .prepare_cached(&format!("SELECT {COLUMNS} FROM entries WHERE id = ?1"))?
         .query_row(params![id], row_to_entry)
-        .optional()?)
+        .optional()?;
+    Ok(match entry {
+        Some(mut e) => {
+            e.tags = tags::of_entry(conn, id)?;
+            Some(e)
+        }
+        None => None,
+    })
 }
 
 fn insert(conn: &Connection, e: &Entry) -> Result<Entry> {
+    Ok(insert_counting(conn, e)?.0)
+}
+
+/// Insert an entry with its (clean) tags; also says how many tags were new.
+pub(crate) fn insert_counting(conn: &Connection, e: &Entry) -> Result<(Entry, u64)> {
     conn.prepare_cached(
         "INSERT INTO entries
             (start_ts, end_ts, project_id, description, owner, created_by, created_ts, updated_ts)
@@ -61,11 +82,13 @@ fn insert(conn: &Connection, e: &Entry) -> Result<Entry> {
         e.created_ts,
         e.updated_ts
     ])?;
-    get(conn, conn.last_insert_rowid())?.ok_or(Error::NotFound)
+    let id = conn.last_insert_rowid();
+    let created = tags::set_for_entry(conn, id, &e.tags)?;
+    Ok((get(conn, id)?.ok_or(Error::NotFound)?, created))
 }
 
 /// End the owner's running entry at `now`, or at its start when that lies after `now`.
-fn stop_running(conn: &Connection, owner: &str, now: i64) -> Result<Option<Entry>> {
+pub(crate) fn stop_running(conn: &Connection, owner: &str, now: i64) -> Result<Option<Entry>> {
     let id: Option<i64> = conn
         .prepare_cached(
             "UPDATE entries SET end_ts = MAX(?2, start_ts), updated_ts = ?2
@@ -86,6 +109,7 @@ impl TimeDb {
     pub fn timer_start(&self, t: &NewTimer, now: i64) -> Result<Entry> {
         let owner = clean_name(&t.owner, "owner")?;
         let created_by = clean_name(&t.created_by, "creator")?;
+        let tag_names = tags::clean_tags(&t.tags)?;
         self.write(|c| {
             projects::must_exist(c, t.project_id)?;
             stop_running(c, &owner, now)?;
@@ -101,9 +125,112 @@ impl TimeDb {
                     created_by,
                     created_ts: now,
                     updated_ts: now,
+                    tags: tag_names,
                 },
             )
         })
+    }
+
+    /// Start a timer like an earlier entry: the same owner, project, description and tags, from
+    /// `now`. The owner's running entry, if any, is stopped first, as [`TimeDb::timer_start`]
+    /// does. `created_by` is who asks. [`Error::NotFound`] for an unknown id; a running entry
+    /// cannot be continued.
+    pub fn entry_continue(&self, id: i64, created_by: &str, now: i64) -> Result<Entry> {
+        let created_by = clean_name(created_by, "creator")?;
+        self.write(|c| {
+            let e = get(c, id)?.ok_or(Error::NotFound)?;
+            if e.end_ts.is_none() {
+                return invalid("that entry is still running; there is nothing to continue");
+            }
+            stop_running(c, &e.owner, now)?;
+            insert(
+                c,
+                &Entry {
+                    id: 0,
+                    start_ts: now,
+                    end_ts: None,
+                    created_by,
+                    created_ts: now,
+                    updated_ts: now,
+                    ..e
+                },
+            )
+        })
+    }
+
+    /// End the owner's running entry at `from` and start a like one (same project, description
+    /// and tags) at `to`: the time between is cut out, for time away. Returns the ended entry and
+    /// the new running one. `None`, changing nothing, when the owner has no running entry or it
+    /// started at or after `from`. Atomic. `created_by` is who creates the new entry.
+    pub fn cut_running(
+        &self,
+        owner: &str,
+        from: i64,
+        to: i64,
+        created_by: &str,
+        now: i64,
+    ) -> Result<Option<(Entry, Entry)>> {
+        let owner = owner.trim();
+        let created_by = clean_name(created_by, "creator")?;
+        if to < from {
+            return invalid("the time cut out cannot end before it starts");
+        }
+        self.write(|c| {
+            let running: Option<i64> = c
+                .prepare_cached("SELECT id FROM entries WHERE owner = ?1 AND end_ts IS NULL")?
+                .query_row(params![owner], |r| r.get(0))
+                .optional()?;
+            let Some(id) = running else {
+                return Ok(None);
+            };
+            let e = get(c, id)?.ok_or(Error::NotFound)?;
+            if e.start_ts >= from {
+                return Ok(None);
+            }
+            c.prepare_cached("UPDATE entries SET end_ts = ?2, updated_ts = ?3 WHERE id = ?1")?
+                .execute(params![id, from, now])?;
+            let ended = get(c, id)?.ok_or(Error::NotFound)?;
+            let next = insert(
+                c,
+                &Entry {
+                    id: 0,
+                    start_ts: to,
+                    end_ts: None,
+                    created_by,
+                    created_ts: now,
+                    updated_ts: now,
+                    ..e
+                },
+            )?;
+            Ok(Some((ended, next)))
+        })
+    }
+
+    /// The owner's finished entries, newest first (by start), one for each distinct project,
+    /// description and set of tags: what the user would want to continue. At most `limit`.
+    pub fn recent_distinct(&self, owner: &str, limit: usize) -> Result<Vec<Entry>> {
+        let owner = owner.trim();
+        let mut out: Vec<Entry> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM entries WHERE owner = ?1 AND end_ts IS NOT NULL
+             ORDER BY start_ts DESC, id DESC"
+        ))?;
+        let mut rows = stmt.query(params![owner])?;
+        while out.len() < limit {
+            let Some(row) = rows.next()? else { break };
+            let mut e = row_to_entry(row)?;
+            e.tags = tags::of_entry(&self.conn, e.id)?;
+            let key = (
+                e.project_id,
+                e.description.clone(),
+                e.tags.iter().map(|t| tags::key(t)).collect::<Vec<_>>(),
+            );
+            if seen.insert(key) {
+                out.push(e);
+            }
+        }
+        Ok(out)
     }
 
     /// Stop the owner's running entry at `now`, or at its start when that is later. `None` when
@@ -119,7 +246,9 @@ impl TimeDb {
             "SELECT {COLUMNS} FROM entries WHERE end_ts IS NULL ORDER BY owner <> ?1, owner"
         ))?;
         let rows = stmt.query_map(params![USER], row_to_entry)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let mut entries: Vec<Entry> = rows.collect::<rusqlite::Result<_>>()?;
+        fill_tags(&self.conn, &mut entries)?;
+        Ok(entries)
     }
 
     /// Add a finished entry. It needs an end, not before its start; a running entry is created
@@ -133,6 +262,7 @@ impl TimeDb {
         if end_ts < e.start_ts {
             return invalid("an entry cannot end before it starts");
         }
+        let tag_names = tags::clean_tags(&e.tags)?;
         self.write(|c| {
             projects::must_exist(c, e.project_id)?;
             insert(
@@ -147,6 +277,7 @@ impl TimeDb {
                     created_by,
                     created_ts: now,
                     updated_ts: now,
+                    tags: tag_names,
                 },
             )
         })
@@ -155,6 +286,7 @@ impl TimeDb {
     /// Change an entry. The end cannot be cleared; setting the end of a running entry stops it.
     /// [`Error::NotFound`] for an unknown id.
     pub fn entry_update(&self, id: i64, patch: &EntryPatch, now: i64) -> Result<Entry> {
+        let new_tags = patch.tags.as_deref().map(tags::clean_tags).transpose()?;
         self.write(|c| {
             let mut e = get(c, id)?.ok_or(Error::NotFound)?;
             if let Some(start_ts) = patch.start_ts {
@@ -187,6 +319,10 @@ impl TimeDb {
                 e.description,
                 e.updated_ts
             ])?;
+            if let Some(names) = &new_tags {
+                tags::set_for_entry(c, id, names)?;
+                e.tags = tags::of_entry(c, id)?;
+            }
             Ok(e)
         })
     }
@@ -208,11 +344,17 @@ impl TimeDb {
     /// Entries that overlap `[from, to)`, by start; not clipped. A running entry is included
     /// when it started before `to`; an entry without length when it lies inside the range.
     pub fn entries_between(&self, from: i64, to: i64, owner: &OwnerFilter) -> Result<Vec<Entry>> {
+        self.entries_filtered(from, to, &EntryFilter::owner(owner.clone()))
+    }
+
+    /// [`TimeDb::entries_between`] narrowed by owner and, when given, by tag.
+    pub fn entries_filtered(&self, from: i64, to: i64, filter: &EntryFilter) -> Result<Vec<Entry>> {
         if from >= to {
             return Ok(Vec::new());
         }
+        let tag_key = filter.tag.as_deref().map(|t| tags::key(t.trim()));
         // ?3 chooses the comparison with ?4: 0 none, 1 equal, 2 different.
-        let (mode, name) = match owner {
+        let (mode, name) = match &filter.owner {
             OwnerFilter::All => (0, ""),
             OwnerFilter::User => (1, USER),
             OwnerFilter::Owner(name) => (1, name.trim()),
@@ -222,10 +364,15 @@ impl TimeDb {
             "SELECT {COLUMNS} FROM entries
              WHERE start_ts < ?2 AND (end_ts IS NULL OR end_ts > ?1 OR start_ts >= ?1)
                AND (?3 = 0 OR (?3 = 1 AND owner = ?4) OR (?3 = 2 AND owner <> ?4))
+               AND (?5 IS NULL OR EXISTS (
+                    SELECT 1 FROM entry_tags et JOIN tags t ON t.id = et.tag_id
+                    WHERE et.entry_id = entries.id AND t.name_key = ?5))
              ORDER BY start_ts, id"
         ))?;
-        let rows = stmt.query_map(params![from, to, mode, name], row_to_entry)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let rows = stmt.query_map(params![from, to, mode, name, tag_key], row_to_entry)?;
+        let mut entries: Vec<Entry> = rows.collect::<rusqlite::Result<_>>()?;
+        fill_tags(&self.conn, &mut entries)?;
+        Ok(entries)
     }
 }
 
@@ -243,6 +390,7 @@ pub(crate) mod testutil {
                 description: String::new(),
                 owner: owner.into(),
                 created_by: owner.into(),
+                tags: Vec::new(),
             },
             end,
         )
@@ -256,6 +404,7 @@ pub(crate) mod testutil {
             description: String::new(),
             owner: owner.into(),
             created_by: owner.into(),
+            tags: Vec::new(),
         }
     }
 }
@@ -274,6 +423,7 @@ mod tests {
             description: String::new(),
             owner: USER.into(),
             created_by: USER.into(),
+            tags: Vec::new(),
         }
     }
 
@@ -304,6 +454,7 @@ mod tests {
                 created_by: "claude".into(),
                 created_ts: T0,
                 updated_ts: T0,
+                tags: Vec::new(),
             }
         );
         let second = db.timer_start(&timer(USER), T0 + HOUR).unwrap();
@@ -473,6 +624,7 @@ mod tests {
                     end_ts: Some(T0 + 50 * MIN),
                     description: Some(" review ".into()),
                     project_id: Some(Some(p.id)),
+                    tags: None,
                 },
                 T0 + 2 * HOUR,
             )
@@ -682,6 +834,176 @@ mod tests {
         assert!(
             all.iter()
                 .all(|e| e.end_ts.is_none_or(|end| end >= e.start_ts))
+        );
+    }
+
+    fn tagged_timer(owner: &str, project: Option<i64>, desc: &str, tags: &[&str]) -> NewTimer {
+        NewTimer {
+            project_id: project,
+            description: desc.into(),
+            tags: tags.iter().map(|t| t.to_string()).collect(),
+            ..timer(owner)
+        }
+    }
+
+    #[test]
+    fn continuing_an_entry_starts_a_like_timer_for_its_owner() {
+        let (_d, db) = open();
+        let p = db.project_create("Endroll", None, T0).unwrap();
+        let old = db
+            .timer_start(
+                &tagged_timer(USER, Some(p.id), "design", &["Deep", "ui"]),
+                T0,
+            )
+            .unwrap();
+        db.timer_stop(USER, T0 + HOUR).unwrap();
+        let running = db.timer_start(&timer(USER), T0 + 2 * HOUR).unwrap();
+        let agent = db.timer_start(&timer("codex"), T0 + 2 * HOUR).unwrap();
+
+        let next = db.entry_continue(old.id, "claude", T0 + 3 * HOUR).unwrap();
+        assert_eq!(
+            (
+                next.start_ts,
+                next.end_ts,
+                next.project_id,
+                next.owner.as_str()
+            ),
+            (T0 + 3 * HOUR, None, Some(p.id), USER)
+        );
+        assert_eq!(next.description, "design");
+        assert_eq!(next.tags, vec!["Deep", "ui"]);
+        assert_eq!(next.created_by, "claude");
+        assert_ne!(next.id, old.id);
+        // The user's running entry was stopped, the agent's was not, the old entry is unchanged.
+        assert_eq!(
+            db.entry(running.id).unwrap().unwrap().end_ts,
+            Some(T0 + 3 * HOUR)
+        );
+        assert_eq!(db.entry(agent.id).unwrap().unwrap().end_ts, None);
+        assert_eq!(db.entry(old.id).unwrap().unwrap().end_ts, Some(T0 + HOUR));
+        // An agent's entry continues as that agent's.
+        let done = entry(&db, T0, T0 + MIN, "codex", None);
+        let again = db.entry_continue(done.id, "codex", T0 + 4 * HOUR).unwrap();
+        assert_eq!(again.owner, "codex");
+        assert_eq!(db.running().unwrap().len(), 2);
+
+        assert!(matches!(
+            db.entry_continue(999, "x", T0),
+            Err(Error::NotFound)
+        ));
+        assert!(matches!(
+            db.entry_continue(next.id, "x", T0),
+            Err(Error::Invalid(_))
+        ));
+        assert!(matches!(
+            db.entry_continue(old.id, " ", T0),
+            Err(Error::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn recent_entries_are_distinct_by_project_description_and_tags_newest_first() {
+        let (_d, db) = open();
+        let p = db.project_create("Endroll", None, T0).unwrap();
+        let add = |start: i64, project: Option<i64>, desc: &str, tags: &[&str], owner: &str| {
+            db.timer_start(
+                &NewTimer {
+                    start_ts: Some(start),
+                    ..tagged_timer(owner, project, desc, tags)
+                },
+                start,
+            )
+            .unwrap();
+            db.timer_stop(owner, start + MIN).unwrap();
+        };
+        add(T0, Some(p.id), "a", &["x"], USER);
+        add(T0 + HOUR, None, "a", &["x"], USER);
+        add(T0 + 2 * HOUR, Some(p.id), "a", &["X"], USER); // same as the first, tag case aside
+        add(T0 + 3 * HOUR, Some(p.id), "a", &[], USER);
+        add(T0 + 4 * HOUR, Some(p.id), "b", &[], "codex");
+        let running = db.timer_start(&timer(USER), T0 + 5 * HOUR).unwrap();
+
+        let recent = db.recent_distinct(USER, 10).unwrap();
+        let starts: Vec<i64> = recent.iter().map(|e| e.start_ts).collect();
+        assert_eq!(starts, vec![T0 + 3 * HOUR, T0 + 2 * HOUR, T0 + HOUR]);
+        assert!(recent.iter().all(|e| e.id != running.id && e.owner == USER));
+        assert_eq!(db.recent_distinct(USER, 2).unwrap().len(), 2);
+        assert!(db.recent_distinct(USER, 0).unwrap().is_empty());
+        assert_eq!(db.recent_distinct("codex", 5).unwrap().len(), 1);
+        assert!(db.recent_distinct("nobody", 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn cutting_a_running_entry_ends_it_at_the_start_of_the_absence_and_resumes_after() {
+        let (_d, db) = open();
+        let p = db.project_create("Endroll", None, T0).unwrap();
+        let running = db
+            .timer_start(&tagged_timer(USER, Some(p.id), "write", &["deep"]), T0)
+            .unwrap();
+        let (ended, next) = db
+            .cut_running(USER, T0 + HOUR, T0 + 2 * HOUR, "recorder", T0 + 2 * HOUR)
+            .unwrap()
+            .unwrap();
+        assert_eq!(ended.id, running.id);
+        assert_eq!(ended.end_ts, Some(T0 + HOUR));
+        assert_eq!(ended.updated_ts, T0 + 2 * HOUR);
+        assert_eq!((next.start_ts, next.end_ts), (T0 + 2 * HOUR, None));
+        assert_eq!(
+            (
+                next.project_id,
+                next.description.as_str(),
+                next.owner.as_str()
+            ),
+            (Some(p.id), "write", USER)
+        );
+        assert_eq!(next.tags, vec!["deep"]);
+        assert_eq!(next.created_by, "recorder");
+        assert_eq!(db.running().unwrap(), vec![next.clone()]);
+
+        // None: the entry started at or after the start of the absence, nothing runs, or the
+        // owner is another one. Nothing changes.
+        assert_eq!(
+            db.cut_running(USER, T0 + 2 * HOUR, T0 + 3 * HOUR, "r", T0)
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            db.cut_running(USER, T0, T0 + 3 * HOUR, "r", T0).unwrap(),
+            None
+        );
+        assert_eq!(
+            db.cut_running("codex", T0 + 3 * HOUR, T0 + 4 * HOUR, "r", T0)
+                .unwrap(),
+            None
+        );
+        db.timer_stop(USER, T0 + 3 * HOUR).unwrap();
+        assert_eq!(
+            db.cut_running(USER, T0 + 5 * HOUR, T0 + 6 * HOUR, "r", T0)
+                .unwrap(),
+            None
+        );
+        assert!(db.running().unwrap().is_empty());
+        assert_eq!(
+            db.entries_between(T0 - 1, T0 + 9 * HOUR, &OwnerFilter::All)
+                .unwrap()
+                .len(),
+            2
+        );
+
+        db.timer_start(&timer(USER), T0 + 10 * HOUR).unwrap();
+        assert!(matches!(
+            db.cut_running(USER, T0 + 12 * HOUR, T0 + 11 * HOUR, "r", T0),
+            Err(Error::Invalid(_))
+        ));
+        assert!(matches!(
+            db.cut_running(USER, T0 + 11 * HOUR, T0 + 12 * HOUR, "", T0),
+            Err(Error::Invalid(_))
+        ));
+        // A cut with no gap is allowed.
+        assert!(
+            db.cut_running(USER, T0 + 11 * HOUR, T0 + 11 * HOUR, "r", T0)
+                .unwrap()
+                .is_some()
         );
     }
 }

@@ -9,7 +9,8 @@ use crate::db::TimeDb;
 use crate::error::Result;
 use crate::intervals::{Interval, clip, union};
 use crate::model::{
-    ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, Entry, EntryTotal, OwnerFilter,
+    ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, Entry, EntryFilter, EntryTotal,
+    OwnerFilter,
 };
 use crate::rules::match_activity;
 use crate::{EXCLUDED_APP, USER};
@@ -141,8 +142,19 @@ impl TimeDb {
         owner: &OwnerFilter,
         now: i64,
     ) -> Result<Vec<EntryTotal>> {
+        self.entry_summary_filtered(from, to, &EntryFilter::owner(owner.clone()), now)
+    }
+
+    /// [`TimeDb::entry_summary`] narrowed by owner and, when given, by tag.
+    pub fn entry_summary_filtered(
+        &self,
+        from: i64,
+        to: i64,
+        filter: &EntryFilter,
+        now: i64,
+    ) -> Result<Vec<EntryTotal>> {
         let mut groups: BTreeMap<(String, Option<i64>), (i64, u64)> = BTreeMap::new();
-        for e in self.entries_between(from, to, owner)? {
+        for e in self.entries_filtered(from, to, filter)? {
             let ms = clip_entry(&e, from, to, now).map_or(0, |(s, end)| end - s);
             let g = groups.entry((e.owner, e.project_id)).or_default();
             g.0 += ms;
@@ -171,19 +183,30 @@ impl TimeDb {
         owner: &OwnerFilter,
         now: i64,
     ) -> Result<Vec<DayProjectTotal>> {
-        self.entry_summary_by_day_with(from, to, owner, now, &local_day)
+        self.entry_summary_by_day_filtered(from, to, &EntryFilter::owner(owner.clone()), now)
+    }
+
+    /// [`TimeDb::entry_summary_by_day`] narrowed by owner and, when given, by tag.
+    pub fn entry_summary_by_day_filtered(
+        &self,
+        from: i64,
+        to: i64,
+        filter: &EntryFilter,
+        now: i64,
+    ) -> Result<Vec<DayProjectTotal>> {
+        self.entry_summary_by_day_with(from, to, filter, now, &local_day)
     }
 
     pub(crate) fn entry_summary_by_day_with(
         &self,
         from: i64,
         to: i64,
-        owner: &OwnerFilter,
+        filter: &EntryFilter,
         now: i64,
         day_of: DayOf,
     ) -> Result<Vec<DayProjectTotal>> {
         let mut groups: BTreeMap<(u32, String, Option<i64>), i64> = BTreeMap::new();
-        for e in self.entries_between(from, to, owner)? {
+        for e in self.entries_filtered(from, to, filter)? {
             let Some((start, end)) = clip_entry(&e, from, to, now) else {
                 continue;
             };
@@ -208,7 +231,19 @@ impl TimeDb {
     /// `active_ms` comes from activity periods. `user_ms` and `agent_ms` come from entries and
     /// count the time an owner's entries cover once, however many of them overlap.
     pub fn daily_totals(&self, from: i64, to: i64, now: i64) -> Result<Vec<DayTotal>> {
-        self.daily_totals_with(from, to, now, &local_day)
+        self.daily_totals_filtered(from, to, now, None)
+    }
+
+    /// [`TimeDb::daily_totals`] where the entry times (`user_ms`, `agent_ms`) count only entries
+    /// with `tag`; `active_ms` is not about entries and stays as it is.
+    pub fn daily_totals_filtered(
+        &self,
+        from: i64,
+        to: i64,
+        now: i64,
+        tag: Option<&str>,
+    ) -> Result<Vec<DayTotal>> {
+        self.daily_totals_with(from, to, now, tag, &local_day)
     }
 
     pub(crate) fn daily_totals_with(
@@ -216,6 +251,7 @@ impl TimeDb {
         from: i64,
         to: i64,
         now: i64,
+        tag: Option<&str>,
         day_of: DayOf,
     ) -> Result<Vec<DayTotal>> {
         fn day(days: &mut BTreeMap<u32, DayTotal>, day: u32) -> &mut DayTotal {
@@ -235,7 +271,11 @@ impl TimeDb {
             }
         }
         let mut by_owner: BTreeMap<String, Vec<Interval>> = BTreeMap::new();
-        for e in self.entries_between(from, to, &OwnerFilter::All)? {
+        let filter = EntryFilter {
+            owner: OwnerFilter::All,
+            tag: tag.map(str::to_string),
+        };
+        for e in self.entries_filtered(from, to, &filter)? {
             if let Some(part) = clip_entry(&e, from, to, now) {
                 by_owner.entry(e.owner).or_default().push(part);
             }
@@ -498,7 +538,7 @@ mod tests {
         let now = midnight + 5 * HOUR;
 
         let totals = db
-            .daily_totals_with(T0 - DAY, T0 + 3 * DAY, now, &utc)
+            .daily_totals_with(T0 - DAY, T0 + 3 * DAY, now, None, &utc)
             .unwrap();
         assert_eq!(
             totals,
@@ -519,7 +559,7 @@ mod tests {
         );
         // Clipped to the asked range: only the last hour before midnight.
         let clipped = db
-            .daily_totals_with(midnight - HOUR, midnight, now, &utc)
+            .daily_totals_with(midnight - HOUR, midnight, now, None, &utc)
             .unwrap();
         assert_eq!(
             clipped,
@@ -533,7 +573,7 @@ mod tests {
         // In a zone two hours east the same record splits two hours earlier.
         let east = fixed_day(2 * HOUR);
         let shifted = db
-            .daily_totals_with(T0 - DAY, T0 + 3 * DAY, now, &east)
+            .daily_totals_with(T0 - DAY, T0 + 3 * DAY, now, None, &east)
             .unwrap();
         assert_eq!(shifted[0].active_ms, HOUR);
         assert_eq!(shifted[1].active_ms, 2 * HOUR);
@@ -574,8 +614,14 @@ mod tests {
             ms,
         };
         assert_eq!(
-            db.entry_summary_by_day_with(T0 - DAY, T0 + 3 * DAY, &OwnerFilter::All, now, &utc)
-                .unwrap(),
+            db.entry_summary_by_day_with(
+                T0 - DAY,
+                T0 + 3 * DAY,
+                &EntryFilter::owner(OwnerFilter::All),
+                now,
+                &utc
+            )
+            .unwrap(),
             vec![
                 row(20260615, Some(p.id), "codex", HOUR),
                 row(20260615, None, USER, HOUR),
@@ -588,7 +634,7 @@ mod tests {
             db.entry_summary_by_day_with(
                 midnight - 30 * MIN,
                 midnight + 30 * MIN,
-                &OwnerFilter::Agents,
+                &EntryFilter::owner(OwnerFilter::Agents),
                 now,
                 &utc
             )
