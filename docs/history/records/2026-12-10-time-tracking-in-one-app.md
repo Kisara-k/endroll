@@ -5,6 +5,8 @@ date: 2026-12-10
 kind: decision
 summary: Time tracking and agent access are built into the former Activity Archive, in a separate database written by the existing recorder; an online tracker and a separate application were rejected; the application is renamed Chronicle.
 tags: [architecture, time-tracking, agents, mcp, naming]
+decided-by: owner
+owner-words: "That is fine. Activity Archive was built today, after all." (2026-12-10)
 ---
 
 # Time tracking inside the application, renamed Chronicle

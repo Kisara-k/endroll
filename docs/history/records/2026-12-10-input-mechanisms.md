@@ -5,6 +5,7 @@ date: 2026-12-10
 kind: decision
 summary: Mouse and keyboard come from low-level hooks, window changes from a WinEvent hook, touchpad scrolling additionally from Raw Input HID reports.
 tags: [input, hooks, touchpad]
+decided-by: agent
 ---
 
 # Low-level hooks plus Raw Input for the touchpad

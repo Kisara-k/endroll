@@ -5,6 +5,7 @@ date: 2026-12-10
 kind: decision
 summary: Screens are copied with GDI BitBlt into a DIB section; Windows.Graphics.Capture and DXGI duplication were rejected for cost and GPU use.
 tags: [capture, gdi, gpu]
+decided-by: agent
 ---
 
 # Capture with GDI BitBlt, no Direct3D device
