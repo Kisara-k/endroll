@@ -58,8 +58,9 @@ fn emit(event: Event) {
         bump(&ctx.shared.hook_events);
         let _ = ctx.tx.send(Msg::Input(event));
         // Sent directly, so tracking does not depend on the capture thread. Also while tracking
-        // is paused: a resume asks whether the user is there.
-        if ctx.shared.track_setting() {
+        // is paused: a resume asks whether the user is there. Also with tracking turned off
+        // while the away prompt is on: the tracker looks for time away.
+        if ctx.shared.input_wanted() {
             let _ = ctx.track_tx.send(TrackMsg::Input);
         }
     }

@@ -12,6 +12,9 @@
 //!   end, so cycling through windows leaves no rows. While input arrives its end is moved
 //!   forward at least every [`FLUSH_MS`].
 //! - An excluded application becomes an unnamed period: neither its name nor its title is kept.
+//! - An absence is an input gap of at least the idle threshold, whatever caused it (idling,
+//!   lock, sleep). The first input after it is reported as [`Command::Away`], whether or not a
+//!   period was open and also while nothing is recorded (R41).
 //! - The only wake-ups are the idle deadline and, while screenshots are paused, a delayed look
 //!   at the window title after input; both exist only while a period is open or pending.
 
@@ -95,6 +98,9 @@ pub enum Command {
     /// Read the foreground window now and feed it back as [`TrackEvent::Observed`] with the
     /// same time.
     ReadForeground,
+    /// The user is back after being away from `from_ts` (the last input before leaving) to
+    /// `to_ts` (this input). Reported for any gap of at least the idle threshold.
+    Away { from_ts: i64, to_ts: i64 },
 }
 
 struct Period {
@@ -214,6 +220,14 @@ impl Tracker {
     }
 
     fn on_input(&mut self, now: i64, out: &mut Vec<Command>) {
+        if let Some(prev) = self.last_input
+            && now - prev >= self.cfg.idle_after_ms
+        {
+            out.push(Command::Away {
+                from_ts: prev,
+                to_ts: now,
+            });
+        }
         // Remembered even while paused, so a resume knows whether the user is there.
         self.last_input = Some(now);
         if !self.running() {
@@ -355,6 +369,8 @@ mod tests {
         front: Foreground,
         rows: Vec<Row>,
         reads: u32,
+        /// `(from, to)` of every absence reported, in seconds after `T0`.
+        away: Vec<(i64, i64)>,
         writes: u32,
     }
 
@@ -365,6 +381,7 @@ mod tests {
                 front: win("editor.exe", "notes.txt"),
                 rows: Vec::new(),
                 reads: 0,
+                away: Vec::new(),
                 writes: 0,
             };
             sim.at(0.0, TrackEvent::Activated);
@@ -416,6 +433,9 @@ mod tests {
                             assert!(end_ts - T0 >= row.end, "the end only moves forward");
                             row.end = end_ts - T0;
                             row.closed = true;
+                        }
+                        Command::Away { from_ts, to_ts } => {
+                            self.away.push(((from_ts - T0) / S, (to_ts - T0) / S));
                         }
                     }
                 }
@@ -590,6 +610,102 @@ mod tests {
                 (1000, 1020, "editor.exe", "notes.txt")
             ]
         );
+    }
+
+    #[test]
+    fn tracker_away_is_reported_only_for_a_gap_of_at_least_the_idle_threshold() {
+        let mut sim = Sim::new(config());
+        sim.input(0.0);
+        // 179 s apart: still present. Exactly 180 s apart: away.
+        sim.input(179.0);
+        assert!(sim.away.is_empty());
+        sim.input(358.0);
+        assert!(sim.away.is_empty(), "just under the threshold");
+        sim.input(538.0);
+        assert_eq!(sim.away, vec![(358, 538)]);
+        // The report is made once: the next input is an ordinary one.
+        sim.input(540.0);
+        assert_eq!(sim.away.len(), 1);
+    }
+
+    #[test]
+    fn tracker_away_is_reported_with_no_period_open() {
+        let mut sim = Sim::new(config());
+        sim.input(0.0);
+        sim.input(10.0);
+        // The idle wake-up ends the period at the last input; the user stays away.
+        sim.sleep_until(400.0);
+        assert!(!sim.t.has_period());
+        sim.input(500.0);
+        assert_eq!(sim.away, vec![(10, 500)]);
+    }
+
+    #[test]
+    fn tracker_away_is_reported_with_a_period_open_when_no_wake_up_ran() {
+        let mut sim = Sim::new(config());
+        sim.input(0.0);
+        sim.input(30.0);
+        sim.input(1000.0);
+        assert_eq!(sim.away, vec![(30, 1000)]);
+    }
+
+    #[test]
+    fn tracker_away_covers_lock_sleep_and_pause_and_needs_a_first_input() {
+        let mut sim = Sim::new(config());
+        // Nothing was ever typed: there is no "last input" to leave from.
+        sim.at(5.0, TrackEvent::Deactivated);
+        sim.at(900.0, TrackEvent::Activated);
+        assert!(sim.away.is_empty());
+        sim.input(901.0);
+        assert!(sim.away.is_empty(), "the first input ever is not a return");
+        // Locked for ten minutes, back at the keyboard.
+        sim.at(905.0, TrackEvent::Deactivated);
+        sim.at(1500.0, TrackEvent::Activated);
+        assert!(sim.away.is_empty(), "unlocking alone is not input");
+        sim.input(1510.0);
+        assert_eq!(sim.away, vec![(901, 1510)]);
+        // A short lock is no absence.
+        sim.at(1520.0, TrackEvent::Deactivated);
+        sim.at(1560.0, TrackEvent::Activated);
+        sim.input(1570.0);
+        assert_eq!(sim.away.len(), 1);
+    }
+
+    #[test]
+    fn tracker_away_is_reported_while_nothing_is_recorded() {
+        // Tracking turned off (or no time database): the absence is still seen, no period
+        // is written.
+        let cfg = TrackerConfig {
+            enabled: false,
+            ..config()
+        };
+        let mut sim = Sim::new(cfg);
+        sim.input(0.0);
+        sim.input(600.0);
+        assert_eq!(sim.away, vec![(0, 600)]);
+        assert!(sim.rows.is_empty());
+        assert_eq!(sim.reads, 0);
+        // Paused tracking sees it too.
+        let mut sim = Sim::new(config());
+        sim.input(0.0);
+        sim.at(1.0, TrackEvent::Deactivated);
+        sim.input(700.0);
+        assert_eq!(sim.away, vec![(0, 700)]);
+    }
+
+    #[test]
+    fn tracker_away_follows_a_changed_idle_threshold() {
+        let mut sim = Sim::new(config());
+        sim.input(0.0);
+        sim.at(
+            10.0,
+            TrackEvent::Config(TrackerConfig {
+                idle_after_ms: 60 * S,
+                ..config()
+            }),
+        );
+        sim.input(100.0);
+        assert_eq!(sim.away, vec![(0, 100)]);
     }
 
     #[test]

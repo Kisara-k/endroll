@@ -11,6 +11,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
 use end_core::Settings;
+use end_core::ipc::Away;
 use end_time::{NewSpan, TimeDb};
 
 use crate::capture::{Foreground, ForegroundReader};
@@ -97,6 +98,9 @@ where
                 let retention_changed =
                     settings.activity_retention_days != self.settings.activity_retention_days;
                 self.settings = settings;
+                if !self.settings.away_prompt {
+                    self.shared.set_away(None);
+                }
                 self.ensure_db(now);
                 if retention_changed && self.db.is_some() {
                     self.prune(now);
@@ -169,6 +173,7 @@ where
                         },
                         end_ts,
                     ),
+                    Command::Away { from_ts, to_ts } => self.on_away(from_ts, to_ts),
                     Command::Touch { end_ts } => self.write_end(end_ts),
                     Command::Close { end_ts } => {
                         self.write_end(end_ts);
@@ -177,6 +182,42 @@ where
                     }
                 }
             }
+        }
+    }
+
+    /// The user is back after `from_ts` to `to_ts`. If their timer has been running since before
+    /// they left, remember the absence for them to keep or discard (R41). The time record is
+    /// asked here and only here, so a countdown or a recorder without absences never reads it.
+    fn on_away(&mut self, from_ts: i64, to_ts: i64) {
+        if !self.settings.away_prompt {
+            return;
+        }
+        self.ensure_db(to_ts);
+        let Some(db) = &self.db else {
+            return;
+        };
+        let running = match db.running() {
+            Ok(running) => running,
+            Err(e) => {
+                self.report(format!("the running timer could not be read: {e}"));
+                return;
+            }
+        };
+        // An unanswered absence whose entry has since stopped is no longer a question.
+        if let Some(pending) = self.shared.away()
+            && !running.iter().any(|e| e.id == pending.entry_id)
+        {
+            self.shared.set_away(None);
+        }
+        if let Some(entry) = running
+            .iter()
+            .find(|e| e.owner == end_time::USER && e.start_ts < from_ts)
+        {
+            self.shared.set_away(Some(Away {
+                entry_id: entry.id,
+                from_ts,
+                to_ts,
+            }));
         }
     }
 
@@ -686,5 +727,149 @@ mod tests {
         rig.step(60, TrackMsg::Shutdown);
         assert_eq!(rig.rows(), vec![row(0, 60, "editor.exe", "notes.txt")]);
         assert_eq!(rig.spans(), 1, "one period, written twice");
+    }
+
+    /// Start the user's timer `before` seconds before `t0`.
+    fn start_user_timer(rig: &Rig, before: i64) -> end_time::Entry {
+        rig.db()
+            .timer_start(
+                &end_time::NewTimer {
+                    start_ts: Some(rig.t0 - before * S),
+                    owner: end_time::USER.into(),
+                    created_by: end_time::USER.into(),
+                    ..Default::default()
+                },
+                rig.t0,
+            )
+            .unwrap()
+    }
+
+    fn away(entry_id: i64, from: i64, to: i64, rig: &Rig) -> Away {
+        Away {
+            entry_id,
+            from_ts: rig.t0 + from * S,
+            to_ts: rig.t0 + to * S,
+        }
+    }
+
+    #[test]
+    fn tracker_thread_away_is_stored_when_the_users_timer_ran_since_before_the_gap() {
+        let mut rig = Rig::started(Settings::default());
+        let entry = start_user_timer(&rig, 600);
+        rig.step(0, TrackMsg::Input);
+        rig.step(10, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), None, "present all the time");
+        rig.step(900, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), Some(away(entry.id, 10, 900, &rig)));
+        assert_eq!(rig.shared.status().away, rig.shared.away());
+        // The answer clears it; the next input is ordinary.
+        assert!(rig.shared.resolve_away(rig.t0 + 10 * S));
+        rig.step(901, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), None);
+    }
+
+    #[test]
+    fn tracker_thread_away_needs_the_users_own_timer_running_since_before_the_gap() {
+        // No timer at all.
+        let mut rig = Rig::started(Settings::default());
+        rig.step(0, TrackMsg::Input);
+        rig.step(900, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), None);
+
+        // A timer that was started after the user left: nothing to discard.
+        let mut rig = Rig::started(Settings::default());
+        rig.step(0, TrackMsg::Input);
+        rig.step(10, TrackMsg::Input);
+        rig.db()
+            .timer_start(
+                &end_time::NewTimer {
+                    start_ts: Some(rig.t0 + 100 * S),
+                    owner: end_time::USER.into(),
+                    created_by: end_time::USER.into(),
+                    ..Default::default()
+                },
+                rig.t0 + 100 * S,
+            )
+            .unwrap();
+        rig.step(900, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), None);
+
+        // An agent's timer is not the user's.
+        let mut rig = Rig::started(Settings::default());
+        rig.db()
+            .timer_start(
+                &end_time::NewTimer {
+                    start_ts: Some(rig.t0 - 600 * S),
+                    owner: "claude".into(),
+                    created_by: "claude".into(),
+                    ..Default::default()
+                },
+                rig.t0,
+            )
+            .unwrap();
+        rig.step(0, TrackMsg::Input);
+        rig.step(900, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), None);
+    }
+
+    #[test]
+    fn tracker_thread_away_is_looked_for_with_tracking_turned_off_but_not_with_the_prompt_off() {
+        let off = Settings {
+            track_activity: false,
+            ..Settings::default()
+        };
+        let mut rig = Rig::started(off);
+        let entry = start_user_timer(&rig, 600);
+        rig.step(0, TrackMsg::Input);
+        rig.step(900, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), Some(away(entry.id, 0, 900, &rig)));
+        assert!(rig.rows().is_empty(), "no period is recorded");
+
+        let quiet = Settings {
+            away_prompt: false,
+            ..Settings::default()
+        };
+        let mut rig = Rig::started(quiet);
+        start_user_timer(&rig, 600);
+        rig.step(0, TrackMsg::Input);
+        rig.step(900, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), None);
+    }
+
+    #[test]
+    fn tracker_thread_away_replaces_an_unanswered_one_and_drops_one_whose_timer_stopped() {
+        let mut rig = Rig::started(Settings::default());
+        let entry = start_user_timer(&rig, 600);
+        rig.step(0, TrackMsg::Input);
+        rig.step(500, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), Some(away(entry.id, 0, 500, &rig)));
+        rig.step(1000, TrackMsg::Input);
+        assert_eq!(
+            rig.shared.away(),
+            Some(away(entry.id, 500, 1000, &rig)),
+            "the latest absence replaces the unanswered one"
+        );
+        // The timer is stopped elsewhere; the next absence finds nothing running and the old
+        // question goes.
+        rig.db()
+            .timer_stop(end_time::USER, rig.t0 + 1100 * S)
+            .unwrap();
+        rig.step(1500, TrackMsg::Input);
+        assert_eq!(rig.shared.away(), None);
+    }
+
+    #[test]
+    fn tracker_thread_away_is_forgotten_when_the_prompt_is_turned_off() {
+        let mut rig = Rig::started(Settings::default());
+        start_user_timer(&rig, 600);
+        rig.step(0, TrackMsg::Input);
+        rig.step(900, TrackMsg::Input);
+        assert!(rig.shared.away().is_some());
+        rig.shared.set_settings(Settings {
+            away_prompt: false,
+            ..Settings::default()
+        });
+        rig.deliver(901);
+        assert_eq!(rig.shared.away(), None);
     }
 }

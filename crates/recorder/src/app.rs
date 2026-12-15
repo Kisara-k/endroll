@@ -10,6 +10,7 @@ use end_core::{Settings, paths};
 use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 
+use crate::countdown;
 use crate::log::log;
 use crate::pipeline::{self, GdiScreen, QUEUE_CAPACITY, Queue};
 use crate::shared::{Msg, Shared, TrackMsg};
@@ -46,6 +47,13 @@ pub fn run(background: bool) {
     let (track_tx, track_rx) = channel();
     let shared = Arc::new(Shared::new(Settings::load(), tx, track_tx));
     let queue = Arc::new(Queue::new(QUEUE_CAPACITY));
+
+    // The countdowns are loaded before the pipe thread exists, so no request ever sees them
+    // half restored; the file is written again right away (what ended while the recorder was
+    // off is then finished in the file too, and announced only once).
+    let countdown_file = paths::countdowns_path();
+    shared.install_countdowns(countdown::load_host(&countdown_file), countdown_file);
+    shared.save_countdowns();
 
     // Before the hooks, so the tracker is in its initial state when the first input arrives.
     let tracker = spawn("tracker", {

@@ -1,13 +1,16 @@
 //! State shared by the recorder's threads.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Mutex, RwLock};
+use std::sync::{Mutex, MutexGuard, RwLock};
 
-use end_core::ipc::{Counters, Status};
+use end_core::ipc::{Away, Counters, Status};
 use end_core::{Event, Settings};
 
 use crate::capture::Foreground;
+use crate::countdown::Host;
+use crate::log::log;
 
 /// Messages to the capture thread.
 #[derive(Debug)]
@@ -111,6 +114,8 @@ pub struct Shared {
     suspended: AtomicU32,
     /// The `track_activity` setting, for readers that must not take the settings lock.
     track_setting: AtomicBool,
+    /// The tracker wants to hear of input: `track_activity` or `away_prompt` is on.
+    input_wanted: AtomicBool,
     /// The tracker thread has the time database open.
     tracking_ready: AtomicBool,
     /// Incremented at every activation of screenshots; one recording session per epoch.
@@ -134,6 +139,21 @@ pub struct Shared {
     tx: Mutex<Sender<Msg>>,
     track_tx: Mutex<Sender<TrackMsg>>,
     listener: RwLock<Option<StateListener>>,
+    /// The countdowns. Held only for pure work: no I/O, no Win32 call, no database under it.
+    host: Mutex<Host>,
+    /// Where the countdowns are saved; `None` (tests) saves nothing.
+    countdown_file: Mutex<Option<PathBuf>>,
+    /// Number of the newest snapshot written; an older one is skipped.
+    countdown_saved: Mutex<u64>,
+    away: Mutex<AwaySlot>,
+}
+
+/// The pending time away and whether the tray has told the user about it.
+#[derive(Default)]
+struct AwaySlot {
+    away: Option<Away>,
+    /// `from_ts` of the absence the user was told about.
+    announced: Option<i64>,
 }
 
 impl Shared {
@@ -150,6 +170,7 @@ impl Shared {
             tracking_paused: AtomicBool::new(false),
             suspended: AtomicU32::new(0),
             track_setting: AtomicBool::new(settings.track_activity),
+            input_wanted: AtomicBool::new(settings.track_activity || settings.away_prompt),
             tracking_ready: AtomicBool::new(false),
             epoch: AtomicU64::new(1),
             active_since: AtomicI64::new(end_core::now_ms()),
@@ -164,6 +185,10 @@ impl Shared {
             tx: Mutex::new(tx),
             track_tx: Mutex::new(track_tx),
             listener: RwLock::new(None),
+            host: Mutex::new(Host::system()),
+            countdown_file: Mutex::new(None),
+            countdown_saved: Mutex::new(0),
+            away: Mutex::new(AwaySlot::default()),
         }
     }
 
@@ -179,7 +204,7 @@ impl Shared {
     /// and, as presence, to the tracker.
     pub fn send_input(&self, event: Event) {
         self.send(Msg::Input(event));
-        if self.track_setting() {
+        if self.input_wanted() {
             self.send_track(TrackMsg::Input);
         }
     }
@@ -219,6 +244,12 @@ impl Shared {
     /// The `track_activity` setting.
     pub fn track_setting(&self) -> bool {
         self.track_setting.load(Ordering::Relaxed)
+    }
+
+    /// The tracker wants to hear of input: periods are recorded (`track_activity`) or time
+    /// away is looked for (`away_prompt`). Hooks send input to it only then.
+    pub fn input_wanted(&self) -> bool {
+        self.input_wanted.load(Ordering::Relaxed)
     }
 
     /// A period can be recorded right now: the setting is on, tracking is neither paused nor
@@ -324,7 +355,8 @@ impl Shared {
         self.notify();
     }
 
-    fn notify(&self) {
+    /// Tell the listener (the tray) that something it shows has changed.
+    pub fn notify(&self) {
         if let Some(listener) = self.listener.read().unwrap().as_ref() {
             listener();
         }
@@ -337,6 +369,10 @@ impl Shared {
     pub fn set_settings(&self, settings: Settings) {
         self.track_setting
             .store(settings.track_activity, Ordering::Relaxed);
+        self.input_wanted.store(
+            settings.track_activity || settings.away_prompt,
+            Ordering::Relaxed,
+        );
         *self.settings.write().unwrap() = settings;
         self.settings_gen.fetch_add(1, Ordering::Relaxed);
         self.send(Msg::Reload);
@@ -361,9 +397,93 @@ impl Shared {
                 .into_owned(),
             counters: self.counters.snapshot(),
             now_ts: end_core::now_ms(),
-            countdowns: Vec::new(),
-            away: None,
+            countdowns: self.host().views(),
+            away: self.away(),
         }
+    }
+
+    // ----- countdowns -------------------------------------------------------------------------
+
+    /// The countdown host. Keep the guard short and never call anything that can block while
+    /// holding it (a Win32 call, a file, the database): take what is needed, drop it, then act.
+    pub fn host(&self) -> MutexGuard<'_, Host> {
+        // A panic under the lock leaves plain data behind; carry on with it.
+        self.host.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Replace the host (start-up, before the pipe thread runs) and name the state file.
+    pub fn install_countdowns(&self, host: Host, file: PathBuf) {
+        *self.host() = host;
+        *self.countdown_file.lock().unwrap() = Some(file);
+    }
+
+    /// Write the countdown state file, if one is set. Call without holding the host lock. A
+    /// snapshot older than one already written is skipped, so two threads saving at once never
+    /// leave the older state behind.
+    pub fn save_countdowns(&self) {
+        let Some(path) = self.countdown_file.lock().unwrap().clone() else {
+            return;
+        };
+        let (number, state) = self.host().snapshot();
+        let mut saved = self.countdown_saved.lock().unwrap();
+        if number <= *saved {
+            return;
+        }
+        match crate::countdown::write_state(&path, &state) {
+            Ok(()) => *saved = number,
+            Err(e) => {
+                bump(&self.counters.errors);
+                log(&format!("countdowns could not be saved: {e}"));
+            }
+        }
+    }
+
+    // ----- time away --------------------------------------------------------------------------
+
+    /// The absence waiting for the user's answer.
+    pub fn away(&self) -> Option<Away> {
+        self.away.lock().unwrap().away
+    }
+
+    /// Store the latest absence (it replaces an unanswered one), or forget it with `None`.
+    pub fn set_away(&self, away: Option<Away>) {
+        let changed = {
+            let mut slot = self.away.lock().unwrap();
+            let changed = slot.away != away;
+            slot.away = away;
+            changed
+        };
+        if changed {
+            self.notify();
+        }
+    }
+
+    /// Answer the pending absence: forgotten when `from_ts` is still the pending one. Returns
+    /// whether it matched; an answer to an absence that was replaced changes nothing.
+    pub fn resolve_away(&self, from_ts: i64) -> bool {
+        let matched = {
+            let mut slot = self.away.lock().unwrap();
+            let matched = slot.away.is_some_and(|a| a.from_ts == from_ts);
+            if matched {
+                slot.away = None;
+            }
+            matched
+        };
+        if matched {
+            self.notify();
+        }
+        matched
+    }
+
+    /// The pending absence, once, if the user has not been told about it yet.
+    pub fn take_away_notice(&self) -> Option<Away> {
+        let mut slot = self.away.lock().unwrap();
+        let away = slot.away?;
+        if slot.announced == Some(away.from_ts) {
+            return None;
+        }
+        slot.announced = Some(away.from_ts);
+        Some(away)
     }
 }
 
@@ -516,7 +636,8 @@ mod tests {
         assert!(matches!(track.try_recv(), Ok(TrackMsg::Input)));
         assert!(track.try_recv().is_err());
 
-        // Turned off: nothing at all.
+        // Tracking turned off but the away prompt on: presence still goes to the tracker (it
+        // looks for time away), window readings do not.
         s.set_tracking_paused(false);
         s.set_settings(Settings {
             track_activity: false,
@@ -525,6 +646,58 @@ mod tests {
         let _ = track.try_iter().count();
         s.send_input(Event::Scroll);
         s.observe(&window);
+        assert!(matches!(track.try_recv(), Ok(TrackMsg::Input)));
         assert!(track.try_recv().is_err());
+
+        // Both turned off: nothing at all.
+        s.set_settings(Settings {
+            track_activity: false,
+            away_prompt: false,
+            ..Settings::default()
+        });
+        let _ = track.try_iter().count();
+        s.send_input(Event::Scroll);
+        s.observe(&window);
+        assert!(track.try_recv().is_err());
+        assert!(!s.input_wanted());
+    }
+
+    #[test]
+    fn away_is_replaced_by_a_newer_absence_and_cleared_only_by_a_matching_answer() {
+        let (s, _rx, _track) = testutil::shared(Settings::default());
+        let away = |from_ts| Away {
+            entry_id: 7,
+            from_ts,
+            to_ts: from_ts + 600_000,
+        };
+        assert_eq!(s.status().away, None);
+        s.set_away(Some(away(1_000)));
+        s.set_away(Some(away(5_000)));
+        assert_eq!(s.status().away, Some(away(5_000)));
+        assert!(!s.resolve_away(1_000), "an answer to a replaced absence");
+        assert_eq!(s.away(), Some(away(5_000)));
+        assert!(s.resolve_away(5_000));
+        assert_eq!(s.away(), None);
+        assert!(!s.resolve_away(5_000), "answered twice");
+    }
+
+    #[test]
+    fn away_is_announced_once_per_absence() {
+        let (s, _rx, _track) = testutil::shared(Settings::default());
+        assert_eq!(s.take_away_notice(), None);
+        let away = Away {
+            entry_id: 1,
+            from_ts: 10,
+            to_ts: 20,
+        };
+        s.set_away(Some(away));
+        assert_eq!(s.take_away_notice(), Some(away));
+        assert_eq!(s.take_away_notice(), None);
+        let later = Away {
+            from_ts: 30,
+            ..away
+        };
+        s.set_away(Some(later));
+        assert_eq!(s.take_away_notice(), Some(later));
     }
 }

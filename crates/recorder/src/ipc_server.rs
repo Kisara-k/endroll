@@ -20,7 +20,9 @@ use crate::log::log;
 use crate::shared::Shared;
 use crate::win::wide;
 
-const MAX_REQUEST: usize = 1024;
+/// Largest request line. A countdown name is cut to 40 characters later, so a longer one is
+/// still a request, not garbage.
+const MAX_REQUEST: usize = 4096;
 
 pub fn handle(request: Request, shared: &Shared) -> Response {
     match request {
@@ -38,15 +40,36 @@ pub fn handle(request: Request, shared: &Shared) -> Response {
             }
         }
         Request::Exit => crate::tray::request_exit(shared),
-        Request::Countdown { .. } | Request::ResolveAway { .. } => {
-            return Response::Error {
-                message: "Countdowns are not available in this build.".into(),
-            };
+        Request::Countdown { action } => {
+            // Applied under the lock; the lock is released before the file is written and
+            // before the tray is asked to show the change.
+            let applied = shared.host().apply(&action);
+            if let Err(message) = applied {
+                return Response::Error { message };
+            }
+            shared.save_countdowns();
+            shared.notify();
+        }
+        Request::ResolveAway { from_ts, discard } => {
+            if discard && let Err(message) = discard_away(shared, from_ts) {
+                return Response::Error { message };
+            }
+            shared.resolve_away(from_ts);
         }
     }
     Response::Ok {
         status: shared.status(),
     }
+}
+
+/// Discarding time away: end the running entry at the last input and start a like one at the
+/// return (`TimeDb::cut_running`), but only for the absence that is still pending.
+///
+/// Not available yet: the time-record call arrives with the tray timer controls (plan task
+/// T2b). Until then the answer is an error and the absence stays pending, so the user can
+/// still keep the time or try again.
+fn discard_away(_shared: &Shared, _from_ts: i64) -> Result<(), String> {
+    Err("Discarding time away is not available yet.".into())
 }
 
 /// Read one line (up to a size limit) from the connected client.
@@ -171,6 +194,127 @@ mod tests {
         status(Request::PauseTracking, &shared);
         let st = status(Request::Resume, &shared);
         assert!(!st.tracking_paused && st.tracking);
+    }
+
+    fn countdown(action: end_core::ipc::CountdownAction, shared: &Shared) -> Response {
+        handle(Request::Countdown { action }, shared)
+    }
+
+    #[test]
+    fn ipc_countdown_requests_change_the_list_save_the_file_and_tell_the_tray() {
+        use end_core::countdown::timer::TimerCommand;
+        use end_core::ipc::{CountdownAction, CountdownPhase};
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("countdowns.json");
+        let (shared, _rx, _track) = testutil::shared(Settings::default());
+        shared.install_countdowns(crate::countdown::load_host(&file), file.clone());
+        let refreshed = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        shared.set_listener(Box::new({
+            let refreshed = refreshed.clone();
+            move || {
+                refreshed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }));
+
+        let st = status(Request::Status, &shared);
+        assert_eq!(st.countdowns.len(), 2, "Focus and Short break");
+        assert!(st.now_ts > 0 && st.away.is_none());
+        assert!(!file.exists(), "reading changes nothing");
+
+        let reply = countdown(
+            CountdownAction::Add {
+                name: "Tea".into(),
+                duration_ms: 180_000,
+                start: true,
+            },
+            &shared,
+        );
+        let Response::Ok { status: st } = reply else {
+            panic!("{reply:?}")
+        };
+        let tea = st.countdowns.last().unwrap();
+        assert_eq!(
+            (tea.name.as_str(), tea.phase, tea.shown),
+            ("Tea", CountdownPhase::Running, true)
+        );
+        assert!(file.exists(), "saved before the reply");
+        assert!(refreshed.load(std::sync::atomic::Ordering::Relaxed) >= 1);
+        let saved: end_core::countdown::timer::PersistedEngine =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved.timers.len(), 3);
+
+        // A command that changes nothing is Ok; an unknown id is an error with a sentence.
+        let paused = countdown(
+            CountdownAction::Command {
+                id: 1,
+                command: TimerCommand::Pause,
+            },
+            &shared,
+        );
+        assert!(matches!(paused, Response::Ok { .. }));
+        let Response::Error { message } = countdown(CountdownAction::Remove { id: 42 }, &shared)
+        else {
+            panic!("expected an error")
+        };
+        assert!(message.contains("42"));
+        assert_eq!(status(Request::Status, &shared).countdowns.len(), 3);
+    }
+
+    #[test]
+    fn ipc_resolve_away_keeps_the_time_by_forgetting_the_matching_absence() {
+        use end_core::ipc::Away;
+        let (shared, _rx, _track) = testutil::shared(Settings::default());
+        let away = Away {
+            entry_id: 3,
+            from_ts: 1_000,
+            to_ts: 9_000,
+        };
+        shared.set_away(Some(away));
+        assert_eq!(status(Request::Status, &shared).away, Some(away));
+        // An answer to another absence changes nothing, and is not an error.
+        let st = status(
+            Request::ResolveAway {
+                from_ts: 500,
+                discard: false,
+            },
+            &shared,
+        );
+        assert_eq!(st.away, Some(away));
+        let st = status(
+            Request::ResolveAway {
+                from_ts: 1_000,
+                discard: false,
+            },
+            &shared,
+        );
+        assert_eq!(st.away, None);
+    }
+
+    #[test]
+    fn ipc_resolve_away_with_discard_is_not_available_yet_and_keeps_the_absence() {
+        use end_core::ipc::Away;
+        let (shared, _rx, _track) = testutil::shared(Settings::default());
+        let away = Away {
+            entry_id: 3,
+            from_ts: 1_000,
+            to_ts: 9_000,
+        };
+        shared.set_away(Some(away));
+        let reply = handle(
+            Request::ResolveAway {
+                from_ts: 1_000,
+                discard: true,
+            },
+            &shared,
+        );
+        assert_eq!(
+            reply,
+            Response::Error {
+                message: "Discarding time away is not available yet.".into()
+            }
+        );
+        assert_eq!(shared.away(), Some(away), "nothing was cleared");
     }
 
     #[test]
