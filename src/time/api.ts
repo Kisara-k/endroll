@@ -45,14 +45,35 @@ export interface Entry {
   created_by: string;
   created_ts: number;
   updated_ts: number;
+  /** Sorted by name. */
+  tags: string[];
 }
 
-/** A missing key leaves the field; `project_id: null` clears the project. */
+/** A missing key leaves the field; `project_id: null` clears the project; `tags` replaces them all. */
 export interface EntryPatch {
   start_ts?: number;
   end_ts?: number;
   description?: string;
   project_id?: number | null;
+  tags?: string[];
+}
+
+export interface Tag {
+  id: number;
+  name: string;
+  /** Entries that carry it. */
+  entries: number;
+}
+
+/** What an import did, as `time_import_csv` answers. */
+export interface ImportReport {
+  added: number;
+  /** Rows the user already has, or that repeat an earlier row of the file. */
+  skipped: number;
+  projects_created: number;
+  tags_created: number;
+  /** One sentence per row that could not be read; those rows are skipped. */
+  errors: string[];
 }
 
 export type RuleField = "app" | "title";
@@ -119,13 +140,23 @@ export const timeApi = {
     call<Project>("time_project_create", { name, color: color ?? null }),
   projectUpdate: (id: number, patch: ProjectPatch) => call<Project>("time_project_update", { id, patch }),
   projectDelete: (id: number) => call<boolean>("time_project_delete", { id }),
-  entries: (from: number, to: number) => call<Entry[]>("time_entries", { from, to }),
-  timerStart: (projectId: number | null, description: string) =>
-    call<Entry>("time_timer_start", { project_id: projectId, description }),
+  /** Entries of every owner; with `tag`, only those that carry it. */
+  entries: (from: number, to: number, tag?: string | null) =>
+    call<Entry[]>("time_entries", { from, to, tag: tag || null }),
+  timerStart: (projectId: number | null, description: string, tags: string[] = []) =>
+    call<Entry>("time_timer_start", { project_id: projectId, description, tags }),
+  /** A new timer like a finished entry of the user; a running one stops. */
+  entryContinue: (id: number) => call<Entry>("time_entry_continue", { id }),
+  tags: () => call<Tag[]>("time_tags"),
+  tagRename: (id: number, name: string) => call<Tag>("time_tag_rename", { id, name }),
+  tagDelete: (id: number) => call<boolean>("time_tag_delete", { id }),
+  /** Writes the user's finished entries in `[from, to)` to `path`; the number of rows. */
+  exportCsv: (from: number, to: number, path: string) => call<number>("time_export_csv", { from, to, path }),
+  importCsv: (path: string) => call<ImportReport>("time_import_csv", { path }),
   timerStop: () => call<Entry | null>("time_timer_stop"),
   running: () => call<Entry[]>("time_running"),
-  entryAdd: (startTs: number, endTs: number, projectId: number | null, description: string) =>
-    call<Entry>("time_entry_add", { start_ts: startTs, end_ts: endTs, project_id: projectId, description }),
+  entryAdd: (startTs: number, endTs: number, projectId: number | null, description: string, tags: string[] = []) =>
+    call<Entry>("time_entry_add", { start_ts: startTs, end_ts: endTs, project_id: projectId, description, tags }),
   entryUpdate: (id: number, patch: EntryPatch) => call<Entry>("time_entry_update", { id, patch }),
   entryDelete: (id: number) => call<boolean>("time_entry_delete", { id }),
   rules: () => call<Rule[]>("time_rules"),
@@ -134,9 +165,12 @@ export const timeApi = {
   ruleDelete: (id: number) => call<boolean>("time_rule_delete", { id }),
   activitySummary: (from: number, to: number, by: ActivityGroup) =>
     call<ActivityTotal[]>("time_activity_summary", { from, to, by }),
-  entrySummary: (from: number, to: number) => call<EntryTotal[]>("time_entry_summary", { from, to }),
-  entrySummaryByDay: (from: number, to: number) =>
-    call<DayProjectTotal[]>("time_entry_summary_by_day", { from, to }),
-  dailyTotals: (from: number, to: number) => call<DayTotal[]>("time_daily_totals", { from, to }),
+  entrySummary: (from: number, to: number, tag?: string | null) =>
+    call<EntryTotal[]>("time_entry_summary", { from, to, tag: tag || null }),
+  entrySummaryByDay: (from: number, to: number, tag?: string | null) =>
+    call<DayProjectTotal[]>("time_entry_summary_by_day", { from, to, tag: tag || null }),
+  /** With `tag`, `user_ms` and `agent_ms` count only entries that carry it. */
+  dailyTotals: (from: number, to: number, tag?: string | null) =>
+    call<DayTotal[]>("time_daily_totals", { from, to, tag: tag || null }),
   suggestions: (from: number, to: number) => call<Suggestion[]>("time_suggestions", { from, to }),
 };

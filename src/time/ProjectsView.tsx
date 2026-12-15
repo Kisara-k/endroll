@@ -4,6 +4,7 @@ import { IconButton, Switch } from "../ui";
 import { type EntryTotal, type Project, type Rule, type RuleField, timeApi } from "./api";
 import { PALETTE, formatLength, presetRange } from "./logic";
 import { ConfirmDialog, Dot, type ViewProps, errorText, useRefresh } from "./parts";
+import { useTagManagement } from "./TagsSection";
 
 const REFRESH_MS = 15_000;
 const TOTAL_DAYS = 30;
@@ -156,6 +157,7 @@ export function ProjectsView(_props: ViewProps) {
     ).then((made) => made && setNewRule((r) => ({ ...r, pattern: "" })));
   };
 
+  const tagManagement = useTagManagement();
   const colors = selected && !PALETTE.includes(selected.color) ? [...PALETTE, selected.color] : PALETTE;
 
   return (
@@ -204,6 +206,7 @@ export function ProjectsView(_props: ViewProps) {
           </nav>
           <p className="side-hint">Times are entries of the last {TOTAL_DAYS} days.</p>
         </section>
+        {tagManagement.section}
       </aside>
 
       <main className="main glass">
@@ -364,6 +367,7 @@ export function ProjectsView(_props: ViewProps) {
         )}
       </main>
 
+      {tagManagement.dialogs}
       {deleting && selected && (
         <ConfirmDialog
           title={`Delete ${selected.name}?`}

@@ -29,6 +29,7 @@ import { ProjectsView } from "./time/ProjectsView";
 import { ReportsView } from "./time/ReportsView";
 import { TimeView } from "./time/TimeView";
 import { TimersView } from "./countdown/TimersView";
+import { AwayNotice } from "./time/AwayBanner";
 
 const STATUS_INTERVAL = 2000;
 const VIEW_KEY = "endroll.view";
@@ -283,7 +284,9 @@ export default function App() {
         </div>
       )}
 
-      {view === "time" && <TimeView onShowScreenshots={showScreenshots} />}
+      {status?.away && view !== "time" && <AwayNotice away={status.away} onReview={() => changeView("time")} />}
+
+      {view === "time" && <TimeView onShowScreenshots={showScreenshots} away={status?.away ?? null} onAwayResolved={setStatus} />}
       {view === "timers" && (
         <TimersView settings={settings} onSettingsSaved={setSettings} onStartRecorder={toggleRecording} busy={busy} />
       )}

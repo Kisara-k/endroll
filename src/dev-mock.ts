@@ -1,9 +1,10 @@
 // Sample backend for previewing the UI in a plain browser (`pnpm dev`). Never part of a
 // production build: api.ts only imports it when import.meta.env.DEV is set.
 import type { ArchiveInfo, DaySummary, Settings, Shot, Status } from "./api";
+import type { Away } from "./countdown/api";
 import type { CountdownAction, IndicatorStyle, PreviewVisual } from "./countdown/api";
 import { THEMES, defaultCountdownSettings, mockCountdownAction, mockCountdowns, mockPreview } from "./countdown/mock";
-import { mockTime } from "./time/mock";
+import { mockCutRunning, mockRunningUserEntry, mockTime } from "./time/mock";
 
 const APPS: [string, string, string][] = [
   ["code.exe", "Visual Studio Code", "scheduler.rs - endroll - Visual Studio Code"],
@@ -103,9 +104,25 @@ let status: Status | null = params.has("stopped")
       },
     };
 
+// Time away while the timer ran. The real recorder reports it in `Status.away`; here it appears
+// with `?away` in the address (`?away=error` makes the answer fail once), or by calling
+// `mockAway()` in the console.
+let away: Away | null = null;
+let awayFails = false;
+
+function mockAway(fail = false) {
+  const running = mockRunningUserEntry();
+  const now = Date.now();
+  const from = Math.max(running ? running.start_ts + 60_000 : now - 30 * 60_000, now - 30 * 60_000);
+  away = { entry_id: running?.id ?? 0, from_ts: from, to_ts: Math.min(now - 60_000, from + 27 * 60_000) };
+  awayFails = fail;
+}
+if (params.has("away")) mockAway(params.get("away") === "error");
+(globalThis as { mockAway?: typeof mockAway }).mockAway = mockAway;
+
 /** The status as the recorder reports it, with the sample countdowns. */
 function currentStatus(): Status | null {
-  return status && { ...status, counters: { ...status.counters }, ...mockCountdowns(), away: null };
+  return status && { ...status, counters: { ...status.counters }, ...mockCountdowns(), away: away && { ...away } };
 }
 
 export function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
@@ -145,8 +162,18 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
       if (!status) throw "The recorder is not running. Start it to use countdowns.";
       mockCountdownAction(args!.action as CountdownAction);
       return currentStatus();
-    case "resolve_away":
+    case "resolve_away": {
+      if (awayFails) {
+        awayFails = false;
+        throw "The recorder could not apply that. Try again.";
+      }
+      const fromTs = (args!.fromTs ?? args!.from_ts) as number;
+      if (away && away.from_ts === fromTs) {
+        if (args!.discard && !mockCutRunning(away.from_ts, away.to_ts)) throw "The timer is no longer running, so there is nothing to cut.";
+        away = null;
+      }
       return currentStatus();
+    }
     case "indicator_themes":
       return THEMES;
     case "indicator_preview":

@@ -17,10 +17,13 @@ import type {
   Rule,
   RulePatch,
   Span,
+  ImportReport,
   Suggestion,
+  Tag,
 } from "./api";
 import { EXCLUDED_APP, USER } from "./api";
 import { PALETTE, type Range, clippedMs, dayRange, daysIn, shiftDay } from "./logic";
+import { checkTag, sameTag } from "./tags";
 
 const MIN = 60_000;
 type RawSpan = Omit<Span, "project_id">;
@@ -74,7 +77,32 @@ let entries: Entry[] = [];
 let projects: Project[] = [];
 let rules: Rule[] = [];
 
-function addEntry(start: number, end: number | null, project: number | null, description: string, owner = USER) {
+/** Every tag the record knows, by key; tags stay when no entry carries them any more. */
+const tagRegistry = new Map<string, { id: number; name: string }>();
+
+/** Clean names as the record does (trimmed, once per case) and register the new ones. */
+function applyTags(names: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of names) {
+    const checked = checkTag(raw);
+    if (!checked.ok) throw new Error(checked.error);
+    if (out.some((t) => sameTag(t, checked.name))) continue;
+    const key = checked.name.toLowerCase();
+    const known = tagRegistry.get(key) ?? { id: nextId++, name: checked.name };
+    tagRegistry.set(key, known);
+    out.push(known.name);
+  }
+  return out.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+}
+
+function addEntry(
+  start: number,
+  end: number | null,
+  project: number | null,
+  description: string,
+  owner = USER,
+  tags: string[] = [],
+) {
   if (start >= startedAt || (end !== null && end > startedAt)) return;
   entries.push({
     id: nextId++,
@@ -86,6 +114,7 @@ function addEntry(start: number, end: number | null, project: number | null, des
     created_by: owner === USER ? "viewer" : owner,
     created_ts: end ?? start,
     updated_ts: end ?? start,
+    tags: applyTags(tags),
   });
 }
 
@@ -134,11 +163,11 @@ function seed() {
     });
 
     const at = (minutes: number) => start + minutes * MIN;
-    addEntry(at(0), at(22), 3, "Mail and messages");
+    addEntry(at(0), at(22), 3, "Mail and messages", USER, ["Admin work"]);
     // Today this stretch is left without an entry, so the activity suggests one.
-    if (offset > 0) addEntry(at(23), at(140 + (offset % 4) * 6), 1, "Activity tracker");
-    addEntry(at(157), at(233), 2, "Staging review and proposal");
-    if (offset > 0) addEntry(at(281), at(397 - (offset % 3) * 15), 1, "Time view");
+    if (offset > 0) addEntry(at(23), at(140 + (offset % 4) * 6), 1, "Activity tracker", USER, ["Deep work"]);
+    addEntry(at(157), at(233), 2, "Staging review and proposal", USER, ["Client", "Review"]);
+    if (offset > 0) addEntry(at(281), at(397 - (offset % 3) * 15), 1, "Time view", USER, ["Deep work", "A tag with a long name for testing"]);
     if (offset % 2 === 0) addEntry(at(300), at(338), 1, "Refactor report queries", "claude");
     if (offset === 4) addEntry(at(410), at(450), null, "Budget numbers");
   }
@@ -146,7 +175,7 @@ function seed() {
   // The user's running timer, and an agent that logged its own finished work a moment ago.
   const first = spans.find((s) => s.start_ts >= dayRange(today).from);
   const timerStart = Math.max(startedAt - 47 * MIN, (first?.start_ts ?? startedAt) + MIN);
-  if (timerStart < startedAt) addEntry(timerStart, null, 1, "Time view");
+  if (timerStart < startedAt) addEntry(timerStart, null, 1, "Time view", USER, ["Deep work"]);
   if (!entries.some((e) => e.owner !== USER && e.start_ts >= dayRange(today).from)) {
     addEntry(startedAt - 95 * MIN, startedAt - 61 * MIN, 1, "Refactor report queries", "claude");
   }
@@ -169,8 +198,11 @@ function matchProject(span: RawSpan): number | null {
 
 const spansIn = (r: Range) => spans.filter((s) => s.end_ts > r.from && s.start_ts < r.to);
 const endOf = (e: Entry) => e.end_ts ?? Date.now();
-const entriesIn = (r: Range) =>
-  entries.filter((e) => endOf(e) > r.from && e.start_ts < r.to).sort((a, b) => a.start_ts - b.start_ts);
+const entriesIn = (r: Range, tag?: string | null) =>
+  entries
+    .filter((e) => endOf(e) > r.from && e.start_ts < r.to)
+    .filter((e) => !tag || e.tags.some((t) => sameTag(t, tag)))
+    .sort((a, b) => a.start_ts - b.start_ts);
 
 function activitySummary(r: Range, by: ActivityGroup): ActivityTotal[] {
   const totals = new Map<string, ActivityTotal>();
@@ -200,9 +232,9 @@ function activitySummary(r: Range, by: ActivityGroup): ActivityTotal[] {
   return [...totals.values()].filter((t) => t.ms > 0).sort((a, b) => b.ms - a.ms);
 }
 
-function entrySummary(r: Range): EntryTotal[] {
+function entrySummary(r: Range, tag?: string | null): EntryTotal[] {
   const totals = new Map<string, EntryTotal>();
-  for (const e of entriesIn(r)) {
+  for (const e of entriesIn(r, tag)) {
     const key = `${e.owner}\t${e.project_id}`;
     const total = totals.get(key) ?? { project_id: e.project_id, owner: e.owner, ms: 0, count: 0 };
     total.ms += clippedMs(e.start_ts, endOf(e), r);
@@ -212,25 +244,25 @@ function entrySummary(r: Range): EntryTotal[] {
   return [...totals.values()].sort((a, b) => b.ms - a.ms);
 }
 
-function entrySummaryByDay(r: Range): DayProjectTotal[] {
+function entrySummaryByDay(r: Range, tag?: string | null): DayProjectTotal[] {
   const out: DayProjectTotal[] = [];
   for (const day of daysIn(r)) {
     const d = dayRange(day);
     const part = { from: Math.max(d.from, r.from), to: Math.min(d.to, r.to) };
-    for (const t of entrySummary(part)) {
+    for (const t of entrySummary(part, tag)) {
       if (t.ms > 0) out.push({ day, project_id: t.project_id, owner: t.owner, ms: t.ms });
     }
   }
   return out;
 }
 
-function dailyTotals(r: Range): DayTotal[] {
+function dailyTotals(r: Range, tag?: string | null): DayTotal[] {
   const out: DayTotal[] = [];
   for (const day of daysIn(r)) {
     const d = dayRange(day);
     const part = { from: Math.max(d.from, r.from), to: Math.min(d.to, r.to) };
     const sum = (list: Entry[]) => list.reduce((n, e) => n + clippedMs(e.start_ts, endOf(e), part), 0);
-    const inDay = entriesIn(part);
+    const inDay = entriesIn(part, tag);
     const total: DayTotal = {
       day,
       active_ms: spansIn(part).reduce((n, s) => n + clippedMs(s.start_ts, s.end_ts, part), 0),
@@ -306,6 +338,35 @@ function cleanName(name: string, except?: number): string {
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
+function tagList(): Tag[] {
+  return [...tagRegistry.values()]
+    .map((t) => ({ ...t, entries: entries.filter((e) => e.tags.some((x) => sameTag(x, t.name))).length }))
+    .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+}
+
+/**
+ * What the recorder does when the person discards time away: the user's running entry ends at
+ * `from` and a like one starts at `to`. `false` when no entry runs or it started after `from`.
+ */
+export function mockCutRunning(from: number, to: number): boolean {
+  const running = entries.find((e) => e.owner === USER && e.end_ts === null);
+  if (!running || running.start_ts > from) return false;
+  running.end_ts = from;
+  entries.push({ ...running, id: nextId++, start_ts: to, end_ts: null, created_by: "recorder", created_ts: to, updated_ts: to });
+  return true;
+}
+
+/** The running entry of the user, for the sample away notice. */
+export const mockRunningUserEntry = () => entries.find((e) => e.owner === USER && e.end_ts === null) ?? null;
+
+const SAMPLE_IMPORT: ImportReport = {
+  added: 12,
+  skipped: 3,
+  projects_created: 1,
+  tags_created: 2,
+  errors: ["Row 15: the end is before the start.", "Row 21: the start date is not a date."],
+};
+
 /** The sample answer to a `time_*` command; `undefined` for any other command. */
 export function mockTime(command: string, args: Record<string, unknown> = {}): unknown {
   const range: Range = { from: args.from as number, to: args.to as number };
@@ -342,7 +403,7 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
       for (const e of entries) if (e.project_id === id) e.project_id = null;
       return true;
     case "time_entries":
-      return copy(entriesIn(range));
+      return copy(entriesIn(range, args.tag as string | null));
     case "time_timer_start": {
       requireProject(args.project_id as number | null);
       for (const e of entries) if (e.owner === USER && e.end_ts === null) e.end_ts = Math.max(now, e.start_ts);
@@ -356,10 +417,52 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
         created_by: "viewer",
         created_ts: now,
         updated_ts: now,
+        tags: applyTags((args.tags as string[] | undefined) ?? []),
       };
       entries.push(entry);
       return copy(entry);
     }
+    case "time_entry_continue": {
+      const from = find(entries, id);
+      if (from.owner !== USER) throw new Error("Only your own entries can be continued");
+      for (const e of entries) if (e.owner === USER && e.end_ts === null) e.end_ts = Math.max(now, e.start_ts);
+      const entry: Entry = { ...from, id: nextId++, start_ts: now, end_ts: null, created_by: "viewer", created_ts: now, updated_ts: now, tags: [...from.tags] };
+      entries.push(entry);
+      return copy(entry);
+    }
+    case "time_tags":
+      return tagList();
+    case "time_tag_rename": {
+      const old = [...tagRegistry.entries()].find(([, t]) => t.id === id);
+      if (!old) throw new Error("This item no longer exists.");
+      const checked = checkTag(args.name as string);
+      if (!checked.ok) throw new Error(checked.error);
+      const target = tagRegistry.get(checked.name.toLowerCase());
+      if (target && target.id !== id) {
+        // Onto an existing name: the two merge.
+        tagRegistry.delete(old[0]);
+        for (const e of entries) if (e.tags.some((t) => sameTag(t, old[1].name))) e.tags = applyTags([...e.tags.filter((t) => !sameTag(t, old[1].name)), target.name]);
+        return tagList().find((t) => t.id === target.id);
+      }
+      tagRegistry.delete(old[0]);
+      tagRegistry.set(checked.name.toLowerCase(), { id, name: checked.name });
+      for (const e of entries) e.tags = e.tags.map((t) => (sameTag(t, old[1].name) ? checked.name : t)).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+      return tagList().find((t) => t.id === id);
+    }
+    case "time_tag_delete": {
+      const old = [...tagRegistry.entries()].find(([, t]) => t.id === id);
+      if (!old) return false;
+      tagRegistry.delete(old[0]);
+      for (const e of entries) e.tags = e.tags.filter((t) => !sameTag(t, old[1].name));
+      return true;
+    }
+    case "time_export_csv": {
+      if (!args.path) throw new Error("The file could not be created.");
+      return entriesIn(range).filter((e) => e.owner === USER && e.end_ts !== null).length;
+    }
+    case "time_import_csv":
+      if (!args.path) throw new Error("The file could not be opened.");
+      return copy(SAMPLE_IMPORT);
     case "time_timer_stop": {
       const running = entries.find((e) => e.owner === USER && e.end_ts === null);
       if (!running) return null;
@@ -382,6 +485,7 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
         created_by: "viewer",
         created_ts: now,
         updated_ts: now,
+        tags: applyTags((args.tags as string[] | undefined) ?? []),
       };
       entries.push(entry);
       return copy(entry);
@@ -397,6 +501,7 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
         requireProject(patch.project_id);
         next.project_id = patch.project_id;
       }
+      if (patch.tags !== undefined) next.tags = applyTags(patch.tags);
       if (next.end_ts !== null && next.end_ts < next.start_ts) throw new Error("An entry cannot end before it starts.");
       Object.assign(entry, next, { updated_ts: now });
       return copy(entry);
@@ -429,11 +534,11 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
     case "time_activity_summary":
       return activitySummary(range, args.by as ActivityGroup);
     case "time_entry_summary":
-      return entrySummary(range);
+      return entrySummary(range, args.tag as string | null);
     case "time_entry_summary_by_day":
-      return entrySummaryByDay(range);
+      return entrySummaryByDay(range, args.tag as string | null);
     case "time_daily_totals":
-      return dailyTotals(range);
+      return dailyTotals(range, args.tag as string | null);
     case "time_suggestions":
       return suggestions(range);
     default:
