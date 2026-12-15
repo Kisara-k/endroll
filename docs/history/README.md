@@ -97,8 +97,10 @@ agent's working choice for the owner's settled preference.
   when there is a reason; say the reason in the new record.
 - When the owner later confirms, changes or rejects an `agent` decision, write a new record that
   supersedes it with `decided-by: owner`. A rejection says whose rejection it was.
-- Records written before this field existed have no `decided-by`; treat them as not recorded and do
-  not add it by guessing. If the owner states who decided one, record that in a new record.
+- A decision written before this field existed may lack `decided-by`. Add it in place only from
+  evidence of who made the choice, such as the chat where it was made: `owner` needs `owner-words`
+  as above; a choice the agent made or proposed that the owner's words did not make is `agent`. With
+  no evidence, leave the field out. Never fill it in by guessing.
 
 **What to write.** Decisions: context, the decision, alternatives considered with why each was
 rejected, evidence, consequences. Findings, incidents and changes: context, what happened,
