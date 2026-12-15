@@ -32,6 +32,9 @@ out of the screenshot archive, which had been built the same day.
 - The application and its folder are renamed from Activity Archive to Chronicle, since it is no
   longer only an archive. Executables, crates (`aa-*` to `ch-*`), the home folder, the pipe and the
   `CHRONICLE_HOME` variable follow. No data existed under the old name, so nothing is converted.
+- Who chose what: the owner approved building time tracking into this application; the separate
+  database, the agent program and the name Chronicle were the agent's, the rename being left to it
+  ("if appropriate").
 
 ## Alternatives considered
 - Toggl as the store, through its official MCP server: a cloud dependency, 30 API requests an hour
