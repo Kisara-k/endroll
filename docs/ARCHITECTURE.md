@@ -19,7 +19,8 @@ the command-line program.
 The recorder is a plain Win32 process whose threads all block on events:
 
 ```
-main thread      hidden window: tray icon and menu, session lock, power, display state, shutdown
+main thread      hidden window: tray icon and menu, countdown ticks on a one-shot window timer,
+                   notifications, global shortcuts, session lock, power, display state, shutdown
 hook thread      WH_MOUSE_LL, WH_KEYBOARD_LL, foreground WinEvent hook; raised priority;
                    classifies and sends an Event to the capture channel and, while activity
                    tracking is on, "input" or "foreground changed" to the tracker channel;
@@ -39,18 +40,35 @@ tracker thread   owns the Tracker (pure state machine) and the time database con
                    are paused, shortly after input; sleeps on its channel, with a timeout only
                    while a period is open (the idle deadline or that delayed read)
 ipc thread       blocking named-pipe server: status, pause and resume (both, screenshots only,
-                   tracking only), reload, open viewer, exit
+                   tracking only), reload, open viewer, exit, countdown changes, the answer to
+                   time away
 ```
 
 When the queue is full, a waiting intermediate frame is replaced by the newer one and counted as
 dropped; nothing is recorded for a dropped frame. The capture thread checks for room before it
 copies the screen.
 
+Countdowns live in the recorder alone. A host (`countdown.rs`: the `end-countdown` engine, its
+clock, the blink state and queued announcements) sits behind a mutex in the shared state. The
+pipe thread and the tray apply changes under the lock, release it, save `countdowns.json` and
+ask the tray to refresh; the tray thread then ticks the engine, announces what finished, renders
+the indicator (skipping an unchanged image) and arms one window timer for the next moment the
+icon would change. Nothing that can block (the notification area, a file, the time record, a
+menu) runs while the lock is held, and the hook thread never touches it. No tick runs while the
+machine is marked asleep; on resume the engine resynchronizes first, and a wall-clock change
+triggers a tick. While the session is locked or the display is off the icon is not redrawn.
+
+Time away is found by the tracker as an input gap of at least the idle threshold, whatever caused
+it. If the user's timer ran through the gap, the tracking thread stores the absence in the shared
+state; the tray announces it and the status carries it until it is answered (`resolve_away`) or
+the entry stops. Discarding cuts the entry in the recorder (`TimeDb::cut_running`).
+
 Two stores, deliberately apart:
 - The **screenshot archive** (large, expiring): `archive.db` plus image files in the archive
   directory. Written by the recorder, read and pruned by the viewer.
 - The **time record** (small, lasting): `time.db` in the application home. Activity periods are
-  written by the recorder; entries, projects and rules by the viewer and the command-line program.
+  written by the recorder; entries, projects, tags and rules by the viewer, the command-line
+  program and the tray (timer start, stop, continue, and the cut around time away).
   All three open it directly (SQLite WAL allows several processes); no process needs another to be
   running. Timestamps link the two stores; neither references the other's rows.
 
@@ -62,20 +80,23 @@ not running the viewer still browses both stores and offers to start it.
 
 The command-line program exposes one tool registry two ways: `endroll-cli mcp` serves it as MCP
 tools, `endroll-cli call <tool> [json]` runs one tool and prints its JSON result. It reads
-`settings.json` for the privacy switches and never opens the screenshot archive.
+`settings.json` for the privacy switches and never opens the screenshot archive. Its countdown
+tools are the exception to "no process needs another": they go through the control pipe and say
+so when the recorder is not running.
 
 ## Components
 | Component | Responsibility (what it owns, and what it does not) | Location |
 |---|---|---|
 | `end-core` | Settings (file format, defaults, clamping), screenshot archive storage (schema, insert, queries, retention, consistency), scheduler state machine, IPC protocol and client, paths. No Win32 input or capture code, no time record. | `crates/core/` |
-| `end-time` | The time record: schema and versioned upgrades, activity periods, projects, entries and timers, rules, reports, suggestions, and the redaction applied to what agents see. No Win32, no screenshots, no settings file access (callers pass switches in). | `crates/time/` |
-| `end-recorder` | Process lifecycle, tray, input hooks and key classification, touchpad Raw Input, capture, encode pipeline, activity tracker, IPC server. | `crates/recorder/` |
-| `end-cli` | Tool registry over `end-time`, MCP server (stdio), one-shot JSON commands, agent identity. No direct SQL. | `crates/cli/` |
+| `end-countdown` | Countdown engine (deadlines on a monotonic clock, saved as wall-clock times), tray indicator renderer (tiny-skia, ab_glyph), their settings, wake-up scheduling. Pure: no Win32, no files except reading the system font. Lifted from the tray-timer application. | `crates/countdown/` |
+| `end-time` | The time record: schema and versioned upgrades, activity periods, projects, entries and timers, tags, rules, reports, suggestions, CSV export and import, and the redaction applied to what agents see. No Win32, no screenshots, no settings file access (callers pass switches in). | `crates/time/` |
+| `end-recorder` | Process lifecycle, tray (icon, menu, notifications, shortcuts), countdown host, input hooks and key classification, touchpad Raw Input, capture, encode pipeline, activity tracker and time away, the tray's timer controls, IPC server. | `crates/recorder/` |
+| `end-cli` | Tool registry over `end-time` and, for countdowns, the control pipe; MCP server (stdio), one-shot JSON commands, agent identity. No direct SQL. | `crates/cli/` |
 | viewer backend | Tauri commands that wrap `end-core` and `end-time` queries, settings and the IPC client; `shot` URI scheme; autostart registry entry. No capture logic, no SQL of its own. | `src-tauri/` |
-| viewer frontend | React UI: Time, Screenshots, Reports and Projects views, lightbox, settings. | `src/` |
+| viewer frontend | React UI: Time, Timers (countdowns and the tray icon), Screenshots, Reports and Projects views, lightbox, settings. | `src/` |
 
 ## Dependencies
-- `end-time -> end-core` (paths and time helpers only), `end-recorder -> end-core, end-time`,
+- `end-core -> end-countdown` (settings section and pipe types), `end-time -> end-core` (paths and time helpers only), `end-recorder -> end-core, end-time`,
   `end-cli -> end-core, end-time`, `src-tauri -> end-core, end-time`, `src -> src-tauri` (commands
   only). The recorder, the viewer and the command-line program never depend on each other's code.
 - Win32 input and GDI only in `end-recorder`; the archive database only through
@@ -89,14 +110,16 @@ tools, `endroll-cli call <tool> [json]` runs one tool and prints its JSON result
 | Settings file `settings.json` | `end-core::settings` | recorder, viewer, command-line program | `Settings` struct; unknown keys ignored, values clamped on load | draft |
 | Archive database and image layout | `end-core::storage` | recorder (writes), viewer (reads, deletes) | schema in `storage.rs`; images under `images/YYYY/MM/DD/` | draft |
 | Time record `time.db` | `end-time` | recorder (periods), viewer, command-line program | `TimeDb` API in `crates/time/src/lib.rs`; schema version in `PRAGMA user_version` | draft |
-| Control pipe `\\.\pipe\Endroll.<instance>` | recorder | viewer, second recorder start, CLI flags | one JSON request line, one JSON response line; `Request`/`Response` in `end-core::ipc` | draft |
+| Countdown state `countdowns.json` | `end-recorder::countdown` | recorder only | a `PersistedEngine` as JSON, written through a temporary file; unreadable files are kept as `.bad` and replaced by the two starter countdowns | draft |
+| Control pipe `\\.\pipe\Endroll.<instance>` | recorder | viewer, command-line program (status, countdowns), second recorder start, CLI flags | one JSON request line, one JSON response line; `Request`/`Response` in `end-core::ipc` | draft |
 | Recorder command line | `crates/recorder/src/main.rs` | user, scripts, autostart | no flag: start or open the viewer; `--background`: start without the viewer; `--pause`, `--resume`, `--exit`: control the running recorder | draft |
 | Agent tools | `end-cli` | MCP clients, scripts, other applications | tool names, input schemas and result shapes in `crates/cli/src/tools.rs`; `endroll-cli tools` prints them | draft |
 | Tauri commands | `src-tauri/src/` | `src/api.ts`, `src/time/api.ts` | mirrored TypeScript types | draft |
 | `shot` URI scheme | `src-tauri/src/lib.rs` | `src/api.ts` | `/thumb/<id>` and `/image/<id>`; ids only, no file paths | draft |
 
 ## Data and state
-- App home: `%APPDATA%\Endroll\` holds `settings.json`, `recorder.log` and `time.db`. The
+- App home: `%APPDATA%\Endroll\` holds `settings.json`, `recorder.log`, `time.db` and
+  `countdowns.json`. The
   `ENDROLL_HOME` environment variable overrides it and also gives the recorder a separate
   instance name (mutex and pipe), so tests never touch a real recorder or the real time record.
 - Archive directory (setting; default `%LOCALAPPDATA%\Endroll\archive`): `archive.db`
@@ -106,9 +129,9 @@ tools, `endroll-cli call <tool> [json]` runs one tool and prints its JSON result
   duration).
 - Time record tables: `spans` (activity periods: start, end, application, display name, title),
   `projects`, `entries` (start, end or none while running, project, description, owner, creator),
-  `rules`. All times are Unix milliseconds in UTC; local days are computed by the reader.
+  `tags` with `entry_tags`, `rules`. Schema version 2. All times are Unix milliseconds in UTC; local days are computed by the reader.
 - Owners: `user` is the person; any other owner is an agent's name and marks that agent's own
-  work. `created_by` says who wrote the entry (`viewer`, or an agent's name), whoever owns it.
+  work. `created_by` says who wrote the entry (`viewer`, `tray`, or an agent's name), whoever owns it.
 - Write order for screenshots: image to `*.tmp`, rename, then insert the row with its thumbnail in
   one transaction. Deletion: row first, then file. A crash can leave an untracked file, never a row
   without a complete image. The viewer removes a row when its image turns out to be missing.
@@ -139,13 +162,16 @@ tools, `endroll-cli call <tool> [json]` runs one tool and prints its JSON result
 
 ## Quality strategy
 - N1: every thread blocks on a message queue, channel or pipe; the only timers are the scheduler's
-  next deadline and the tracker's idle deadline. N2: separate viewer process. N3: GDI capture, no
+  next deadline, the tracker's idle deadline and, while a countdown runs or blinks, the tray's
+  one-shot timer (N8). N2: separate viewer process. N3: GDI capture, no
   Direct3D. N4: per-day queries, thumbnails from the database, virtualized grid. N5: hook callbacks
   classify and send only. N6, N7: the tracker is a pure state machine tested with a fake clock.
 - Tests: scheduler, settings, storage, IPC, key classification, tracker and the whole of `end-time`
   as unit tests; pipeline saturation and duplicate handling with a fake screen; the command-line
   program driven over standard input and output; `examples/input_smoke.rs` injects input against
-  the real recorder; the scripts in `scripts/` exercise the release build. Hardware-only behavior
+  the real recorder; the countdown engine, renderer (reference images) and scheduling in
+  `end-countdown`; the countdown host, menu model, icon conversion and time away in the recorder;
+  the scripts in `scripts/` exercise the release build (`countdown-check.ps1` for countdowns). Hardware-only behavior
   (touchpad, lock, sleep) is checked by hand.
 - UI verification: `scripts/viewer-check.ps1` drives the built viewer through WebView2's remote
   debugging port and asserts on DOM text.
@@ -163,9 +189,16 @@ Current outcome only; reasoning, alternatives and superseded decisions are in th
 | D2 | Low-level mouse and keyboard hooks plus Raw Input for the touchpad HID collection | accepted | 2026-12-10-input-mechanisms |
 | D3 | GDI BitBlt capture, no Direct3D device | accepted | 2026-12-10-capture-api |
 | D4 | Lossy WebP quality 80 as the only codec; sharp chroma conversion optional | accepted | 2026-12-10-image-codec |
+| D6 | Countdowns owned by the recorder, reached over the control pipe; one tray icon; tracker features built in with CSV exchange instead of an online tracker's API | accepted | 2026-12-15-endroll-countdowns-and-tracker-features |
 | D5 | Time tracking lives in this application, in its own database, written by the existing recorder; agents reach it through a separate command-line program; no online tracker | accepted | 2026-12-10-time-tracking-in-one-app |
 
 ## Risks and open questions
+- The countdown notification, its sound, the indicator at the real tray size and the global
+  shortcuts have not been looked at by a person (AC18).
+- A timer left running across a shutdown is not offered as time away: the last input is not kept
+  across a restart.
+- The CSV layout follows Toggl Track's import page; the detailed export's exact columns and
+  formats are not documented by Toggl and were not tested against a Toggl account.
 - Precision Touchpad scrolling through Raw Input, and taps through the mouse hook, have not been
   exercised on hardware.
 - Input in elevated windows is invisible to hooks of a non-elevated process (Windows UIPI), so time

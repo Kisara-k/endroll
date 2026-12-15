@@ -1,11 +1,13 @@
 # Endroll
 
-A lightweight Windows record of what you did and where your time went. A small background recorder
-takes a screenshot when something happens (a click, a drag, scrolling, typing, a window change) and
-notes which application and window was in front for how long. The viewer shows the day, runs
-timers against projects and reports totals. A command-line program lets agents you trust read and
-manage the time record. It is not a video recorder and not a keylogger: the characters you type
-are never stored, and nothing leaves the computer.
+A lightweight Windows time tracker, countdown timer and record of what you did. A small background
+recorder takes a screenshot when something happens (a click, a drag, scrolling, typing, a window
+change) and notes which application and window was in front for how long. Its tray icon doubles
+as a countdown indicator: a ring (or pie, bar or tile) drains as a countdown runs. The viewer
+shows the day, runs timers against projects with tags, and reports totals. A command-line program
+lets agents you trust, such as Franziska Studio, read and manage the time record and the
+countdowns. It is not a video recorder and not a keylogger: the characters you type are never
+stored, and nothing leaves the computer.
 
 ## Quick start
 Needs Rust (stable), Node.js with pnpm, and the WebView2 runtime that ships with Windows 11.
@@ -20,9 +22,20 @@ The first start shows a tray icon and opens the viewer. Development run with hot
 `pnpm app:dev`.
 
 ## Using it
-- **Tray icon**: click to open the viewer; right-click for Open viewer, Pause or Resume, Exit. The
-  icon shows a red dot while recording and a pause mark while paused.
-- **Time**: start a timer for a project and stop it later, or add and correct entries by hand. The
+- **Tray icon**: click to open the viewer (configurable); middle-click starts or pauses the
+  countdown; right-click for the menu: the countdown (start, pause, reset, add time, presets,
+  which one the icon shows), the time-entry timer (start, stop, continue a recent entry), Open
+  viewer, Pause or Resume recording, Exit. The icon shows a red dot while recording and a pause
+  mark while paused; while a countdown runs, is paused or has finished it shows that countdown.
+- **Timers**: any number of named countdowns with repeat and "keep counting after zero", quick-start
+  presets, and a notification with sound at zero. A running countdown survives a restart; one that
+  ended while Endroll was not running is announced at the next start. The Tray icon tab sets the
+  indicator (style, content, colors, warning, blink, themes, with a live preview), the click
+  action, notification and sound, and two optional global shortcuts: start or pause the
+  countdown, and start or stop the time-entry timer.
+- **Time**: start a timer for a project and stop it later, or add and correct entries by hand.
+  Entries carry tags, and Continue restarts an earlier entry with its project, description and
+  tags. If you were away while the timer ran, Endroll asks whether to keep or discard that time. The
   day's activity (applications and windows in front, gaps while you were away) and your entries
   share one time axis. Suggestions turn activity that your rules assign to a project into entries
   when you accept them. From any period you can jump to its screenshots.
@@ -30,7 +43,10 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   resolution. In the full view: arrow keys step, `Home` and `End` jump, `Z` toggles 100%, `Delete`
   removes, `Esc` closes. Filter by application, text in the window title, or time of day.
 - **Reports**: totals per project and per day from your entries, and per application from
-  activity, for a day, a week, a month or any range. Agents' own time is listed apart from yours.
+  activity, for a day, a week, a month or any range, optionally narrowed to a tag. Agents' own
+  time is listed apart from yours. Export CSV writes the range in Toggl Track's import layout
+  (set the Email column to your Toggl address before uploading there); Import CSV reads such a
+  file, creates missing projects and tags and skips entries you already have.
 - **Projects**: names, colors, archiving, and rules that assign activity to a project by
   application or by text in the window title.
 - **Settings** (gear in the top bar): keyboard strategy, capture delays, scroll interval, periodic
@@ -42,8 +58,9 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   `--resume` and `--exit` control the running recorder.
 
 ## Agents
-`endroll-cli.exe` gives agents the time record: timers, entries, projects, rules, reports,
-activity summaries and suggestions. It never returns screenshots, returns window titles only when
+`endroll-cli.exe` gives agents the time record (timers, entries with tags, projects, rules,
+reports, activity summaries and suggestions) and the countdowns (list, add, control, remove; these
+need the recorder running). It never returns screenshots, returns window titles only when
 you turn that on in Settings, and never names an excluded application. This is a boundary for tool
 results, not protection against an agent that can read your files directly.
 
@@ -52,10 +69,15 @@ results, not protection against an agent that can read your files directly.
 - As one-shot commands that print JSON: `endroll-cli.exe call status`,
   `endroll-cli.exe call report "{\"range\":\"this_week\"}"`; `endroll-cli.exe tools` lists
   every tool with its arguments.
+- `endroll-cli.exe call countdown_add "{\"name\":\"Tea\",\"minutes\":3,\"start\":true}"` starts a
+  countdown; `call status` shows running timers and countdowns.
+- Franziska Studio uses the same program: turn on her Endroll module and point it at
+  `endroll-cli.exe`.
 - An agent logs its own work under its name (`--agent <name>` or `ENDROLL_AGENT`); that time is
   never mixed with yours.
 
-Data: settings, log and the time record (`time.db`) in `%APPDATA%\Endroll`; the screenshot
+Data: settings, log, the time record (`time.db`) and the countdowns (`countdowns.json`) in
+`%APPDATA%\Endroll`; the screenshot
 archive (SQLite database and WebP images) in `%LOCALAPPDATA%\Endroll\archive` unless changed in
 settings.
 
@@ -70,7 +92,11 @@ settings.
 - Changing the archive location starts a new archive there; existing files are not moved.
 - Packaged (Store) applications may appear under a host name such as Application Frame Host.
 - No installer. Copy the three executables from `target\release` together if you move them.
-- No synchronization with online time trackers.
+- No live synchronization with online time trackers: entries move as CSV files. No clients,
+  billable rates or invoices.
+- A timer left running across a shutdown is not offered as time away.
+- The countdown notification, its sound and the global shortcuts have not been confirmed by a
+  person on the desktop; see `docs/HANDOFF.md`.
 - Touchpad scrolling and taps, lock and unlock, and sleep and resume are implemented but have not
   been confirmed on hardware; see `docs/HANDOFF.md`.
 
