@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod capture;
+pub mod countdown;
 pub mod encode;
 pub mod input;
 pub mod ipc_server;
