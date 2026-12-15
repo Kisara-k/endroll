@@ -147,6 +147,7 @@ pub fn time_timer_start(
         description,
         owner: USER.to_string(),
         created_by: CREATED_BY.to_string(),
+        tags: Vec::new(),
     };
     state.with(|db| db.timer_start(&timer, now_ms()))
 }
@@ -179,6 +180,7 @@ pub fn time_entry_add(
         description,
         owner: USER.to_string(),
         created_by: CREATED_BY.to_string(),
+        tags: Vec::new(),
     };
     state.with(|db| db.entry_add(&entry, now_ms()))
 }
