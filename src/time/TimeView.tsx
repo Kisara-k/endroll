@@ -1,5 +1,7 @@
-import { ChevronLeft, ChevronRight, Images, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Images, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
+import type { Status } from "../api";
+import type { Away } from "../countdown/api";
 import { dateToDay, formatClock, formatDayLong, formatDayShort, formatMonth } from "../format";
 import { IconButton } from "../ui";
 import {
@@ -9,9 +11,11 @@ import {
   type Project,
   type Span,
   type Suggestion,
+  type Tag,
   USER,
   timeApi,
 } from "./api";
+import { AwayBanner } from "./AwayBanner";
 import { DayAxis, type Segment, type Selection, segmentTimes } from "./DayAxis";
 import { type EntryDraft, EntryDialog } from "./EntryDialog";
 import {
@@ -25,9 +29,17 @@ import {
   suggestionKey,
 } from "./logic";
 import { Bars, ConfirmDialog, Dot, type ViewProps, errorText, projectInfo, useRefresh } from "./parts";
+import { TagChips, TagFilter } from "./TagInput";
 import { TimerBar } from "./TimerBar";
 
 export type { ViewProps };
+
+interface Props extends ViewProps {
+  /** Time away while the timer ran, from the recorder's status. */
+  away: Away | null;
+  /** The recorder's status after the away notice was answered. */
+  onAwayResolved: (status: Status | null) => void;
+}
 
 const REFRESH_MS = 5000;
 /** How far back the day list reaches. */
@@ -43,6 +55,9 @@ interface DayData {
   now: number;
   spans: Span[];
   entries: Entry[];
+  /** The entries of the list: all of them, or those with the chosen tag. */
+  listed: Entry[];
+  tags: Tag[];
   running: Entry[];
   projects: Project[];
   suggestions: Suggestion[];
@@ -53,7 +68,7 @@ interface DayData {
 
 const NO_TOTAL = { active_ms: 0, user_ms: 0, agent_ms: 0 };
 
-export function TimeView({ onShowScreenshots }: ViewProps) {
+export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
   const today = dateToDay(new Date());
   const [day, setDay] = useState(today);
   const [data, setData] = useState<DayData | null>(null);
@@ -63,6 +78,7 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
   const [draft, setDraft] = useState<EntryDraft | null>(null);
   const [deleting, setDeleting] = useState<Entry | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
   const [, setDismissals] = useState(0);
   const dayRef = useRef(day);
   dayRef.current = day;
@@ -73,9 +89,12 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
     const listFrom = dayRange(shiftDay(dateToDay(new Date(now)), -LIST_DAYS)).from;
     const listTo = dayRange(dateToDay(new Date(now))).to;
     try {
-      const [spans, entries, running, projects, suggestions, apps, windows, totals] = await Promise.all([
+      const [spans, entries, listed, tags, running, projects, suggestions, apps, windows, totals] = await Promise.all([
         timeApi.spans(range.from, range.to),
         timeApi.entries(range.from, range.to),
+        // The day axis shows everything; only the list follows the tag filter.
+        tagFilter ? timeApi.entries(range.from, range.to, tagFilter) : null,
+        timeApi.tags(),
         timeApi.running(),
         timeApi.projects(true),
         timeApi.suggestions(range.from, range.to),
@@ -84,12 +103,12 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
         timeApi.dailyTotals(Math.min(listFrom, range.from), Math.max(listTo, range.to)),
       ]);
       if (dayRef.current !== day) return;
-      setData({ day, now, spans, entries, running, projects, suggestions, apps, windows, totals });
+      setData({ day, now, spans, entries, listed: listed ?? entries, tags, running, projects, suggestions, apps, windows, totals });
       setLoadError("");
     } catch (e) {
       if (dayRef.current === day) setLoadError(errorText(e));
     }
-  }, [day]);
+  }, [day, tagFilter]);
   useRefresh(load, REFRESH_MS);
 
   const fail = useCallback((e: unknown) => setError(e ? errorText(e) : ""), []);
@@ -146,6 +165,7 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
     return months;
   }, [data?.totals, today, day]);
 
+  const allTags = current?.tags ?? data?.tags ?? [];
   const total = current?.totals.find((t) => t.day === day) ?? NO_TOTAL;
   const userRunning = current?.running.find((e) => e.owner === USER) ?? data?.running.find((e) => e.owner === USER) ?? null;
   const suggestions = (current?.suggestions ?? []).filter((s) => !dismissed.has(suggestionKey(s)));
@@ -177,6 +197,16 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
       load();
     } catch (e) {
       fail(e);
+    }
+  };
+
+  const continueEntry = async (e: Entry) => {
+    try {
+      await timeApi.entryContinue(e.id);
+      setError("");
+      load();
+    } catch (err) {
+      fail(err);
     }
   };
 
@@ -281,7 +311,18 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
             </div>
           )}
 
-          <TimerBar running={userRunning} projects={projects} onChanged={load} onError={fail} />
+          {away && (
+            <AwayBanner
+              away={away}
+              onResolved={(status, discarded) => {
+                onAwayResolved(status);
+                // Discarding cut the running entry: read the record again.
+                if (discarded) load();
+              }}
+            />
+          )}
+
+          <TimerBar running={userRunning} projects={projects} allTags={allTags} onChanged={load} onError={fail} />
 
           {!current || !view ? (
             !loadError && <div className="empty" aria-busy="true" />
@@ -345,15 +386,27 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
                     <div className="panel-head">
                       <h3 id="entries-title">
                         Entries
-                        {current.entries.length > 0 && <span className="count">{current.entries.length}</span>}
+                        {current.listed.length > 0 && <span className="count">{current.listed.length}</span>}
                       </h3>
-                      <button type="button" className="soft-button small" data-action="add-entry" onClick={addEntry}>
-                        <Plus size={14} />
-                        <span>Add entry</span>
-                      </button>
+                      <div className="panel-tools">
+                        {(allTags.length > 0 || tagFilter !== "") && <TagFilter tags={allTags} value={tagFilter} onChange={setTagFilter} />}
+                        <button type="button" className="soft-button small" data-action="add-entry" onClick={addEntry}>
+                          <Plus size={14} />
+                          <span>Add entry</span>
+                        </button>
+                      </div>
                     </div>
-                    {current.entries.length === 0 ? (
-                      <p className="panel-empty">No entries on this day. Start the timer, add an entry, or accept a suggestion.</p>
+                    {current.listed.length === 0 ? (
+                      tagFilter !== "" ? (
+                        <p className="panel-empty">
+                          No entries tagged {tagFilter} on this day.{" "}
+                          <button type="button" className="quiet-button small" data-action="clear-tag-filter" onClick={() => setTagFilter("")}>
+                            Show all entries
+                          </button>
+                        </p>
+                      ) : (
+                        <p className="panel-empty">No entries on this day. Start the timer, add an entry, or accept a suggestion.</p>
+                      )
                     ) : (
                       <table className="entry-table">
                         <thead>
@@ -369,7 +422,7 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
                           </tr>
                         </thead>
                         <tbody>
-                          {current.entries.map((e) => {
+                          {current.listed.map((e) => {
                             const info = projectInfo(current.projects, e.project_id);
                             const isSelected = selected?.kind === "entry" && selected.id === e.id;
                             const what = `${info.name}, ${formatClock(e.start_ts)}`;
@@ -396,8 +449,14 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
                                     {e.owner !== USER && <span className="chip chip-owner">{e.owner}</span>}
                                     <span className={e.description ? "entry-text" : "entry-text muted"}>{e.description || "No description"}</span>
                                   </span>
+                                  <TagChips tags={e.tags} />
                                 </td>
                                 <td className="entry-actions">
+                                  {e.owner === USER && e.end_ts !== null && (
+                                    <IconButton label={`Continue ${what}`} data-action="continue-entry" onClick={() => continueEntry(e)}>
+                                      <Play size={15} />
+                                    </IconButton>
+                                  )}
                                   <IconButton label={`Show screenshots of ${what}`} onClick={() => onShowScreenshots(e.start_ts)}>
                                     <Images size={15} />
                                   </IconButton>
@@ -511,7 +570,7 @@ export function TimeView({ onShowScreenshots }: ViewProps) {
         </div>
       </main>
 
-      {draft && <EntryDialog draft={draft} projects={projects} onSaved={load} onClose={() => setDraft(null)} />}
+      {draft && <EntryDialog draft={draft} projects={projects} allTags={allTags} onSaved={load} onClose={() => setDraft(null)} />}
       {deleting && (
         <ConfirmDialog
           title="Delete this entry?"

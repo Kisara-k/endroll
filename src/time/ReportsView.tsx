@@ -1,3 +1,4 @@
+import { Download, Upload, X } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { formatDayShort } from "../format";
 import {
@@ -6,6 +7,7 @@ import {
   type DayTotal,
   type EntryTotal,
   type Project,
+  type Tag,
   USER,
   timeApi,
 } from "./api";
@@ -23,7 +25,10 @@ import {
   formatRange,
   presetRange,
 } from "./logic";
+import { pickImportPath, pickSavePath } from "./files";
 import { type Bar, Bars, type ViewProps, errorText, projectInfo, useRefresh } from "./parts";
+import { exportFileName, exportSummary, importSummary } from "./tags";
+import { TagFilter } from "./TagInput";
 
 const REFRESH_MS = 15_000;
 const TOP = 10;
@@ -32,6 +37,7 @@ interface ReportData {
   key: string;
   range: Range;
   projects: Project[];
+  tags: Tag[];
   entryTotals: EntryTotal[];
   byDay: DayProjectTotal[];
   days: DayTotal[];
@@ -39,6 +45,9 @@ interface ReportData {
   ruleProjects: ActivityTotal[];
   windows: ActivityTotal[];
 }
+
+/** What the last export or import said; shown until it is dismissed. */
+type Notice = { kind: "export" | "import"; lines: string[]; errors: string[] } | { kind: "error"; lines: string[]; errors: string[] };
 
 type Choice = { kind: "preset"; id: PresetId } | { kind: "custom" };
 
@@ -66,9 +75,12 @@ export function ReportsView(_props: ViewProps) {
   const [to, setTo] = useState(() => dateInputValue(Date.now()));
   const [data, setData] = useState<ReportData | null>(null);
   const [error, setError] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [fileBusy, setFileBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   const custom = customRange(from, to);
-  const key = choice.kind === "preset" ? choice.id : `${from}|${to}`;
+  const key = `${choice.kind === "preset" ? choice.id : `${from}|${to}`}|${tagFilter}`;
   const keyRef = useRef(key);
   keyRef.current = key;
 
@@ -77,23 +89,57 @@ export function ReportsView(_props: ViewProps) {
     const range = choice.kind === "preset" ? presetRange(choice.id) : customRange(from, to);
     if (!range) return;
     try {
-      const [projects, entryTotals, byDay, days, apps, ruleProjects, windows] = await Promise.all([
+      const [projects, tags, entryTotals, byDay, days, apps, ruleProjects, windows] = await Promise.all([
         timeApi.projects(true),
-        timeApi.entrySummary(range.from, range.to),
-        timeApi.entrySummaryByDay(range.from, range.to),
-        timeApi.dailyTotals(range.from, range.to),
+        timeApi.tags(),
+        timeApi.entrySummary(range.from, range.to, tagFilter),
+        timeApi.entrySummaryByDay(range.from, range.to, tagFilter),
+        timeApi.dailyTotals(range.from, range.to, tagFilter),
         timeApi.activitySummary(range.from, range.to, "app"),
         timeApi.activitySummary(range.from, range.to, "project"),
         timeApi.activitySummary(range.from, range.to, "title"),
       ]);
       if (keyRef.current !== key) return;
-      setData({ key, range, projects, entryTotals, byDay, days, apps, ruleProjects, windows });
+      setData({ key, range, projects, tags, entryTotals, byDay, days, apps, ruleProjects, windows });
       setError("");
     } catch (e) {
       if (keyRef.current === key) setError(errorText(e));
     }
-  }, [choice, from, to, key]);
+  }, [choice, from, to, key, tagFilter]);
   useRefresh(load, REFRESH_MS);
+
+  /** The range shown, for the export. */
+  const shownRange = choice.kind === "preset" ? presetRange(choice.id) : custom;
+
+  const exportCsv = async () => {
+    if (!shownRange) return;
+    setFileBusy(true);
+    try {
+      const path = await pickSavePath(exportFileName(shownRange));
+      if (path === null) return;
+      const rows = await timeApi.exportCsv(shownRange.from, shownRange.to, path);
+      setNotice({ kind: "export", lines: [exportSummary(rows)], errors: [] });
+    } catch (e) {
+      setNotice({ kind: "error", lines: [`The export failed. ${errorText(e)}`], errors: [] });
+    } finally {
+      setFileBusy(false);
+    }
+  };
+
+  const importCsv = async () => {
+    setFileBusy(true);
+    try {
+      const path = await pickImportPath();
+      if (path === null) return;
+      const summary = importSummary(await timeApi.importCsv(path));
+      setNotice({ kind: "import", ...summary });
+      load();
+    } catch (e) {
+      setNotice({ kind: "error", lines: [`The import failed. ${errorText(e)}`], errors: [] });
+    } finally {
+      setFileBusy(false);
+    }
+  };
 
   const current = data?.key === key ? data : null;
 
@@ -190,6 +236,53 @@ export function ReportsView(_props: ViewProps) {
       </header>
 
       <div className="view-scroll">
+        <section className="report-tools" aria-label="Tag filter and CSV">
+          <TagFilter tags={current?.tags ?? data?.tags ?? []} value={tagFilter} onChange={setTagFilter} />
+          <div className="report-files">
+            <button type="button" className="soft-button small" data-action="export-csv" disabled={!shownRange || fileBusy} onClick={exportCsv}>
+              <Download size={14} />
+              <span>Export CSV</span>
+            </button>
+            <button type="button" className="soft-button small" data-action="import-csv" disabled={fileBusy} onClick={importCsv}>
+              <Upload size={14} />
+              <span>Import CSV</span>
+            </button>
+          </div>
+          <p className="report-help">
+            The file follows Toggl Track's import layout. To import it into Toggl, change the Email column to your account's address.
+          </p>
+          {tagFilter !== "" && (
+            <p className="report-help">Entry totals and days show only entries tagged {tagFilter}. Activity is not narrowed by tag.</p>
+          )}
+        </section>
+
+        {notice && (
+          <div className="notice" data-notice={notice.kind} role={notice.kind === "error" ? "alert" : "status"}>
+            <div className="notice-body">
+              {notice.lines.map((l) => (
+                <p key={l} className={notice.kind === "error" ? "error" : "notice-text"}>
+                  {l}
+                </p>
+              ))}
+              {notice.errors.length > 0 && (
+                <>
+                  <p className="notice-text">
+                    {notice.errors.length === 1 ? "1 row could not be read and was skipped:" : `${notice.errors.length} rows could not be read and were skipped:`}
+                  </p>
+                  <ul className="notice-errors">
+                    {notice.errors.map((e) => (
+                      <li key={e}>{e}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+            <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setNotice(null)}>
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
         {error && (
           <div className="banner" role="alert">
             <span>The report could not be read. {error}</span>
@@ -209,7 +302,16 @@ export function ReportsView(_props: ViewProps) {
         ) : nothing ? (
           <div className="empty" data-report="empty">
             <h2>Nothing in this range</h2>
-            <p>No activity was recorded and no time was entered from {formatRange(current.range)}.</p>
+            <p>
+              {tagFilter !== ""
+                ? `No time tagged ${tagFilter} was entered from ${formatRange(current.range)}.`
+                : `No activity was recorded and no time was entered from ${formatRange(current.range)}.`}
+            </p>
+            {tagFilter !== "" && (
+              <button type="button" className="soft-button" onClick={() => setTagFilter("")}>
+                Show every entry
+              </button>
+            )}
           </div>
         ) : (
           <>

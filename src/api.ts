@@ -126,7 +126,7 @@ export type RecorderCommand =
   | "exit";
 
 // Unit tests import this module without a window.
-const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 /** Run a backend command; in the browser preview during development, its sample counterpart. */
 export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {

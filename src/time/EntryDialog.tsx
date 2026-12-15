@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { type Entry, type EntryPatch, type Project, USER, timeApi } from "./api";
+import { type Entry, type EntryPatch, type Project, type Tag, USER, timeApi } from "./api";
 import { timeInputValue, withTime } from "./logic";
 import { Dialog, ProjectSelect, errorText } from "./parts";
+import { TagInput } from "./TagInput";
 
 export type EntryDraft =
   /** A new entry of the user on the day of `start`. */
@@ -11,12 +12,13 @@ export type EntryDraft =
 interface Props {
   draft: EntryDraft;
   projects: Project[];
+  allTags: Tag[];
   onSaved: () => void;
   onClose: () => void;
 }
 
 /** Add an entry for a past period, or change the times, project and description of one. */
-export function EntryDialog({ draft, projects, onSaved, onClose }: Props) {
+export function EntryDialog({ draft, projects, allTags, onSaved, onClose }: Props) {
   const entry = draft.kind === "edit" ? draft.entry : null;
   const startTs = entry ? entry.start_ts : draft.kind === "add" ? draft.start : 0;
   const endTs = entry ? entry.end_ts : draft.kind === "add" ? draft.end : null;
@@ -24,6 +26,7 @@ export function EntryDialog({ draft, projects, onSaved, onClose }: Props) {
   const [end, setEnd] = useState(endTs === null ? "" : timeInputValue(endTs));
   const [project, setProject] = useState<number | null>(entry ? entry.project_id : draft.kind === "add" ? draft.projectId : null);
   const [description, setDescription] = useState(entry?.description ?? "");
+  const [tags, setTags] = useState<string[]>(entry?.tags ?? []);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const running = entry !== null && entry.end_ts === null;
@@ -49,9 +52,10 @@ export function EntryDialog({ draft, projects, onSaved, onClose }: Props) {
         if (newEnd !== null && newEnd !== entry.end_ts) patch.end_ts = newEnd;
         if (description.trim() !== entry.description) patch.description = description.trim();
         if (project !== entry.project_id) patch.project_id = project;
+        if (tags.join("\n") !== entry.tags.join("\n")) patch.tags = tags;
         if (Object.keys(patch).length > 0) await timeApi.entryUpdate(entry.id, patch);
       } else {
-        await timeApi.entryAdd(newStart, newEnd as number, project, description.trim());
+        await timeApi.entryAdd(newStart, newEnd as number, project, description.trim(), tags);
       }
       onSaved();
       onClose();
@@ -107,6 +111,10 @@ export function EntryDialog({ draft, projects, onSaved, onClose }: Props) {
         <span>Description</span>
         <input type="text" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
       </label>
+      <div className="field">
+        <span>Tags</span>
+        <TagInput tags={tags} all={allTags} onChange={setTags} label="Tags" />
+      </div>
     </Dialog>
   );
 }
