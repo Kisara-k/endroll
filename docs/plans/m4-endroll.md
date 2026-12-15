@@ -163,7 +163,7 @@ spike on whether the monotonic clock counts sleep (both guards are cheap, so the
 
 ## Tasks
 - [x] T0 Rename (6688d1f).
-- [ ] T1 Foundations: `end-countdown` crate, settings, paths, pipe types, this plan. Done when
+- [x] T1 Foundations (a2846f3): `end-countdown` crate, settings, paths, pipe types, this plan. Done when
   `pnpm verify` passes.
 - [ ] T2 Recorder, countdowns: host, tray icon, countdown menu, notification, countdown shortcut,
   away detection and `ResolveAway` without discard. Verify: `cargo test -p end-recorder`, AC20.
@@ -191,6 +191,9 @@ manifest and reports it. Worktrees are created by hand under `.claude/worktrees/
 
 | Dispatch | Base commit | Worker | Tasks | Branch |
 |---|---|---|---|---|
+| wave 1 | a2846f34d6ebb510f1609ed0ca89893cd290bf36 | recorder | T2 (owns `crates/recorder`) | `feat/m4-recorder` |
+| wave 1 | a2846f34d6ebb510f1609ed0ca89893cd290bf36 | time | T3 (owns `crates/time`, `crates/cli`) | `feat/m4-time` |
+| wave 1 | a2846f34d6ebb510f1609ed0ca89893cd290bf36 | viewer | T4 (owns `src`, `src-tauri`, `index.html`) | `feat/m4-viewer` |
 
 ## Verification map
 | Criterion | Check |
