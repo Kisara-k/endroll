@@ -118,6 +118,41 @@ fn one_shot_calls_round_trip_through_the_time_record() {
 }
 
 #[test]
+fn tags_and_continue_work_one_shot_and_countdowns_need_the_recorder() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let added = call(
+        home,
+        "entry_add",
+        json!({
+            "owner": "user",
+            "start": now_ms() - 2 * HOUR,
+            "end": now_ms() - HOUR,
+            "description": "Design",
+            "tags": ["deep", "ui"],
+        }),
+    );
+    assert_eq!(added["entry"]["tags"], json!(["deep", "ui"]));
+    let id = added["entry"]["id"].as_i64().unwrap();
+    let continued = call(home, "entry_continue", json!({ "id": id }));
+    assert_eq!(continued["timer"]["description"], "Design");
+    assert_eq!(continued["timer"]["tags"], json!(["deep", "ui"]));
+    assert_eq!(call(home, "tags_list", json!({}))["count"], 2);
+    let report = call(home, "report", json!({ "tag": "UI" }));
+    assert_eq!(report["tag"], "UI");
+
+    // The status says that there are no countdowns to see; the countdown tools say why.
+    let status = call(home, "status", json!({}));
+    assert_eq!(status["countdowns"], Value::Null);
+    assert_eq!(status["away"], Value::Null);
+    let message = call_error(home, "countdown_list", json!({}));
+    assert_eq!(
+        message,
+        "The Endroll recorder is not running; countdowns need it."
+    );
+}
+
+#[test]
 fn the_agent_name_comes_from_the_option_the_environment_or_the_argument() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
@@ -212,7 +247,7 @@ fn the_registry_and_the_help_are_printed() {
     assert_eq!(outcome.code, 0);
     let listed = outcome.json();
     let tools = listed["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 17);
+    assert_eq!(tools.len(), 23);
     for tool in tools {
         assert!(tool["name"].is_string());
         assert!(tool["description"].as_str().unwrap().len() > 40);
@@ -500,7 +535,7 @@ fn an_mcp_session_lists_the_tools_and_runs_them() {
 
     let listed = session.request(2, "tools/list", json!({}));
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 17);
+    assert_eq!(tools.len(), 23);
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     for name in [
         "status",
@@ -509,6 +544,12 @@ fn an_mcp_session_lists_the_tools_and_runs_them() {
         "entry_add",
         "report",
         "suggest_entries",
+        "entry_continue",
+        "tags_list",
+        "countdown_list",
+        "countdown_add",
+        "countdown_control",
+        "countdown_remove",
     ] {
         assert!(names.contains(&name), "{name}");
     }

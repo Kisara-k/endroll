@@ -20,6 +20,24 @@ fn project_json(p: &Project) -> Value {
     Value::Object(out)
 }
 
+pub(super) const TAGS_LIST: Tool = Tool {
+    name: "tags_list",
+    description: "List the tags that time entries carry, with the number of entries of each. Tags are created by use: give `tags` to timer_start, entry_add or entry_update. Use it to reuse an existing spelling before tagging. Example: {}",
+    read_only: true,
+    schema: || schema(vec![], &[]),
+    run: tags_list,
+};
+
+fn tags_list(ctx: &Ctx, _args: &Args) -> ToolResult {
+    let tags: Vec<Value> = ctx
+        .db()?
+        .tags()?
+        .iter()
+        .map(|t| json!({ "id": t.id, "name": t.name, "entries": t.entries }))
+        .collect();
+    Ok(json!({ "count": tags.len(), "tags": tags }))
+}
+
 pub(super) const PROJECTS_LIST: Tool = Tool {
     name: "projects_list",
     description: "List the projects that time entries and rules refer to, with id, name, color and whether they are archived. Use it to pick the right project name before logging time. Archived projects are left out unless include_archived is true. Example: {}",
