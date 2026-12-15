@@ -78,7 +78,7 @@ export function TopBar(p: Props) {
         <span className="brand-icon" aria-hidden="true">
           <History size={22} />
         </span>
-        <h1>Chronicle</h1>
+        <h1>Endroll</h1>
       </div>
 
       <nav className="segmented" aria-label="Views">

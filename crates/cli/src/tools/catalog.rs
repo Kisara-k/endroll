@@ -1,7 +1,7 @@
 //! Projects and rules.
 
-use ch_core::settings::Settings;
-use ch_time::{NewRule, Project, ProjectPatch, Rule, RuleField};
+use end_core::settings::Settings;
+use end_time::{NewRule, Project, ProjectPatch, Rule, RuleField};
 use serde_json::{Value, json};
 
 use super::{
@@ -111,7 +111,7 @@ fn project_update(ctx: &Ctx, args: &Args) -> ToolResult {
 
 // ---------------------------------------------------------------------------------------------
 
-const TITLES_OFF: &str = "Rules on window titles are not listed because window titles are not shared with agents. The user can turn that on in Chronicle's settings.";
+const TITLES_OFF: &str = "Rules on window titles are not listed because window titles are not shared with agents. The user can turn that on in Endroll's settings.";
 
 /// Whether an agent may see a rule.
 ///
@@ -173,7 +173,7 @@ fn rules_list(ctx: &Ctx, _args: &Args) -> ToolResult {
 
 pub(super) const RULE_CREATE: Tool = Tool {
     name: "rule_create",
-    description: "Create a rule that assigns recorded activity to a project: when the pattern is part of the application's name (field \"app\", the default: executable name like code.exe or display name) or of the window title (field \"title\"), ignoring case. Lower priority numbers are tried first. Title rules can be created only when the user shares window titles with agents. Create rules when the user asks for them. Example: {\"project\": \"Chronicle\", \"field\": \"app\", \"pattern\": \"code.exe\"}",
+    description: "Create a rule that assigns recorded activity to a project: when the pattern is part of the application's name (field \"app\", the default: executable name like code.exe or display name) or of the window title (field \"title\"), ignoring case. Lower priority numbers are tried first. Title rules can be created only when the user shares window titles with agents. Create rules when the user asks for them. Example: {\"project\": \"Endroll\", \"field\": \"app\", \"pattern\": \"code.exe\"}",
     read_only: false,
     schema: || {
         schema(
@@ -219,7 +219,7 @@ fn rule_create(ctx: &Ctx, args: &Args) -> ToolResult {
     };
     if field == RuleField::Title && !settings.agent_window_titles {
         return fail(
-            "rules on window titles cannot be created because window titles are not shared with agents; the user can turn that on in Chronicle's settings, or use field \"app\"",
+            "rules on window titles cannot be created because window titles are not shared with agents; the user can turn that on in Endroll's settings, or use field \"app\"",
         );
     }
     let pattern = req_str(args, "pattern")?.to_string();
@@ -278,7 +278,7 @@ mod tests {
         assert_eq!(made["project"]["created_ts"], home.now);
         home.call(
             "project_create",
-            json!({ "name": "Chronicle", "color": "#112233" }),
+            json!({ "name": "Endroll", "color": "#112233" }),
         )
         .unwrap();
 
@@ -300,7 +300,7 @@ mod tests {
 
         let open = home.call("projects_list", json!({})).unwrap();
         assert_eq!(open["count"], 1);
-        assert_eq!(open["projects"][0]["name"], "Chronicle");
+        assert_eq!(open["projects"][0]["name"], "Endroll");
         assert_eq!(open["projects"][0]["color"], "#112233");
         let all = home
             .call("projects_list", json!({ "include_archived": true }))
@@ -315,7 +315,7 @@ mod tests {
             "{err}"
         );
         let err = home
-            .call("project_update", json!({ "project": "Chronicle" }))
+            .call("project_update", json!({ "project": "Endroll" }))
             .unwrap_err();
         assert!(err.0.contains("nothing to change"), "{err}");
     }
@@ -323,20 +323,20 @@ mod tests {
     #[test]
     fn rules_are_created_listed_in_order_and_deleted() {
         let home = Home::new();
-        home.call("project_create", json!({ "name": "Chronicle" }))
+        home.call("project_create", json!({ "name": "Endroll" }))
             .unwrap();
         let late = home
             .call(
                 "rule_create",
-                json!({ "project": "Chronicle", "pattern": "code.exe", "priority": 5 }),
+                json!({ "project": "Endroll", "pattern": "code.exe", "priority": 5 }),
             )
             .unwrap();
         assert_eq!(late["rule"]["field"], "app");
-        assert_eq!(late["rule"]["project"], "Chronicle");
+        assert_eq!(late["rule"]["project"], "Endroll");
         assert_eq!(late["rule"]["enabled"], true);
         home.call(
             "rule_create",
-            json!({ "project": "Chronicle", "field": "app", "pattern": "terminal", "enabled": false }),
+            json!({ "project": "Endroll", "field": "app", "pattern": "terminal", "enabled": false }),
         )
         .unwrap();
 
@@ -361,14 +361,14 @@ mod tests {
         let err = home
             .call(
                 "rule_create",
-                json!({ "project": "Chronicle", "pattern": " " }),
+                json!({ "project": "Endroll", "pattern": " " }),
             )
             .unwrap_err();
         assert!(!err.0.is_empty());
         let err = home
             .call(
                 "rule_create",
-                json!({ "project": "Chronicle", "pattern": "x", "field": "url" }),
+                json!({ "project": "Endroll", "pattern": "x", "field": "url" }),
             )
             .unwrap_err();
         assert!(err.0.contains("\"app\" or \"title\""), "{err}");
@@ -378,7 +378,7 @@ mod tests {
     fn title_rules_are_hidden_and_not_creatable_while_titles_are_not_shared() {
         let home = Home::new();
         let db = home.db();
-        let p = db.project_create("Chronicle", None, home.now).unwrap();
+        let p = db.project_create("Endroll", None, home.now).unwrap();
         db.rule_create(&NewRule {
             project_id: p.id,
             field: RuleField::Title,
@@ -389,7 +389,7 @@ mod tests {
         .unwrap();
         home.call(
             "rule_create",
-            json!({ "project": "Chronicle", "pattern": "code" }),
+            json!({ "project": "Endroll", "pattern": "code" }),
         )
         .unwrap();
 
@@ -402,7 +402,7 @@ mod tests {
         let err = home
             .call(
                 "rule_create",
-                json!({ "project": "Chronicle", "field": "title", "pattern": "invoice" }),
+                json!({ "project": "Endroll", "field": "title", "pattern": "invoice" }),
             )
             .unwrap_err();
         assert!(err.0.contains("not shared with agents"), "{err}");
@@ -417,7 +417,7 @@ mod tests {
         let made = home
             .call(
                 "rule_create",
-                json!({ "project": "Chronicle", "field": "title", "pattern": "invoice" }),
+                json!({ "project": "Endroll", "field": "title", "pattern": "invoice" }),
             )
             .unwrap();
         assert_eq!(made["rule"]["field"], "title");

@@ -79,9 +79,9 @@ impl TimeDb {
         Self::open_with(path, MIGRATIONS)
     }
 
-    /// Open the database at its standard place, [`ch_core::paths::time_db_path`].
+    /// Open the database at its standard place, [`end_core::paths::time_db_path`].
     pub fn open_default() -> Result<Self> {
-        Self::open(&ch_core::paths::time_db_path())
+        Self::open(&end_core::paths::time_db_path())
     }
 
     pub(crate) fn open_with(path: &Path, migrations: &[&str]) -> Result<Self> {
@@ -117,8 +117,8 @@ fn user_version(conn: &Connection) -> Result<i64> {
 fn check_version(found: i64, target: i64) -> Result<()> {
     if found > target {
         return invalid(format!(
-            "the time record was written by a newer version of Chronicle (format {found}, this \
-             version reads up to {target}); update Chronicle to open it"
+            "the time record was written by a newer version of Endroll (format {found}, this \
+             version reads up to {target}); update Endroll to open it"
         ));
     }
     if found < 0 {
@@ -223,7 +223,7 @@ mod tests {
     fn reopening_keeps_the_data() {
         let (dir, db) = open();
         let path = dir.path().join("time.db");
-        let p = db.project_create("Chronicle", None, T0).unwrap();
+        let p = db.project_create("Endroll", None, T0).unwrap();
         let e = db
             .entry_add(
                 &NewEntry {
@@ -274,7 +274,7 @@ mod tests {
         // step, once, and keep what is there.
         let (dir, db) = open();
         let path = dir.path().join("time.db");
-        let p = db.project_create("Chronicle", None, T0).unwrap();
+        let p = db.project_create("Endroll", None, T0).unwrap();
         drop(db);
 
         let mut next: Vec<&str> = MIGRATIONS.to_vec();

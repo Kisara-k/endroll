@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
-use ch_core::Settings;
-use ch_time::{NewSpan, TimeDb};
+use end_core::Settings;
+use end_time::{NewSpan, TimeDb};
 
 use crate::capture::{Foreground, ForegroundReader};
 use crate::log::log;
@@ -43,7 +43,7 @@ pub struct Tracking<R, O> {
 impl<R, O> Tracking<R, O>
 where
     R: FnMut() -> Foreground,
-    O: FnMut() -> ch_time::Result<TimeDb>,
+    O: FnMut() -> end_time::Result<TimeDb>,
 {
     pub fn new(shared: Arc<Shared>, read: R, open: O) -> Self {
         let settings = shared.settings();
@@ -181,7 +181,7 @@ where
     }
 
     fn open_period(&mut self, span: NewSpan, end_ts: i64) {
-        let day = ch_core::storage::day_of(span.start_ts);
+        let day = end_core::storage::day_of(span.start_ts);
         if self.pruned_day != Some(day) {
             self.prune(span.start_ts);
         }
@@ -228,7 +228,7 @@ where
         match db.span_touch(id, end_ts) {
             Ok(()) => self.last_error = None,
             // The row is gone (retention, or the user deleted it): write the period again.
-            Err(ch_time::Error::NotFound) => {
+            Err(end_time::Error::NotFound) => {
                 self.row = None;
                 if self.insert_current()
                     && let (Some(db), Some(id)) = (&self.db, self.row)
@@ -244,7 +244,7 @@ where
     /// Delete periods older than the retention setting. Runs when the database is opened and
     /// when a period opens on a new local day.
     fn prune(&mut self, now: i64) {
-        self.pruned_day = Some(ch_core::storage::day_of(now));
+        self.pruned_day = Some(end_core::storage::day_of(now));
         let days = i64::from(self.settings.activity_retention_days);
         let Some(db) = &self.db else {
             return;
@@ -274,11 +274,11 @@ where
 pub fn run(rx: Receiver<TrackMsg>, shared: Arc<Shared>) {
     let mut reader = ForegroundReader::default();
     let mut tracking = Tracking::new(shared, move || reader.read(), TimeDb::open_default);
-    tracking.start(ch_core::now_ms());
+    tracking.start(end_core::now_ms());
     loop {
         let msg = match tracking.next_wake() {
             Some(at) => {
-                let wait = Duration::from_millis((at - ch_core::now_ms()).max(0) as u64);
+                let wait = Duration::from_millis((at - end_core::now_ms()).max(0) as u64);
                 match rx.recv_timeout(wait) {
                     Ok(msg) => Some(msg),
                     Err(RecvTimeoutError::Timeout) => None,
@@ -288,7 +288,7 @@ pub fn run(rx: Receiver<TrackMsg>, shared: Arc<Shared>) {
             None => Some(rx.recv().unwrap_or(TrackMsg::Shutdown)),
         };
         let stop = matches!(msg, Some(TrackMsg::Shutdown));
-        tracking.step(msg, ch_core::now_ms());
+        tracking.step(msg, end_core::now_ms());
         if stop {
             return;
         }
@@ -303,7 +303,7 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::sync::mpsc::Receiver;
 
-    use ch_time::Span;
+    use end_time::Span;
 
     use crate::shared::{Msg, testutil};
 
@@ -318,7 +318,7 @@ mod tests {
     }
 
     type Reader = Box<dyn FnMut() -> Foreground>;
-    type Opener = Box<dyn FnMut() -> ch_time::Result<TimeDb>>;
+    type Opener = Box<dyn FnMut() -> end_time::Result<TimeDb>>;
 
     struct Rig {
         dir: tempfile::TempDir,
@@ -356,15 +356,17 @@ mod tests {
                 move || {
                     opens.set(opens.get() + 1);
                     if broken.get() {
-                        Err(ch_time::Error::Invalid("written by a newer version".into()))
+                        Err(end_time::Error::Invalid(
+                            "written by a newer version".into(),
+                        ))
                     } else {
                         TimeDb::open(&path)
                     }
                 }
             });
             let tracking = Tracking::new(shared.clone(), read, open);
-            let today = ch_core::storage::day_of(ch_core::now_ms());
-            let t0 = ch_time::local_day_range(today).0 + 12 * 3600 * S;
+            let today = end_core::storage::day_of(end_core::now_ms());
+            let t0 = end_time::local_day_range(today).0 + 12 * 3600 * S;
             Self {
                 dir,
                 shared,
@@ -491,7 +493,7 @@ mod tests {
                 spans[0].app_name.as_str(),
                 spans[0].title.as_str()
             ),
-            (ch_time::EXCLUDED_APP, ch_time::EXCLUDED_NAME, "")
+            (end_time::EXCLUDED_APP, end_time::EXCLUDED_NAME, "")
         );
     }
 
@@ -564,7 +566,7 @@ mod tests {
             rig.rows(),
             vec![
                 row(0, 20, "editor.exe", "notes.txt"),
-                row(20, 40, ch_time::EXCLUDED_APP, "")
+                row(20, 40, end_time::EXCLUDED_APP, "")
             ]
         );
     }

@@ -1,5 +1,5 @@
-//! The built `chronicle-cli` driven from outside: one-shot commands and an MCP session over
-//! standard input and output. Every child process gets its own temporary `CHRONICLE_HOME`, so
+//! The built `endroll-cli` driven from outside: one-shot commands and an MCP session over
+//! standard input and output. Every child process gets its own temporary `ENDROLL_HOME`, so
 //! neither the real time record nor a running recorder is touched.
 
 use std::io::{BufRead, BufReader, Write};
@@ -8,18 +8,18 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ch_core::settings::Settings;
-use ch_time::{NewSpan, TimeDb};
+use end_core::settings::Settings;
+use end_time::{NewSpan, TimeDb};
 use serde_json::{Value, json};
 
 const MIN: i64 = 60_000;
 const HOUR: i64 = 60 * MIN;
 
 fn cli(home: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_chronicle-cli"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_endroll-cli"));
     command
-        .env("CHRONICLE_HOME", home)
-        .env_remove("CHRONICLE_AGENT");
+        .env("ENDROLL_HOME", home)
+        .env_remove("ENDROLL_AGENT");
     command
 }
 
@@ -46,7 +46,7 @@ fn run(mut command: Command) -> Outcome {
     }
 }
 
-/// `chronicle-cli call <tool> <arguments>`, expected to succeed.
+/// `endroll-cli call <tool> <arguments>`, expected to succeed.
 fn call(home: &Path, tool: &str, arguments: Value) -> Value {
     let mut command = cli(home);
     command.args(["call", tool, &arguments.to_string()]);
@@ -55,7 +55,7 @@ fn call(home: &Path, tool: &str, arguments: Value) -> Value {
     outcome.json()
 }
 
-/// `chronicle-cli call <tool> <arguments>`, expected to fail: the message.
+/// `endroll-cli call <tool> <arguments>`, expected to fail: the message.
 fn call_error(home: &Path, tool: &str, arguments: Value) -> String {
     let mut command = cli(home);
     command.args(["call", tool, &arguments.to_string()]);
@@ -125,7 +125,7 @@ fn the_agent_name_comes_from_the_option_the_environment_or_the_argument() {
 
     let message = call_error(home, "entry_add", entry.clone());
     assert!(
-        message.contains("--agent") && message.contains("CHRONICLE_AGENT"),
+        message.contains("--agent") && message.contains("ENDROLL_AGENT"),
         "{message}"
     );
 
@@ -138,7 +138,7 @@ fn the_agent_name_comes_from_the_option_the_environment_or_the_argument() {
 
     let mut command = cli(home);
     command
-        .env("CHRONICLE_AGENT", "envbot")
+        .env("ENDROLL_AGENT", "envbot")
         .args(["call", "entry_add", &entry.to_string()]);
     let by_env = run(command);
     assert_eq!(by_env.json()["entry"]["owner"], "envbot");
@@ -223,7 +223,7 @@ fn the_registry_and_the_help_are_printed() {
     command.arg("--help");
     let help = run(command);
     assert_eq!(help.code, 0);
-    for word in ["mcp", "call <tool>", "tools", "--agent", "CHRONICLE_AGENT"] {
+    for word in ["mcp", "call <tool>", "tools", "--agent", "ENDROLL_AGENT"] {
         assert!(help.stdout.contains(word), "{word}");
     }
 
@@ -488,7 +488,7 @@ fn an_mcp_session_lists_the_tools_and_runs_them() {
 
     let init = initialize(&mut session, "test-client");
     assert!(init.get("error").is_none(), "{init}");
-    assert_eq!(init["result"]["serverInfo"]["name"], "chronicle-cli");
+    assert_eq!(init["result"]["serverInfo"]["name"], "endroll-cli");
     assert!(init["result"]["protocolVersion"].is_string());
     assert!(init["result"]["capabilities"]["tools"].is_object());
     assert!(

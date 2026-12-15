@@ -1,6 +1,6 @@
 [package]
-name = "ch-core"
-description = "Chronicle shared core: settings, scheduler, archive storage, control protocol"
+name = "end-core"
+description = "Endroll shared core: settings, scheduler, archive storage, control protocol"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

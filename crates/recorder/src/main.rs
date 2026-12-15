@@ -1,9 +1,9 @@
 ﻿// No console window.
 #![windows_subsystem = "windows"]
 
-use ch_core::ipc::{self, Request};
+use end_core::ipc::{self, Request};
 
-/// `chronicle.exe` starts the recorder (and opens the viewer).
+/// `endroll.exe` starts the recorder (and opens the viewer).
 /// `--background` starts it without the viewer (used by "Start with Windows").
 /// `--pause`, `--resume` and `--exit` control a recorder that is already running.
 fn main() {
@@ -19,5 +19,5 @@ fn main() {
     if let Some((_, request)) = command {
         std::process::exit(if ipc::send(request).is_ok() { 0 } else { 1 });
     }
-    ch_recorder::app::run(has("--background"));
+    end_recorder::app::run(has("--background"));
 }

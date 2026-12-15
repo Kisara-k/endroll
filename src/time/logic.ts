@@ -203,7 +203,7 @@ export function place(start: number, end: number, axis: Range): Placement | null
 
 // Colors.
 
-/** Fixed colors a project can have; the same list as `ch_time::PALETTE`. */
+/** Fixed colors a project can have; the same list as `end_time::PALETTE`. */
 export const PALETTE = [
   "#4f8cff", "#34c38f", "#f1b44c", "#f46a6a", "#a78bfa",
   "#22b8cf", "#f783ac", "#94d82d", "#ff922b", "#868e96",

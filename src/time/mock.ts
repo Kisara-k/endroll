@@ -30,9 +30,9 @@ const APPS: { app: string; name: string; titles: string[] }[] = [
     app: "code.exe",
     name: "Visual Studio Code",
     titles: [
-      "tracker.rs - chronicle - Visual Studio Code",
-      "TimeView.tsx - chronicle - Visual Studio Code",
-      "styles.css - chronicle - Visual Studio Code",
+      "tracker.rs - endroll - Visual Studio Code",
+      "TimeView.tsx - endroll - Visual Studio Code",
+      "styles.css - endroll - Visual Studio Code",
     ],
   },
   {
@@ -92,7 +92,7 @@ function addEntry(start: number, end: number | null, project: number | null, des
 function seed() {
   const created = startedAt - 40 * 24 * 60 * MIN;
   projects = [
-    { id: 1, name: "Chronicle", color: PALETTE[1], archived: false, created_ts: created },
+    { id: 1, name: "Endroll", color: PALETTE[1], archived: false, created_ts: created },
     { id: 2, name: "Client website", color: PALETTE[0], archived: false, created_ts: created },
     { id: 3, name: "Admin", color: PALETTE[2], archived: false, created_ts: created },
     { id: 4, name: "Research", color: PALETTE[4], archived: false, created_ts: created },

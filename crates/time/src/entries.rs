@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn starting_a_timer_stops_the_same_owners_running_entry() {
         let (_d, db) = open();
-        let p = db.project_create("Chronicle", None, T0).unwrap();
+        let p = db.project_create("Endroll", None, T0).unwrap();
         let first = db
             .timer_start(
                 &NewTimer {
@@ -462,7 +462,7 @@ mod tests {
     #[test]
     fn a_patch_changes_times_description_and_project_but_cannot_clear_an_end() {
         let (_d, db) = open();
-        let p = db.project_create("Chronicle", None, T0).unwrap();
+        let p = db.project_create("Endroll", None, T0).unwrap();
         let e = entry(&db, T0, T0 + HOUR, USER, None);
 
         let patched = db

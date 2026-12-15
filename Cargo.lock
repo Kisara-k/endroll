@@ -450,73 +450,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
-name = "ch-cli"
-version = "0.1.0"
-dependencies = [
- "ch-core",
- "ch-time",
- "chrono",
- "rmcp",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "ch-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "ch-recorder"
-version = "0.1.0"
-dependencies = [
- "ch-core",
- "ch-time",
- "jpeg-encoder",
- "libwebp-sys",
- "serde_json",
- "tempfile",
- "windows-sys 0.59.0",
- "winresource",
- "xxhash-rust",
-]
-
-[[package]]
-name = "ch-time"
-version = "0.1.0"
-dependencies = [
- "ch-core",
- "chrono",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "chronicle-viewer"
-version = "0.1.0"
-dependencies = [
- "ch-core",
- "ch-time",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-single-instance",
- "tempfile",
- "windows-sys 0.59.0",
-]
-
-[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -902,10 +835,77 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ef6b89e5b37196644d8796de5268852ff179b44e96276cf4290264843743bb7"
 
 [[package]]
+name = "end-cli"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "end-core",
+ "end-time",
+ "rmcp",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "end-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "end-recorder"
+version = "0.1.0"
+dependencies = [
+ "end-core",
+ "end-time",
+ "jpeg-encoder",
+ "libwebp-sys",
+ "serde_json",
+ "tempfile",
+ "windows-sys 0.59.0",
+ "winresource",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "end-time"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "end-core",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
+
+[[package]]
+name = "endroll-viewer"
+version = "0.1.0"
+dependencies = [
+ "end-core",
+ "end-time",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-single-instance",
+ "tempfile",
+ "windows-sys 0.59.0",
+]
 
 [[package]]
 name = "enumflags2"

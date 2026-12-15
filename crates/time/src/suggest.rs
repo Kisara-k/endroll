@@ -141,10 +141,10 @@ mod tests {
     /// Rules: the editor and titles naming the project belong to `code`, Slack to `chat`.
     fn setup() -> Setup {
         let (dir, db) = open();
-        let code = db.project_create("Chronicle", None, T0).unwrap().id;
+        let code = db.project_create("Endroll", None, T0).unwrap().id;
         let chat = db.project_create("Chat", None, T0).unwrap().id;
         rule(&db, code, RuleField::App, "code", 0);
-        rule(&db, code, RuleField::Title, "chronicle", 0);
+        rule(&db, code, RuleField::Title, "endroll", 0);
         rule(&db, chat, RuleField::App, "slack", 0);
         Setup {
             _dir: dir,
@@ -170,7 +170,7 @@ mod tests {
             T0 + 13 * MIN,
             T0 + 15 * MIN,
             "firefox.exe",
-            "Chronicle docs",
+            "Endroll docs",
         );
         // Exactly five minutes away: still merged.
         span(&s.db, T0 + 20 * MIN, T0 + 40 * MIN, "code.exe", "lib.rs");

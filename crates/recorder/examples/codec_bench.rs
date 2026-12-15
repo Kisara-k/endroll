@@ -1,14 +1,14 @@
 //! Codec comparison on the current screen: encode time and size for WebP settings and for
 //! JPEG 4:4:4. Run with a representative window in front:
 //!
-//!     cargo run --release -p ch-recorder --example codec_bench
+//!     cargo run --release -p end-recorder --example codec_bench
 //!
 //! The result that fixed the choice is recorded in docs/history.
 
 use std::time::Instant;
 
-use ch_core::CaptureScope;
-use ch_recorder::{capture, encode, win};
+use end_core::CaptureScope;
+use end_recorder::{capture, encode, win};
 
 fn time<T>(runs: u32, mut f: impl FnMut() -> T) -> (f64, T) {
     let mut best = f64::MAX;

@@ -1,15 +1,15 @@
-//! Tauri commands over the time record (`ch-time`): activity periods, projects, entries, timers,
+//! Tauri commands over the time record (`end-time`): activity periods, projects, entries, timers,
 //! rules, reports and suggestions. `src/time/api.ts` mirrors the commands and types here; change
 //! both together.
 //!
-//! The viewer acts for the person at the computer: its entries belong to [`ch_time::USER`] and
+//! The viewer acts for the person at the computer: its entries belong to [`end_time::USER`] and
 //! are created by `"viewer"`. The current time always comes from this side.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use ch_core::now_ms;
-use ch_time::{
+use end_core::now_ms;
+use end_time::{
     ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, Entry, EntryPatch, EntryTotal, Error,
     NewEntry, NewRule, NewTimer, OwnerFilter, Project, ProjectPatch, Rule, RulePatch, Span,
     SuggestOptions, Suggestion, TimeDb, USER, match_activity,
@@ -39,7 +39,7 @@ impl TimeState {
 
     /// Run `f` on the time record. A database or file error drops the connection, so the next
     /// call opens a new one.
-    fn with<T>(&self, f: impl FnOnce(&TimeDb) -> ch_time::Result<T>) -> Result<T, String> {
+    fn with<T>(&self, f: impl FnOnce(&TimeDb) -> end_time::Result<T>) -> Result<T, String> {
         let mut slot = self.db.lock().unwrap_or_else(|e| e.into_inner());
         if slot.is_none() {
             let opened = match &self.path {
@@ -276,7 +276,7 @@ pub fn time_suggestions(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ch_time::{NewSpan, RuleField};
+    use end_time::{NewSpan, RuleField};
 
     fn state() -> (tempfile::TempDir, TimeState) {
         let dir = tempfile::tempdir().unwrap();

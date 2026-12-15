@@ -55,7 +55,7 @@ fn local_date(ts: i64) -> NaiveDate {
 /// `[start, end)` of a local date.
 fn day_range(date: NaiveDate) -> Range {
     let day = date.year().max(0) as u32 * 10_000 + date.month() * 100 + date.day();
-    let (from, to) = ch_time::local_day_range(day);
+    let (from, to) = end_time::local_day_range(day);
     Range { from, to }
 }
 

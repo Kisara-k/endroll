@@ -212,10 +212,10 @@ mod tests {
         let (_d, db) = open();
         let p = db.project_create("P", None, T0).unwrap();
         let late = rule(&db, p.id, RuleField::App, "code", 5);
-        let first = rule(&db, p.id, RuleField::Title, " chronicle ", -1);
+        let first = rule(&db, p.id, RuleField::Title, " endroll ", -1);
         let tie_a = rule(&db, p.id, RuleField::App, "a", 2);
         let tie_b = rule(&db, p.id, RuleField::App, "b", 2);
-        assert_eq!(first.pattern, "chronicle");
+        assert_eq!(first.pattern, "endroll");
         assert_eq!(db.rules().unwrap(), vec![first, tie_a, tie_b, late]);
     }
 
@@ -300,13 +300,13 @@ mod tests {
     fn the_first_enabled_rule_in_priority_order_decides() {
         let rules = vec![
             mem(1, RuleField::App, "code", 5, true),
-            mem(2, RuleField::Title, "chronicle", 1, true),
-            mem(3, RuleField::Title, "chronicle", 0, false),
+            mem(2, RuleField::Title, "endroll", 1, true),
+            mem(3, RuleField::Title, "endroll", 0, false),
             mem(4, RuleField::App, "code", 1, true),
         ];
         // Rules 2 and 4 share the best priority among the enabled matches: the lower id wins.
         assert_eq!(
-            match_rule(&rules, "code.exe", "chronicle - main.rs").map(|r| r.id),
+            match_rule(&rules, "code.exe", "endroll - main.rs").map(|r| r.id),
             Some(2)
         );
         assert_eq!(
@@ -314,17 +314,17 @@ mod tests {
             Some(4)
         );
         assert_eq!(
-            match_rule(&rules, "firefox.exe", "Chronicle docs").map(|r| r.id),
+            match_rule(&rules, "firefox.exe", "Endroll docs").map(|r| r.id),
             Some(2)
         );
         assert_eq!(match_rule(&rules, "firefox.exe", "news"), None);
         // The order of the slice does not matter.
         let reversed: Vec<Rule> = rules.iter().rev().cloned().collect();
         assert_eq!(
-            match_rule(&reversed, "code.exe", "chronicle").map(|r| r.id),
+            match_rule(&reversed, "code.exe", "endroll").map(|r| r.id),
             Some(2)
         );
-        assert_eq!(match_rule(&[], "code.exe", "chronicle"), None);
+        assert_eq!(match_rule(&[], "code.exe", "endroll"), None);
     }
 
     #[test]

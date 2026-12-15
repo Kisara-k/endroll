@@ -43,7 +43,7 @@ fn local_midnight(date: NaiveDate) -> i64 {
 
 /// Day and end of day in the machine's time zone.
 pub(crate) fn local_day(ts: i64) -> (u32, i64) {
-    let day = ch_core::storage::day_of(ts);
+    let day = end_core::storage::day_of(ts);
     (day, local_day_range(day).1)
 }
 
@@ -126,18 +126,18 @@ mod tests {
 
     #[test]
     fn local_day_range_contains_exactly_the_times_of_that_day() {
-        let day = ch_core::storage::day_of(T0);
+        let day = end_core::storage::day_of(T0);
         let (start, end) = local_day_range(day);
         assert!(start <= T0 && T0 < end);
         let hours = (end - start) / HOUR;
         assert!((23..=25).contains(&hours), "{hours}");
-        assert_eq!(ch_core::storage::day_of(start), day);
-        assert_eq!(ch_core::storage::day_of(end - 1), day);
-        assert_ne!(ch_core::storage::day_of(end), day);
-        assert_ne!(ch_core::storage::day_of(start - 1), day);
+        assert_eq!(end_core::storage::day_of(start), day);
+        assert_eq!(end_core::storage::day_of(end - 1), day);
+        assert_ne!(end_core::storage::day_of(end), day);
+        assert_ne!(end_core::storage::day_of(start - 1), day);
         assert_eq!(local_day(T0), (day, end));
         // The next day starts where this one ends.
-        assert_eq!(local_day_range(ch_core::storage::day_of(end)).0, end);
+        assert_eq!(local_day_range(end_core::storage::day_of(end)).0, end);
     }
 
     #[test]

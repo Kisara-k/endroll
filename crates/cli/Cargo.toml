@@ -1,17 +1,17 @@
 [package]
-name = "ch-cli"
-description = "Chronicle agent access: MCP server and one-shot JSON commands over the time record"
+name = "end-cli"
+description = "Endroll agent access: MCP server and one-shot JSON commands over the time record"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "chronicle-cli"
+name = "endroll-cli"
 path = "src/main.rs"
 
 [dependencies]
-ch-core.workspace = true
-ch-time.workspace = true
+end-core.workspace = true
+end-time.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 # The official Rust MCP SDK. Only the server side and the stdio transport; the tool registry is

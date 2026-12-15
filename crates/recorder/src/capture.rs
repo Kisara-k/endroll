@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::ptr::null_mut;
 
-use ch_core::CaptureScope;
+use end_core::CaptureScope;
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, MAX_PATH, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection,

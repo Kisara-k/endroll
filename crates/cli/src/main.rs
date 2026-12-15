@@ -1,4 +1,4 @@
-//! `chronicle-cli`: the time record for agents, as an MCP server and as one-shot JSON commands.
+//! `endroll-cli`: the time record for agents, as an MCP server and as one-shot JSON commands.
 //!
 //! The tools are specified in `docs/plans/m3-time-tracking.md` and defined once, in `tools.rs`.
 //! This program works whether or not the recorder or the viewer is running, and it never opens
@@ -14,33 +14,33 @@ use serde_json::{Value, json};
 
 use tools::Ctx;
 
-const AGENT_ENV: &str = "CHRONICLE_AGENT";
+const AGENT_ENV: &str = "ENDROLL_AGENT";
 
 const USAGE: &str = "\
-chronicle-cli: the Chronicle time record for agents
+endroll-cli: the Endroll time record for agents
 
 Usage:
-  chronicle-cli [--agent <name>] mcp
+  endroll-cli [--agent <name>] mcp
       Serve the tools as a Model Context Protocol server over standard input and output.
-  chronicle-cli [--agent <name>] call <tool> [json-arguments]
+  endroll-cli [--agent <name>] call <tool> [json-arguments]
       Run one tool and print its JSON result. Exit code 0, or 1 with {\"error\": \"...\"}.
       Use - as the arguments to read them from standard input.
-  chronicle-cli tools
+  endroll-cli tools
       Print every tool with its description and input schema as JSON.
-  chronicle-cli --help | --version
+  endroll-cli --help | --version
 
 Options:
   --agent <name>   The agent's name: owner of its own entries (owner \"self\") and creator of
-                   what it adds. Default: the environment variable CHRONICLE_AGENT. Without
+                   what it adds. Default: the environment variable ENDROLL_AGENT. Without
                    either, entries are created as the MCP client's reported name or \"agent\",
                    and owner \"self\" needs the tool's \"agent\" argument.
 
 Examples:
-  chronicle-cli call status
-  chronicle-cli --agent codex call entry_add \"{\\\"owner\\\":\\\"self\\\",\\\"start\\\":\\\"09:00\\\",\\\"end\\\":\\\"now\\\"}\"
-  chronicle-cli call report \"{\\\"range\\\":\\\"this_week\\\"}\"
+  endroll-cli call status
+  endroll-cli --agent codex call entry_add \"{\\\"owner\\\":\\\"self\\\",\\\"start\\\":\\\"09:00\\\",\\\"end\\\":\\\"now\\\"}\"
+  endroll-cli call report \"{\\\"range\\\":\\\"this_week\\\"}\"
 
-The environment variable CHRONICLE_HOME moves the data directory (for tests).
+The environment variable ENDROLL_HOME moves the data directory (for tests).
 ";
 
 fn main() {
@@ -57,7 +57,7 @@ fn out(text: &str) {
 }
 
 fn usage_error(message: &str) -> i32 {
-    eprintln!("chronicle-cli: {message}\n\n{USAGE}");
+    eprintln!("endroll-cli: {message}\n\n{USAGE}");
     2
 }
 
@@ -72,7 +72,7 @@ fn run(args: Vec<String>) -> i32 {
                 return 0;
             }
             "--version" | "-V" if words.is_empty() => {
-                out(&format!("chronicle-cli {}", env!("CARGO_PKG_VERSION")));
+                out(&format!("endroll-cli {}", env!("CARGO_PKG_VERSION")));
                 return 0;
             }
             "--agent" => match args.next() {
@@ -95,7 +95,7 @@ fn run(args: Vec<String>) -> i32 {
         ["mcp"] => match mcp::serve(agent) {
             Ok(()) => 0,
             Err(e) => {
-                eprintln!("chronicle-cli: {e}");
+                eprintln!("endroll-cli: {e}");
                 1
             }
         },
@@ -125,7 +125,7 @@ fn call(agent: Option<String>, tool: &str, arguments: Option<&str>) -> i32 {
             0
         }
         Err(message) => {
-            eprintln!("chronicle-cli: {message}");
+            eprintln!("endroll-cli: {message}");
             out(&pretty(&json!({ "error": message })));
             1
         }

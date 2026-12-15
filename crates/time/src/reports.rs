@@ -281,7 +281,7 @@ mod tests {
             T0 + 10 * MIN,
             T0 + 15 * MIN,
             "firefox.exe",
-            "Chronicle docs",
+            "Endroll docs",
         );
         span(db, T0 + 15 * MIN, T0 + 30 * MIN, "code.exe", "lib.rs");
         span(db, T0 + 30 * MIN, T0 + 34 * MIN, "firefox.exe", "News");
@@ -356,7 +356,7 @@ mod tests {
                 ("code.exe\tlib.rs", "lib.rs", 15 * MIN),
                 ("code.exe\tmain.rs", "main.rs", 15 * MIN),
                 ("slack.exe\tgeneral", "general", 10 * MIN),
-                ("firefox.exe\tChronicle docs", "Chronicle docs", 5 * MIN),
+                ("firefox.exe\tEndroll docs", "Endroll docs", 5 * MIN),
                 ("firefox.exe\tNews", "News", 4 * MIN),
                 (EXCLUDED_APP, "(excluded)", 2 * MIN),
             ]
@@ -369,26 +369,26 @@ mod tests {
     fn activity_per_project_follows_the_rules_and_keeps_unmatched_time_apart() {
         let (_d, db) = open();
         activity(&db);
-        let chronicle = db.project_create("Chronicle", None, T0).unwrap();
+        let endroll = db.project_create("Endroll", None, T0).unwrap();
         let chat = db.project_create("Chat", None, T0).unwrap();
-        rule(&db, chronicle.id, RuleField::App, "code", 1);
-        rule(&db, chronicle.id, RuleField::Title, "chronicle", 1);
+        rule(&db, endroll.id, RuleField::App, "code", 1);
+        rule(&db, endroll.id, RuleField::Title, "endroll", 1);
         rule(&db, chat.id, RuleField::App, "Slack", 0);
         let totals = db
             .activity_summary(T0, T0 + HOUR, ActivityGroup::Project)
             .unwrap();
-        let chronicle_key = chronicle.id.to_string();
+        let endroll_key = endroll.id.to_string();
         let chat_key = chat.id.to_string();
         assert_eq!(
             brief(&totals),
             vec![
-                (chronicle_key.as_str(), "Chronicle", 35 * MIN),
+                (endroll_key.as_str(), "Endroll", 35 * MIN),
                 (chat_key.as_str(), "Chat", 10 * MIN),
                 // Firefox news and the unnamed period.
                 ("", "No project", 6 * MIN),
             ]
         );
-        assert_eq!(totals[0].project_id, Some(chronicle.id));
+        assert_eq!(totals[0].project_id, Some(endroll.id));
         assert_eq!(totals[2].project_id, None);
         assert!(totals.iter().all(|t| t.app.is_empty()));
     }
@@ -603,9 +603,9 @@ mod tests {
     #[test]
     fn the_public_reports_use_the_local_days_of_this_machine() {
         let (_d, db) = open();
-        let day = ch_core::storage::day_of(T0);
+        let day = end_core::storage::day_of(T0);
         let (start, end) = local_day_range(day);
-        let next = ch_core::storage::day_of(end);
+        let next = end_core::storage::day_of(end);
         // Half an hour on each side of local midnight.
         span(&db, end - 30 * MIN, end + 30 * MIN, "code.exe", "a");
         entry(&db, end - 20 * MIN, end + 10 * MIN, USER, None);

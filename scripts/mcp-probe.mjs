@@ -1,12 +1,12 @@
-// Exercises the release chronicle-cli the way an agent does: one-shot commands and a Model
+// Exercises the release endroll-cli the way an agent does: one-shot commands and a Model
 // Context Protocol session over standard input and output. Used by scripts/mcp-check.ps1, which
-// sets CHRONICLE_HOME to a private folder. Prints one JSON object; exit code 1 on a failed check.
-//   node scripts/mcp-probe.mjs <path to chronicle-cli.exe>
+// sets ENDROLL_HOME to a private folder. Prints one JSON object; exit code 1 on a failed check.
+//   node scripts/mcp-probe.mjs <path to endroll-cli.exe>
 import { spawn, spawnSync } from "node:child_process";
 
 const exe = process.argv[2];
-if (!exe) throw new Error("path to chronicle-cli.exe missing");
-if (!process.env.CHRONICLE_HOME) throw new Error("CHRONICLE_HOME must be set to a private folder");
+if (!exe) throw new Error("path to endroll-cli.exe missing");
+if (!process.env.ENDROLL_HOME) throw new Error("ENDROLL_HOME must be set to a private folder");
 
 const failures = [];
 const check = (name, ok, detail) => {

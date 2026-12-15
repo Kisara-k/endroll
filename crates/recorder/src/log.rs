@@ -27,7 +27,7 @@ pub fn log(message: &str) {
         let _ = writeln!(
             file.lock().unwrap(),
             "[{}] {message}",
-            ch_core::local_time_string()
+            end_core::local_time_string()
         );
     }
 }

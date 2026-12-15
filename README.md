@@ -1,4 +1,4 @@
-# Chronicle
+# Endroll
 
 A lightweight Windows record of what you did and where your time went. A small background recorder
 takes a screenshot when something happens (a click, a drag, scrolling, typing, a window change) and
@@ -13,7 +13,7 @@ Needs Rust (stable), Node.js with pnpm, and the WebView2 runtime that ships with
 ```powershell
 pnpm install
 pnpm build:all
-target\release\chronicle.exe
+target\release\endroll.exe
 ```
 
 The first start shows a tray icon and opens the viewer. Development run with hot reload:
@@ -38,25 +38,25 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   size, time tracking (on or off, idle threshold, how long activity is kept, whether agents may
   read window titles), start with Windows. Changes apply immediately.
 - Closing the viewer does not stop recording, and a running timer keeps running.
-- **Command line**: `chronicle.exe --background` starts without opening the viewer; `--pause`,
+- **Command line**: `endroll.exe --background` starts without opening the viewer; `--pause`,
   `--resume` and `--exit` control the running recorder.
 
 ## Agents
-`chronicle-cli.exe` gives agents the time record: timers, entries, projects, rules, reports,
+`endroll-cli.exe` gives agents the time record: timers, entries, projects, rules, reports,
 activity summaries and suggestions. It never returns screenshots, returns window titles only when
 you turn that on in Settings, and never names an excluded application. This is a boundary for tool
 results, not protection against an agent that can read your files directly.
 
-- As an MCP server over standard input and output: `chronicle-cli.exe mcp`. For Claude Code:
-  `claude mcp add chronicle --scope user -- "<path>\chronicle-cli.exe" --agent claude mcp`
-- As one-shot commands that print JSON: `chronicle-cli.exe call status`,
-  `chronicle-cli.exe call report "{\"range\":\"this_week\"}"`; `chronicle-cli.exe tools` lists
+- As an MCP server over standard input and output: `endroll-cli.exe mcp`. For Claude Code:
+  `claude mcp add endroll --scope user -- "<path>\endroll-cli.exe" --agent claude mcp`
+- As one-shot commands that print JSON: `endroll-cli.exe call status`,
+  `endroll-cli.exe call report "{\"range\":\"this_week\"}"`; `endroll-cli.exe tools` lists
   every tool with its arguments.
-- An agent logs its own work under its name (`--agent <name>` or `CHRONICLE_AGENT`); that time is
+- An agent logs its own work under its name (`--agent <name>` or `ENDROLL_AGENT`); that time is
   never mixed with yours.
 
-Data: settings, log and the time record (`time.db`) in `%APPDATA%\Chronicle`; the screenshot
-archive (SQLite database and WebP images) in `%LOCALAPPDATA%\Chronicle\archive` unless changed in
+Data: settings, log and the time record (`time.db`) in `%APPDATA%\Endroll`; the screenshot
+archive (SQLite database and WebP images) in `%LOCALAPPDATA%\Endroll\archive` unless changed in
 settings.
 
 ## Limitations

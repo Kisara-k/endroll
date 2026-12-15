@@ -30,7 +30,7 @@ import { ReportsView } from "./time/ReportsView";
 import { TimeView } from "./time/TimeView";
 
 const STATUS_INTERVAL = 2000;
-const VIEW_KEY = "chronicle.view";
+const VIEW_KEY = "endroll.view";
 
 function storedView(): View {
   try {

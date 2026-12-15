@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU64
 use std::sync::mpsc::Sender;
 use std::sync::{Mutex, RwLock};
 
-use ch_core::ipc::{Counters, Status};
-use ch_core::{Event, Settings};
+use end_core::ipc::{Counters, Status};
+use end_core::{Event, Settings};
 
 use crate::capture::Foreground;
 
@@ -152,11 +152,11 @@ impl Shared {
             track_setting: AtomicBool::new(settings.track_activity),
             tracking_ready: AtomicBool::new(false),
             epoch: AtomicU64::new(1),
-            active_since: AtomicI64::new(ch_core::now_ms()),
+            active_since: AtomicI64::new(end_core::now_ms()),
             counters: AtomicCounters::default(),
             settings: RwLock::new(settings),
             settings_gen: AtomicU64::new(1),
-            started_ts: ch_core::now_ms(),
+            started_ts: end_core::now_ms(),
             hook_events: AtomicU64::new(0),
             forget_hash: AtomicBool::new(false),
             main_hwnd: AtomicIsize::new(0),
@@ -298,7 +298,7 @@ impl Shared {
             self.active.store(after.capturing(), Ordering::Relaxed);
             self.tracking_active
                 .store(after.tracking(), Ordering::Relaxed);
-            let now = ch_core::now_ms();
+            let now = end_core::now_ms();
             if after.capturing() != before.capturing() {
                 if after.capturing() {
                     self.epoch.fetch_add(1, Ordering::Relaxed);

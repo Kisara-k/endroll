@@ -1,12 +1,12 @@
 [package]
-name = "ch-time"
-description = "Chronicle time record: activity periods, projects, entries, rules, reports"
+name = "end-time"
+description = "Endroll time record: activity periods, projects, entries, rules, reports"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-ch-core.workspace = true
+end-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true

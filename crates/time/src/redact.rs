@@ -319,7 +319,7 @@ mod tests {
         let totals = vec![
             ActivityTotal {
                 project_id: Some(3),
-                ..total("3", "Chronicle", "", "", 30 * MIN)
+                ..total("3", "Endroll", "", "", 30 * MIN)
             },
             total("", "No project", "", "", 10 * MIN),
         ];

@@ -1,8 +1,8 @@
 //! A temporary home for unit tests: its own time record and settings file, a fixed clock, and a
-//! pipe name nobody listens on. Nothing here reads `CHRONICLE_HOME` or the real home.
+//! pipe name nobody listens on. Nothing here reads `ENDROLL_HOME` or the real home.
 
-use ch_core::settings::Settings;
-use ch_time::{NewEntry, NewSpan, TimeDb};
+use end_core::settings::Settings;
+use end_time::{NewEntry, NewSpan, TimeDb};
 use serde_json::Value;
 
 use super::{Ctx, ToolResult};
@@ -30,7 +30,7 @@ impl Home {
         Ctx {
             db_path: self.dir.path().join("time.db"),
             settings_path: self.dir.path().join("settings.json"),
-            pipe: r"\\.\pipe\Chronicle.test.cli-nobody-listens".to_string(),
+            pipe: r"\\.\pipe\Endroll.test.cli-nobody-listens".to_string(),
             agent: None,
             client: None,
             now: self.now,

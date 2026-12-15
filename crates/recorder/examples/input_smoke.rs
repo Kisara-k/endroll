@@ -1,7 +1,7 @@
 //! End-to-end smoke test of the real recorder with injected input.
 //!
-//!     cargo build -p ch-recorder
-//!     cargo run -p ch-recorder --example input_smoke
+//!     cargo build -p end-recorder
+//!     cargo run -p end-recorder --example input_smoke
 //!
 //! It starts the recorder executable from the same target directory with a private home
 //! directory, opens a small topmost test window, injects clicks, a drag, wheel scrolling,
@@ -15,8 +15,8 @@ use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use ch_core::ipc::{self, Request, Response, Status};
-use ch_core::{Archive, Settings, Shot};
+use end_core::ipc::{self, Request, Response, Status};
+use end_core::{Archive, Settings, Shot};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, GetMonitorInfoW,
@@ -61,7 +61,7 @@ unsafe extern "system" fn wnd_proc(
             // (send a message, load a page). The recorder's capture of the typed text races
             // that repaint; see docs/ARCHITECTURE.md.
             WM_KEYDOWN if wparam == VK_RETURN as usize => {
-                let delay = std::env::var("CH_SMOKE_ENTER_DELAY_MS")
+                let delay = std::env::var("ENDROLL_SMOKE_ENTER_DELAY_MS")
                     .ok()
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(30);
@@ -241,13 +241,13 @@ fn new_triggers(dir: &Path, from: usize) -> Vec<String> {
 }
 
 fn main() {
-    ch_recorder::win::set_dpi_aware();
+    end_recorder::win::set_dpi_aware();
     let exe = std::env::current_exe().unwrap();
     let recorder: PathBuf = exe
         .parent()
         .and_then(Path::parent)
         .unwrap()
-        .join(ch_core::paths::RECORDER_EXE);
+        .join(end_core::paths::RECORDER_EXE);
     assert!(
         recorder.is_file(),
         "build the recorder first: {}",
@@ -258,7 +258,7 @@ fn main() {
     let home = std::env::temp_dir().join(format!("ch-smoke-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
     // SAFETY: single-threaded at this point.
-    unsafe { std::env::set_var(ch_core::paths::HOME_ENV, &home) };
+    unsafe { std::env::set_var(end_core::paths::HOME_ENV, &home) };
     let settings = Settings {
         click_delay_ms: 150,
         key_delay_ms: 150,

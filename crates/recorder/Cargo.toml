@@ -1,21 +1,21 @@
 ﻿[package]
-name = "ch-recorder"
-description = "Chronicle background recorder"
+name = "end-recorder"
+description = "Endroll background recorder"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-name = "ch_recorder"
+name = "end_recorder"
 path = "src/lib.rs"
 
 [[bin]]
-name = "chronicle"
+name = "endroll"
 path = "src/main.rs"
 
 [dependencies]
-ch-core.workspace = true
-ch-time.workspace = true
+end-core.workspace = true
+end-time.workspace = true
 serde_json.workspace = true
 libwebp-sys = "0.14"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }

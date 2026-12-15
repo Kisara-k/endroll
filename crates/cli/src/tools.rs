@@ -1,11 +1,11 @@
 //! The tool registry: every tool once, with its name, description, JSON input schema and handler.
-//! `chronicle-cli mcp` serves it as MCP tools, `chronicle-cli call` runs one tool, and
-//! `chronicle-cli tools` prints it.
+//! `endroll-cli mcp` serves it as MCP tools, `endroll-cli call` runs one tool, and
+//! `endroll-cli tools` prints it.
 //!
 //! Rules that hold for every tool:
-//! - No SQL here: the time record is reached only through [`ch_time::TimeDb`].
+//! - No SQL here: the time record is reached only through [`end_time::TimeDb`].
 //! - The settings file is read on every call, so a privacy switch the user flips applies at once.
-//! - Window titles leave only through `ch_time::redact` and `ch_time::redact_totals`; excluded
+//! - Window titles leave only through `end_time::redact` and `end_time::redact_totals`; excluded
 //!   applications are never named; nothing reads or names the screenshot archive.
 //! - Every time in a result comes as `<name>_ts` (Unix milliseconds) and `<name>` (local
 //!   RFC 3339); every duration as `<name>_ms` and a readable `<name>`.
@@ -19,9 +19,9 @@ pub(crate) mod testkit;
 use std::fmt;
 use std::path::PathBuf;
 
-use ch_core::settings::Settings;
-use ch_core::{ipc, paths};
-use ch_time::{Entry, MAX_NAME_CHARS, OwnerFilter, Project, TimeDb, USER};
+use end_core::settings::Settings;
+use end_core::{ipc, paths};
+use end_time::{Entry, MAX_NAME_CHARS, OwnerFilter, Project, TimeDb, USER};
 use serde_json::{Map, Value, json};
 
 use crate::timefmt::{self, Range};
@@ -42,8 +42,8 @@ impl fmt::Display for ToolError {
     }
 }
 
-impl From<ch_time::Error> for ToolError {
-    fn from(e: ch_time::Error) -> Self {
+impl From<end_time::Error> for ToolError {
+    fn from(e: end_time::Error) -> Self {
         ToolError(e.to_string())
     }
 }
@@ -154,7 +154,7 @@ pub struct Ctx {
     pub settings_path: PathBuf,
     /// The recorder's control pipe.
     pub pipe: String,
-    /// Agent name given explicitly: `--agent` or `CHRONICLE_AGENT`.
+    /// Agent name given explicitly: `--agent` or `ENDROLL_AGENT`.
     pub agent: Option<String>,
     /// Name the MCP client reported about itself. Used for `created_by` only.
     pub client: Option<String>,
@@ -163,7 +163,7 @@ pub struct Ctx {
 }
 
 impl Ctx {
-    /// The context of a call in this process: paths from `CHRONICLE_HOME` or the real home.
+    /// The context of a call in this process: paths from `ENDROLL_HOME` or the real home.
     pub fn from_env(agent: Option<String>, client: Option<String>) -> Self {
         Self {
             db_path: paths::time_db_path(),
@@ -291,7 +291,7 @@ pub(crate) fn agent_prop() -> (&'static str, Value) {
     (
         "agent",
         text(
-            "Your agent name, for example \"claude-code\". Needed for owner \"self\" unless the program was started with --agent or CHRONICLE_AGENT. Use the same name every time.",
+            "Your agent name, for example \"claude-code\". Needed for owner \"self\" unless the program was started with --agent or ENDROLL_AGENT. Use the same name every time.",
         ),
     )
 }
@@ -404,7 +404,7 @@ pub(crate) fn keep_last<T>(mut items: Vec<T>, limit: usize) -> (Vec<T>, bool) {
 // ---------------------------------------------------------------------------------------------
 // Who is calling
 
-const SELF_HELP: &str = "owner \"self\" needs an agent name, so that two agents never share a timer: start chronicle-cli with --agent <name>, set the environment variable CHRONICLE_AGENT, or pass the \"agent\" argument";
+const SELF_HELP: &str = "owner \"self\" needs an agent name, so that two agents never share a timer: start endroll-cli with --agent <name>, set the environment variable ENDROLL_AGENT, or pass the \"agent\" argument";
 
 /// A usable agent name: trimmed, not empty, not the user's, at most [`MAX_NAME_CHARS`] characters.
 fn clean_agent(name: &str) -> Result<String, ToolError> {
@@ -424,7 +424,7 @@ fn clean_agent(name: &str) -> Result<String, ToolError> {
 }
 
 /// The agent name given explicitly: the tool's `agent` argument, else `--agent` or
-/// `CHRONICLE_AGENT`. The MCP client's reported name does not count.
+/// `ENDROLL_AGENT`. The MCP client's reported name does not count.
 pub(crate) fn explicit_agent(ctx: &Ctx, args: &Args) -> Result<Option<String>, ToolError> {
     match str_arg(args, "agent")?.or(ctx.agent.as_deref()) {
         Some(name) => clean_agent(name).map(Some),
@@ -724,7 +724,7 @@ mod tests {
         // The client's name is no identity for owner self.
         let err = owner_arg(&ctx, &obj(json!({ "owner": "self" })), None).unwrap_err();
         assert!(
-            err.0.contains("--agent") && err.0.contains("CHRONICLE_AGENT"),
+            err.0.contains("--agent") && err.0.contains("ENDROLL_AGENT"),
             "{err}"
         );
         ctx.agent = Some("codex".into());
@@ -750,15 +750,15 @@ mod tests {
     fn projects_are_found_by_name_or_id_and_unknown_names_list_the_existing_ones() {
         let home = Home::new();
         let db = home.db();
-        let p = db.project_create("Chronicle", None, home.now).unwrap();
+        let p = db.project_create("Endroll", None, home.now).unwrap();
         db.project_create("Website", None, home.now).unwrap();
         let projects = Projects::load(&db).unwrap();
-        assert_eq!(projects.find(&json!("chronicle")).unwrap().id, p.id);
+        assert_eq!(projects.find(&json!("endroll")).unwrap().id, p.id);
         assert_eq!(projects.find(&json!(p.id)).unwrap().id, p.id);
         assert_eq!(projects.find(&json!(p.id.to_string())).unwrap().id, p.id);
         let err = projects.find(&json!("Chronicel")).unwrap_err();
         assert!(
-            err.0.contains("Chronicel") && err.0.contains("Chronicle, Website"),
+            err.0.contains("Chronicel") && err.0.contains("Endroll, Website"),
             "{err}"
         );
         assert!(projects.find(&json!(999)).is_err());

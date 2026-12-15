@@ -15,9 +15,9 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use ch_core::scheduler::SchedConfig;
-use ch_core::storage::{self, NewShot};
-use ch_core::{Archive, CaptureScope, Event, Scheduler, Settings, Trigger};
+use end_core::scheduler::SchedConfig;
+use end_core::storage::{self, NewShot};
+use end_core::{Archive, CaptureScope, Event, Scheduler, Settings, Trigger};
 
 use crate::capture::{Foreground, ForegroundReader, Frame};
 use crate::encode;
@@ -196,7 +196,7 @@ impl<S: Screen> Capturer<S> {
             }
         };
         self.last_error = None;
-        let ts = ch_core::now_ms();
+        let ts = end_core::now_ms();
         // The foreground window may have changed during the delay; read it again as close to
         // the pixels as possible, and honour the exclusion list for the new one too.
         let fg = self.screen.foreground();
@@ -371,7 +371,7 @@ impl Storer {
         if self.archive.as_ref().is_none_or(|(open, _)| *open != dir) {
             let archive = Archive::open(&dir)
                 .map_err(|e| format!("cannot open archive {}: {e}", dir.display()))?;
-            archive.sweep_tmp(ch_core::now_ms());
+            archive.sweep_tmp(end_core::now_ms());
             self.archive = Some((dir, archive));
             self.session = None;
             self.since_retention = RETENTION_EVERY;
@@ -399,7 +399,7 @@ impl Storer {
             self.settings.max_storage_mb.saturating_mul(1024 * 1024),
         );
         if let Some((_, archive)) = &self.archive {
-            match archive.apply_retention(ch_core::now_ms(), days, max) {
+            match archive.apply_retention(end_core::now_ms(), days, max) {
                 Ok(0) => {}
                 Ok(n) => log(&format!("retention removed {n} entries")),
                 Err(e) => log(&format!("retention failed: {e}")),

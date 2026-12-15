@@ -3,7 +3,7 @@ status: active
 updated: 2026-12-10
 ---
 
-# Specification: chronicle
+# Specification: endroll
 
 Required product behavior: what must be true and why, not how. Design is in
 [ARCHITECTURE.md](ARCHITECTURE.md), work in [PLAN.md](PLAN.md). Requirements and acceptance criteria
@@ -12,7 +12,7 @@ Lasting behavior only; per-change visual detail belongs in design, plan or tests
 
 ## Objective
 One person wants to know what they did on their Windows computer and where their time went.
-Chronicle keeps two connected records of a day: a chronological archive of screenshots taken when
+Endroll keeps two connected records of a day: a chronological archive of screenshots taken when
 activity happens (input and window changes; not a video and not an input log), and a record of time
 (which application and window was in front for how long, plus time entries against projects, made
 by a timer, by hand or by an agent). Success: the screenshots show the result of each meaningful
@@ -114,17 +114,17 @@ entries, through a local tool interface. It never sees screenshots.
 
 ## Acceptance criteria
 - [x] AC1 (R1, R2): Starting the recorder twice leaves one recorder process and opens the viewer; closing the viewer leaves the recorder and no viewer or WebView2 process; the `--exit` command ends the recorder. Check: `scripts/lifecycle-check.ps1`.
-- [x] AC2 (R3, R4, R5, R7, R8): Given event sequences, the scheduler emits the expected captures (click, drag, scroll throttle plus final, typing pause, typing maximum interval, per-key, action-only, flush before a discrete input, foreground coalescing). Check: `cargo test -p ch-core scheduler`.
-- [x] AC3 (R5, R6): Key classification maps virtual keys to typing, action, shortcut or ignored; no key code leaves the classifier. Check: `cargo test -p ch-recorder keys` and code review of `input.rs`.
-- [x] AC4 (R3, R4, R5, R7, R9): With the recorder running, injected clicks, a drag, wheel scrolling, typing and an action key in a test window each produce stored entries with the right trigger, a readable image at screen resolution and the test window's title. Check: `cargo run -p ch-recorder --example input_smoke`.
-- [x] AC5 (R10, R17): An interrupted write leaves no entry; deleting by retention removes rows and files; a missing file is reported and its entry removed. Check: `cargo test -p ch-core storage`.
-- [x] AC6 (R11, R12): A full encode queue counts a dropped capture and stores nothing for it; an unchanged screen is counted as duplicate. Check: `cargo test -p ch-recorder pipeline`.
+- [x] AC2 (R3, R4, R5, R7, R8): Given event sequences, the scheduler emits the expected captures (click, drag, scroll throttle plus final, typing pause, typing maximum interval, per-key, action-only, flush before a discrete input, foreground coalescing). Check: `cargo test -p end-core scheduler`.
+- [x] AC3 (R5, R6): Key classification maps virtual keys to typing, action, shortcut or ignored; no key code leaves the classifier. Check: `cargo test -p end-recorder keys` and code review of `input.rs`.
+- [x] AC4 (R3, R4, R5, R7, R9): With the recorder running, injected clicks, a drag, wheel scrolling, typing and an action key in a test window each produce stored entries with the right trigger, a readable image at screen resolution and the test window's title. Check: `cargo run -p end-recorder --example input_smoke`.
+- [x] AC5 (R10, R17): An interrupted write leaves no entry; deleting by retention removes rows and files; a missing file is reported and its entry removed. Check: `cargo test -p end-core storage`.
+- [x] AC6 (R11, R12): A full encode queue counts a dropped capture and stores nothing for it; an unchanged screen is counted as duplicate. Check: `cargo test -p end-recorder pipeline`.
 - [ ] AC7 (R13, R14, R15, R16): In the viewer on a real archive: pick a day, scroll, open a screenshot at 100%, step with arrow keys, filter by application and time, pause and resume, change a setting and see the recorder apply it, read statistics. Check: `scripts/viewer-check.ps1` for images, application filter, statistics and pause/resume in the built viewer; the remaining steps by hand. Still open: time filter and a settings change against the real recorder (seen only with mock data).
 - [ ] AC8 (N1, N2, N3, N6): Idle recorder CPU time does not grow over 60 s without input (periodic capture off, time tracking on); working set is reported; no Direct3D module is loaded in the recorder. Check: `scripts/idle-check.ps1` on an untouched machine. Still open: the CPU measure, which has only been taken while the machine was in use.
 - [ ] AC9 (R18): Lock and unlock, and sleep and resume, stop and restart captures and end and restart activity periods. Check: manual; touchpad scrolling and taps on the built-in Precision Touchpad likewise need a manual check with the diagnostics counters.
-- [x] AC10 (R20, R21, R22, N6, N7): Given sequences of foreground changes, input, idle time, lock, pause and exit, the tracker writes the expected periods (ends at last input when idle, nothing while away, "Excluded" without name or title, periodic flush) and asks for a wake-up only while a period is open. Check: `cargo test -p ch-recorder tracker`.
-- [x] AC11 (R23, R24, R25, R26, R27, R28): The time record keeps its rules: one running entry per owner, no entry ending before it starts, project deletion keeps entries, rule priority, reports that clip periods and entries to the asked range and separate owners, suggestions that merge nearby periods and skip covered time, and an older format upgraded in place. Check: `cargo test -p ch-time`.
-- [x] AC12 (R30, R31): Driven over standard input and output, the command-line program answers the MCP handshake, lists its tools and runs them against a temporary home; one-shot commands print the same results as JSON; window titles are absent unless the setting is on and an excluded application is never named; nothing returns screenshot data. Check: `cargo test -p ch-cli` and `scripts/mcp-check.ps1` on the release build.
+- [x] AC10 (R20, R21, R22, N6, N7): Given sequences of foreground changes, input, idle time, lock, pause and exit, the tracker writes the expected periods (ends at last input when idle, nothing while away, "Excluded" without name or title, periodic flush) and asks for a wake-up only while a period is open. Check: `cargo test -p end-recorder tracker`.
+- [x] AC11 (R23, R24, R25, R26, R27, R28): The time record keeps its rules: one running entry per owner, no entry ending before it starts, project deletion keeps entries, rule priority, reports that clip periods and entries to the asked range and separate owners, suggestions that merge nearby periods and skip covered time, and an older format upgraded in place. Check: `cargo test -p end-time`.
+- [x] AC12 (R30, R31): Driven over standard input and output, the command-line program answers the MCP handshake, lists its tools and runs them against a temporary home; one-shot commands print the same results as JSON; window titles are absent unless the setting is on and an excluded application is never named; nothing returns screenshot data. Check: `cargo test -p end-cli` and `scripts/mcp-check.ps1` on the release build.
 - [ ] AC13 (R20, R22): With the release recorder running, alternating between two test windows for known times produces periods with their application and title whose durations match within 2 s, and pausing tracking alone stops periods while screenshots continue. Check: `scripts/tracking-check.ps1`. Still open: the script covers periods, titles and their removal for agents; pausing tracking alone was seen once in a debug run and is not in the script.
 - [ ] AC14 (R29, R15): In the built viewer on real data: start and stop a timer, add, edit and delete an entry, create a project and a rule, accept a suggestion, read a report for a day and a week, jump from a period to its screenshots, and change the tracking settings. Check: `scripts/viewer-check.ps1` for the Time and Reports views; the remaining steps by hand. Still open: the script starts and stops a timer and reads a report in the built viewer; the other steps were seen with sample data only.
 

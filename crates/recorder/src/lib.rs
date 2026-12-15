@@ -1,4 +1,4 @@
-//! Chronicle recorder. The binary is a thin wrapper around [`app::run`]; the library
+//! Endroll recorder. The binary is a thin wrapper around [`app::run`]; the library
 //! form exists so examples and tests can use the parts.
 
 pub mod app;

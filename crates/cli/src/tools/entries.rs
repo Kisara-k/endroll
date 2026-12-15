@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ch_time::{EntryPatch, NewEntry, NewTimer, OwnerFilter, USER};
+use end_time::{EntryPatch, NewEntry, NewTimer, OwnerFilter, USER};
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -17,7 +17,7 @@ use crate::timefmt;
 
 pub(super) const STATUS: Tool = Tool {
     name: "status",
-    description: "Show what is going on right now in Chronicle, the user's time record: the running timers (the user's and any agent's), today's totals (active time at the computer, time the user logged, time agents logged), and whether the recorder is running and tracking activity. Use it first to orient yourself, and before starting or stopping a timer. Takes no arguments besides an optional agent name. Example: {}",
+    description: "Show what is going on right now in Endroll, the user's time record: the running timers (the user's and any agent's), today's totals (active time at the computer, time the user logged, time agents logged), and whether the recorder is running and tracking activity. Use it first to orient yourself, and before starting or stopping a timer. Takes no arguments besides an optional agent name. Example: {}",
     read_only: true,
     schema: || schema(vec![agent_prop()], &[]),
     run: status,
@@ -209,7 +209,7 @@ fn entries_list(ctx: &Ctx, args: &Args) -> ToolResult {
 
 pub(super) const ENTRY_ADD: Tool = Tool {
     name: "entry_add",
-    description: "Add a finished time entry with a start and an end. This is the way to log your own work as an agent: when you finish a piece of work, call it with owner \"self\", the project, a short description and when you started and ended. Use owner \"user\" only when the user asks you to log their time (\"log two hours on the website this morning\"). Agent time and the user's time are always reported apart, and the entry records who created it. An unknown project name is an error that lists the existing projects, unless create_project is true. Example: {\"owner\": \"self\", \"project\": \"Chronicle\", \"description\": \"Implemented the CSV export\", \"start\": \"2026-12-10T14:05\", \"end\": \"now\"}",
+    description: "Add a finished time entry with a start and an end. This is the way to log your own work as an agent: when you finish a piece of work, call it with owner \"self\", the project, a short description and when you started and ended. Use owner \"user\" only when the user asks you to log their time (\"log two hours on the website this morning\"). Agent time and the user's time are always reported apart, and the entry records who created it. An unknown project name is an error that lists the existing projects, unless create_project is true. Example: {\"owner\": \"self\", \"project\": \"Endroll\", \"description\": \"Implemented the CSV export\", \"start\": \"2026-12-10T14:05\", \"end\": \"now\"}",
     read_only: false,
     schema: || {
         schema(
@@ -305,7 +305,7 @@ fn entry_update(ctx: &Ctx, args: &Args) -> ToolResult {
         return fail("nothing to change: give start, end, description or project");
     }
     let entry = match db.entry_update(id, &patch, ctx.now) {
-        Err(ch_time::Error::NotFound) => return fail(format!("no entry with id {id}")),
+        Err(end_time::Error::NotFound) => return fail(format!("no entry with id {id}")),
         other => other?,
     };
     let projects = Projects::load(&db)?;
@@ -537,7 +537,7 @@ mod tests {
         let err = super::super::call(&ctx, "timer_start", &json!({ "owner": "self" })).unwrap_err();
         assert!(
             err.0.contains("--agent")
-                && err.0.contains("CHRONICLE_AGENT")
+                && err.0.contains("ENDROLL_AGENT")
                 && err.0.contains("\"agent\""),
             "{err}"
         );
@@ -587,7 +587,7 @@ mod tests {
             "entry_add",
             &json!({
                 "owner": "self",
-                "project": "Chronicle",
+                "project": "Endroll",
                 "create_project": true,
                 "description": "Export",
                 "start": "2026-06-17T09:00",
@@ -598,7 +598,7 @@ mod tests {
         let e = &added["entry"];
         assert_eq!(e["owner"], "codex");
         assert_eq!(e["created_by"], "codex");
-        assert_eq!(e["project"], "Chronicle");
+        assert_eq!(e["project"], "Endroll");
         assert_eq!(e["duration_ms"], 65 * MIN);
         assert_eq!(e["duration"], "1 h 05 min");
         assert!(

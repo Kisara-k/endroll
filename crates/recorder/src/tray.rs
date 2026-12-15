@@ -59,10 +59,10 @@ static TRAY: OnceLock<TrayCell> = OnceLock::new();
 /// Start the viewer executable that sits beside the recorder. The viewer is single-instance:
 /// a second start only focuses the open window.
 pub fn open_viewer() -> Result<(), String> {
-    let exe = ch_core::paths::sibling_exe(ch_core::paths::VIEWER_EXE).ok_or_else(|| {
+    let exe = end_core::paths::sibling_exe(end_core::paths::VIEWER_EXE).ok_or_else(|| {
         format!(
             "{} was not found beside the recorder.",
-            ch_core::paths::VIEWER_EXE
+            end_core::paths::VIEWER_EXE
         )
     })?;
     std::process::Command::new(exe)
@@ -74,7 +74,7 @@ pub fn open_viewer() -> Result<(), String> {
 fn open_viewer_or_tell(hwnd: HWND) {
     if let Err(message) = open_viewer() {
         log(&message);
-        let (text, title) = (wide(&message), wide("Chronicle"));
+        let (text, title) = (wide(&message), wide("Endroll"));
         // SAFETY: valid null-terminated strings.
         unsafe {
             MessageBoxW(hwnd, text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING);
@@ -155,17 +155,17 @@ fn make_icon(recording: bool) -> HICON {
 /// and time tracking is paused, it says which.
 fn state_text(screenshots_paused: bool, tracking_paused: bool, suspended: u32) -> &'static str {
     if screenshots_paused && tracking_paused {
-        "Chronicle: paused"
+        "Endroll: paused"
     } else if suspended & SUSPEND_LOCKED != 0 {
-        "Chronicle: waiting (locked)"
+        "Endroll: waiting (locked)"
     } else if suspended != 0 {
-        "Chronicle: waiting (display off)"
+        "Endroll: waiting (display off)"
     } else if screenshots_paused {
-        "Chronicle: tracking time, screenshots paused"
+        "Endroll: tracking time, screenshots paused"
     } else if tracking_paused {
-        "Chronicle: taking screenshots, time tracking paused"
+        "Endroll: taking screenshots, time tracking paused"
     } else {
-        "Chronicle: recording"
+        "Endroll: recording"
     }
 }
 
@@ -219,7 +219,7 @@ fn show_menu(hwnd: HWND, shared: &Shared) {
             "Pause recording"
         });
         let exit = wide("Exit");
-        let state = wide(&tooltip(shared).replace("Chronicle: ", "Status: "));
+        let state = wide(&tooltip(shared).replace("Endroll: ", "Status: "));
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, state.as_ptr());
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_STRING, CMD_OPEN, open.as_ptr());
@@ -370,7 +370,7 @@ pub fn run(shared: Arc<Shared>) {
     // whole run and are destroyed at the end.
     unsafe {
         let instance = GetModuleHandleW(null());
-        let class_name = wide("ChronicleRecorder");
+        let class_name = wide("EndrollRecorder");
         let class = WNDCLASSW {
             lpfnWndProc: Some(wnd_proc),
             hInstance: instance,
@@ -386,7 +386,7 @@ pub fn run(shared: Arc<Shared>) {
         }));
         // A top-level window that is never shown: unlike a message-only window it receives
         // broadcasts (TaskbarCreated, display and session changes).
-        let title = wide("Chronicle Recorder");
+        let title = wide("Endroll Recorder");
         let hwnd = CreateWindowExW(
             0,
             class_name.as_ptr(),
@@ -438,26 +438,26 @@ mod tests {
 
     #[test]
     fn tray_text_says_what_is_paused_when_only_one_is() {
-        assert_eq!(state_text(false, false, 0), "Chronicle: recording");
-        assert_eq!(state_text(true, true, 0), "Chronicle: paused");
+        assert_eq!(state_text(false, false, 0), "Endroll: recording");
+        assert_eq!(state_text(true, true, 0), "Endroll: paused");
         assert_eq!(
             state_text(true, false, 0),
-            "Chronicle: tracking time, screenshots paused"
+            "Endroll: tracking time, screenshots paused"
         );
         assert_eq!(
             state_text(false, true, 0),
-            "Chronicle: taking screenshots, time tracking paused"
+            "Endroll: taking screenshots, time tracking paused"
         );
         // Locked or asleep nothing runs, whatever is paused; a full pause still says so.
         assert_eq!(
             state_text(true, false, SUSPEND_LOCKED),
-            "Chronicle: waiting (locked)"
+            "Endroll: waiting (locked)"
         );
         assert_eq!(
             state_text(false, false, SUSPEND_ASLEEP),
-            "Chronicle: waiting (display off)"
+            "Endroll: waiting (display off)"
         );
-        assert_eq!(state_text(true, true, SUSPEND_LOCKED), "Chronicle: paused");
+        assert_eq!(state_text(true, true, SUSPEND_LOCKED), "Endroll: paused");
     }
 
     #[test]
@@ -474,7 +474,7 @@ mod tests {
 
     #[test]
     fn tray_toggle_resumes_both_as_soon_as_either_is_paused() {
-        let (shared, _rx, _track) = crate::shared::testutil::shared(ch_core::Settings::default());
+        let (shared, _rx, _track) = crate::shared::testutil::shared(end_core::Settings::default());
         assert!(!anything_paused(&shared));
         shared.set_tracking_paused(true);
         assert!(anything_paused(&shared));

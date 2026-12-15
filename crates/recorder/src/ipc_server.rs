@@ -3,8 +3,8 @@
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-use ch_core::ipc::{Request, Response};
-use ch_core::{Settings, paths};
+use end_core::ipc::{Request, Response};
+use end_core::{Settings, paths};
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
 };
@@ -128,7 +128,7 @@ mod tests {
     use super::*;
     use crate::shared::testutil;
 
-    fn status(request: Request, shared: &Shared) -> ch_core::ipc::Status {
+    fn status(request: Request, shared: &Shared) -> end_core::ipc::Status {
         match handle(request, shared) {
             Response::Ok { status } => status,
             Response::Error { message } => panic!("{message}"),

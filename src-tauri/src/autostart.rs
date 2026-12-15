@@ -9,7 +9,7 @@ use windows_sys::Win32::System::Registry::{
 };
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE: &str = "Chronicle";
+const VALUE: &str = "Endroll";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -38,7 +38,7 @@ pub fn set_enabled(enabled: bool) -> Result<(), String> {
     // SAFETY: strings are null-terminated; the data length is given in bytes.
     let status = unsafe {
         if enabled {
-            let exe = ch_core::paths::sibling_exe(ch_core::paths::RECORDER_EXE)
+            let exe = end_core::paths::sibling_exe(end_core::paths::RECORDER_EXE)
                 .ok_or("The recorder executable was not found beside the viewer.")?;
             let command = wide(&format!("\"{}\" --background", exe.display()));
             RegSetKeyValueW(

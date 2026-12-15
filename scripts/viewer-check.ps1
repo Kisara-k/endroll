@@ -4,12 +4,12 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/viewer-check.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$recorderExe = Join-Path $root 'target\release\chronicle.exe'
+$recorderExe = Join-Path $root 'target\release\endroll.exe'
 if (-not (Test-Path $recorderExe)) { throw 'Run pnpm build:all first.' }
 
-$env:CHRONICLE_HOME = Join-Path $env:TEMP "ch-viewer-$PID"
-New-Item -ItemType Directory -Force $env:CHRONICLE_HOME | Out-Null
-Set-Content -Encoding ascii (Join-Path $env:CHRONICLE_HOME 'settings.json') '{"periodic_interval_s": 5}'
+$env:ENDROLL_HOME = Join-Path $env:TEMP "ch-viewer-$PID"
+New-Item -ItemType Directory -Force $env:ENDROLL_HOME | Out-Null
+Set-Content -Encoding ascii (Join-Path $env:ENDROLL_HOME 'settings.json') '{"periodic_interval_s": 5}'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
 
 Start-Process $recorderExe
@@ -21,9 +21,9 @@ try {
 finally {
     Start-Process $recorderExe -ArgumentList '--exit' -Wait
     Get-CimInstance Win32_Process |
-        Where-Object { $_.ExecutablePath -eq (Join-Path $root 'target\release\chronicle-viewer.exe') } |
+        Where-Object { $_.ExecutablePath -eq (Join-Path $root 'target\release\endroll-viewer.exe') } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 1
-    Remove-Item -Recurse -Force $env:CHRONICLE_HOME -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force $env:ENDROLL_HOME -ErrorAction SilentlyContinue
 }
 exit $probeExit

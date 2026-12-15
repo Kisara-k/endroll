@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
-use ch_core::Event;
+use end_core::Event;
 use windows_sys::Win32::Devices::HumanInterfaceDevice::{
     HIDP_CAPS, HIDP_STATUS_SUCCESS, HIDP_VALUE_CAPS, HidP_GetCaps, HidP_GetUsageValue,
     HidP_GetUsages, HidP_GetValueCaps, HidP_Input,
@@ -338,7 +338,7 @@ pub fn run(shared: Arc<Shared>) {
     // SAFETY: standard window class, message-only window and message loop.
     unsafe {
         let instance = GetModuleHandleW(null());
-        let class_name = wide("ChronicleTouchpad");
+        let class_name = wide("EndrollTouchpad");
         let class = WNDCLASSW {
             lpfnWndProc: Some(wnd_proc),
             hInstance: instance,

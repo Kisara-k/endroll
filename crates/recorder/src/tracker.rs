@@ -15,7 +15,7 @@
 //! - The only wake-ups are the idle deadline and, while screenshots are paused, a delayed look
 //!   at the window title after input; both exist only while a period is open or pending.
 
-use ch_core::Settings;
+use end_core::Settings;
 
 use crate::capture::Foreground;
 
@@ -254,8 +254,8 @@ impl Tracker {
         }
         let window = if self.cfg.is_excluded(&window.app) {
             Foreground {
-                app: ch_time::EXCLUDED_APP.into(),
-                app_name: ch_time::EXCLUDED_NAME.into(),
+                app: end_time::EXCLUDED_APP.into(),
+                app_name: end_time::EXCLUDED_NAME.into(),
                 title: String::new(),
             }
         } else {
@@ -713,11 +713,11 @@ mod tests {
             sim.periods(),
             vec![
                 (0, 10, "editor.exe", "notes.txt"),
-                (10, 40, ch_time::EXCLUDED_APP, ""),
+                (10, 40, end_time::EXCLUDED_APP, ""),
                 (40, 60, "editor.exe", "notes.txt")
             ]
         );
-        assert_eq!(sim.rows[1].name, ch_time::EXCLUDED_NAME);
+        assert_eq!(sim.rows[1].name, end_time::EXCLUDED_NAME);
         let all = format!("{:?}", sim.rows).to_lowercase();
         for secret in ["keepass", "bank", "kdbx", "1234"] {
             assert!(!all.contains(secret), "{secret} was written");
@@ -815,7 +815,7 @@ mod tests {
             sim.periods(),
             vec![
                 (0, 20, "editor.exe", "notes.txt"),
-                (20, 40, ch_time::EXCLUDED_APP, ""),
+                (20, 40, end_time::EXCLUDED_APP, ""),
                 (40, 60, "editor.exe", "notes.txt")
             ]
         );

@@ -9,8 +9,8 @@ Status: implemented (hardware confirmation of touchpad, lock and sleep is open, 
 
 ## Context and scope
 Three executables for one Windows user session, built from one Cargo workspace:
-`chronicle.exe` (recorder, always running, no UI toolkit), `chronicle-viewer.exe` (Tauri viewer,
-running only while its window is open) and `chronicle-cli.exe` (agent access: an MCP server over
+`endroll.exe` (recorder, always running, no UI toolkit), `endroll-viewer.exe` (Tauri viewer,
+running only while its window is open) and `endroll-cli.exe` (agent access: an MCP server over
 standard input and output, and one-shot JSON commands; runs only while an agent uses it). Outside:
 the Windows input, window, session and GDI APIs, the file system, the user, and agents that start
 the command-line program.
@@ -60,46 +60,46 @@ viewer by spawning the sibling executable; the Tauri single-instance plugin focu
 window. Closing the window ends the viewer process and its WebView2 processes. When the recorder is
 not running the viewer still browses both stores and offers to start it.
 
-The command-line program exposes one tool registry two ways: `chronicle-cli mcp` serves it as MCP
-tools, `chronicle-cli call <tool> [json]` runs one tool and prints its JSON result. It reads
+The command-line program exposes one tool registry two ways: `endroll-cli mcp` serves it as MCP
+tools, `endroll-cli call <tool> [json]` runs one tool and prints its JSON result. It reads
 `settings.json` for the privacy switches and never opens the screenshot archive.
 
 ## Components
 | Component | Responsibility (what it owns, and what it does not) | Location |
 |---|---|---|
-| `ch-core` | Settings (file format, defaults, clamping), screenshot archive storage (schema, insert, queries, retention, consistency), scheduler state machine, IPC protocol and client, paths. No Win32 input or capture code, no time record. | `crates/core/` |
-| `ch-time` | The time record: schema and versioned upgrades, activity periods, projects, entries and timers, rules, reports, suggestions, and the redaction applied to what agents see. No Win32, no screenshots, no settings file access (callers pass switches in). | `crates/time/` |
-| `ch-recorder` | Process lifecycle, tray, input hooks and key classification, touchpad Raw Input, capture, encode pipeline, activity tracker, IPC server. | `crates/recorder/` |
-| `ch-cli` | Tool registry over `ch-time`, MCP server (stdio), one-shot JSON commands, agent identity. No direct SQL. | `crates/cli/` |
-| viewer backend | Tauri commands that wrap `ch-core` and `ch-time` queries, settings and the IPC client; `shot` URI scheme; autostart registry entry. No capture logic, no SQL of its own. | `src-tauri/` |
+| `end-core` | Settings (file format, defaults, clamping), screenshot archive storage (schema, insert, queries, retention, consistency), scheduler state machine, IPC protocol and client, paths. No Win32 input or capture code, no time record. | `crates/core/` |
+| `end-time` | The time record: schema and versioned upgrades, activity periods, projects, entries and timers, rules, reports, suggestions, and the redaction applied to what agents see. No Win32, no screenshots, no settings file access (callers pass switches in). | `crates/time/` |
+| `end-recorder` | Process lifecycle, tray, input hooks and key classification, touchpad Raw Input, capture, encode pipeline, activity tracker, IPC server. | `crates/recorder/` |
+| `end-cli` | Tool registry over `end-time`, MCP server (stdio), one-shot JSON commands, agent identity. No direct SQL. | `crates/cli/` |
+| viewer backend | Tauri commands that wrap `end-core` and `end-time` queries, settings and the IPC client; `shot` URI scheme; autostart registry entry. No capture logic, no SQL of its own. | `src-tauri/` |
 | viewer frontend | React UI: Time, Screenshots, Reports and Projects views, lightbox, settings. | `src/` |
 
 ## Dependencies
-- `ch-time -> ch-core` (paths and time helpers only), `ch-recorder -> ch-core, ch-time`,
-  `ch-cli -> ch-core, ch-time`, `src-tauri -> ch-core, ch-time`, `src -> src-tauri` (commands
+- `end-time -> end-core` (paths and time helpers only), `end-recorder -> end-core, end-time`,
+  `end-cli -> end-core, end-time`, `src-tauri -> end-core, end-time`, `src -> src-tauri` (commands
   only). The recorder, the viewer and the command-line program never depend on each other's code.
-- Win32 input and GDI only in `ch-recorder`; the archive database only through
-  `ch-core::storage`; the time database only through `ch-time`; the named pipe only through
-  `ch-core::ipc` (client) and `ch-recorder::ipc_server`; libwebp only in `ch-recorder::encode`; the
-  MCP library only in `ch-cli`.
+- Win32 input and GDI only in `end-recorder`; the archive database only through
+  `end-core::storage`; the time database only through `end-time`; the named pipe only through
+  `end-core::ipc` (client) and `end-recorder::ipc_server`; libwebp only in `end-recorder::encode`; the
+  MCP library only in `end-cli`.
 
 ## Interfaces
 | Interface | Provider | Consumers | Contract (where defined) | Stability |
 |---|---|---|---|---|
-| Settings file `settings.json` | `ch-core::settings` | recorder, viewer, command-line program | `Settings` struct; unknown keys ignored, values clamped on load | draft |
-| Archive database and image layout | `ch-core::storage` | recorder (writes), viewer (reads, deletes) | schema in `storage.rs`; images under `images/YYYY/MM/DD/` | draft |
-| Time record `time.db` | `ch-time` | recorder (periods), viewer, command-line program | `TimeDb` API in `crates/time/src/lib.rs`; schema version in `PRAGMA user_version` | draft |
-| Control pipe `\\.\pipe\Chronicle.<instance>` | recorder | viewer, second recorder start, CLI flags | one JSON request line, one JSON response line; `Request`/`Response` in `ch-core::ipc` | draft |
+| Settings file `settings.json` | `end-core::settings` | recorder, viewer, command-line program | `Settings` struct; unknown keys ignored, values clamped on load | draft |
+| Archive database and image layout | `end-core::storage` | recorder (writes), viewer (reads, deletes) | schema in `storage.rs`; images under `images/YYYY/MM/DD/` | draft |
+| Time record `time.db` | `end-time` | recorder (periods), viewer, command-line program | `TimeDb` API in `crates/time/src/lib.rs`; schema version in `PRAGMA user_version` | draft |
+| Control pipe `\\.\pipe\Endroll.<instance>` | recorder | viewer, second recorder start, CLI flags | one JSON request line, one JSON response line; `Request`/`Response` in `end-core::ipc` | draft |
 | Recorder command line | `crates/recorder/src/main.rs` | user, scripts, autostart | no flag: start or open the viewer; `--background`: start without the viewer; `--pause`, `--resume`, `--exit`: control the running recorder | draft |
-| Agent tools | `ch-cli` | MCP clients, scripts, other applications | tool names, input schemas and result shapes in `crates/cli/src/tools.rs`; `chronicle-cli tools` prints them | draft |
+| Agent tools | `end-cli` | MCP clients, scripts, other applications | tool names, input schemas and result shapes in `crates/cli/src/tools.rs`; `endroll-cli tools` prints them | draft |
 | Tauri commands | `src-tauri/src/` | `src/api.ts`, `src/time/api.ts` | mirrored TypeScript types | draft |
 | `shot` URI scheme | `src-tauri/src/lib.rs` | `src/api.ts` | `/thumb/<id>` and `/image/<id>`; ids only, no file paths | draft |
 
 ## Data and state
-- App home: `%APPDATA%\Chronicle\` holds `settings.json`, `recorder.log` and `time.db`. The
-  `CHRONICLE_HOME` environment variable overrides it and also gives the recorder a separate
+- App home: `%APPDATA%\Endroll\` holds `settings.json`, `recorder.log` and `time.db`. The
+  `ENDROLL_HOME` environment variable overrides it and also gives the recorder a separate
   instance name (mutex and pipe), so tests never touch a real recorder or the real time record.
-- Archive directory (setting; default `%LOCALAPPDATA%\Chronicle\archive`): `archive.db`
+- Archive directory (setting; default `%LOCALAPPDATA%\Endroll\archive`): `archive.db`
   (SQLite, WAL) and `images/YYYY/MM/DD/HHMMSS-mmm.webp`.
 - Archive tables: `screenshots` (time, day, trigger, application, window title, image path, size),
   `thumbs` (one WebP thumbnail BLOB per screenshot, about 512 px wide) and `sessions` (recording
@@ -126,7 +126,7 @@ tools, `chronicle-cli call <tool> [json]` runs one tool and prints its JSON resu
 - Privacy: a key code is classified inside the hook callback into typing, action, shortcut or
   ignored and then discarded; only the class crosses the channel. Excluded applications are skipped
   at capture time and stored as unnamed periods. What agents see passes one redaction function in
-  `ch-time`: titles removed unless the `agent_window_titles` setting is on.
+  `end-time`: titles removed unless the `agent_window_titles` setting is on.
 - Configuration: the viewer writes `settings.json` atomically and sends `reload`.
 - Suspension: session lock, sleep, display off and pausing everything clear the scheduler, stop
   capture and close the open period. Pausing screenshots alone keeps the hooks and the tracker;
@@ -142,7 +142,7 @@ tools, `chronicle-cli call <tool> [json]` runs one tool and prints its JSON resu
   next deadline and the tracker's idle deadline. N2: separate viewer process. N3: GDI capture, no
   Direct3D. N4: per-day queries, thumbnails from the database, virtualized grid. N5: hook callbacks
   classify and send only. N6, N7: the tracker is a pure state machine tested with a fake clock.
-- Tests: scheduler, settings, storage, IPC, key classification, tracker and the whole of `ch-time`
+- Tests: scheduler, settings, storage, IPC, key classification, tracker and the whole of `end-time`
   as unit tests; pipeline saturation and duplicate handling with a fake screen; the command-line
   program driven over standard input and output; `examples/input_smoke.rs` injects input against
   the real recorder; the scripts in `scripts/` exercise the release build. Hardware-only behavior
@@ -152,8 +152,8 @@ tools, `chronicle-cli call <tool> [json]` runs one tool and prints its JSON resu
 
 ## Runtime and deployment
 `pnpm build:all` builds the three executables into `target/release/`. The user starts
-`chronicle.exe` (shortcut in the project root, optional autostart entry written by the viewer under
-the user's Run key). Agents are pointed at `chronicle-cli.exe mcp`. No installer.
+`endroll.exe` (shortcut in the project root, optional autostart entry written by the viewer under
+the user's Run key). Agents are pointed at `endroll-cli.exe mcp`. No installer.
 
 ## Significant design decisions
 Current outcome only; reasoning, alternatives and superseded decisions are in the linked records.

@@ -1,10 +1,10 @@
 //! What the recorder saw: time per application, window or project, the periods in order, and
-//! suggested entries. Everything here passes the redaction of `ch-time` with the switches read
+//! suggested entries. Everything here passes the redaction of `end-time` with the switches read
 //! from the settings at the moment of the call.
 
 use std::collections::BTreeMap;
 
-use ch_time::{
+use end_time::{
     ActivityGroup, EXCLUDED_APP, SuggestOptions, USER, match_activity, redact, redact_suggestions,
     redact_totals,
 };
@@ -17,7 +17,7 @@ use super::{
 };
 use crate::timefmt::Range;
 
-const TITLES_OFF: &str = "Window titles are not shared with agents, so the time is grouped by application instead of by window. The user can turn that on in Chronicle's settings.";
+const TITLES_OFF: &str = "Window titles are not shared with agents, so the time is grouped by application instead of by window. The user can turn that on in Endroll's settings.";
 
 pub(super) const ACTIVITY_SUMMARY: Tool = Tool {
     name: "activity_summary",
@@ -254,7 +254,7 @@ fn suggest_entries(ctx: &Ctx, args: &Args) -> ToolResult {
         db.suggest(range.from, range.to, ctx.now, &opts)?,
         &settings.excluded_apps,
     );
-    // `ch-time` builds suggestions from the periods as recorded. One that rests only on
+    // `end-time` builds suggestions from the periods as recorded. One that rests only on
     // applications that are excluded now would tell that such an application was in use for a
     // project, so it is dropped; in a mixed one the application stays unnamed.
     suggestions.retain(|s| s.apps.iter().any(|app| app != EXCLUDED_APP));
@@ -287,7 +287,7 @@ fn suggest_entries(ctx: &Ctx, args: &Args) -> ToolResult {
 mod tests {
     use super::super::testkit::{HOUR, Home, MIN};
     use super::*;
-    use ch_time::{NewRule, RuleField};
+    use end_time::{NewRule, RuleField};
 
     /// A morning: an hour of code in two windows, half an hour in a password manager, twenty
     /// minutes of browsing, and a few seconds in a file manager.
@@ -298,7 +298,7 @@ mod tests {
             -4 * HOUR + 40 * MIN,
             "code.exe",
             "Code",
-            "main.rs - chronicle",
+            "main.rs - endroll",
         );
         home.span(
             -4 * HOUR + 40 * MIN,
@@ -416,7 +416,7 @@ mod tests {
         assert_eq!(by_window["group_by"], "window");
         assert!(by_window.get("note").is_none());
         assert_eq!(by_window["count"], 5);
-        assert_eq!(by_window["items"][0]["title"], "main.rs - chronicle");
+        assert_eq!(by_window["items"][0]["title"], "main.rs - endroll");
         assert_eq!(by_window["items"][0]["app"], "code.exe");
         let timeline = home.call("activity_timeline", json!({})).unwrap();
         assert_eq!(timeline["titles"], true);
@@ -431,7 +431,7 @@ mod tests {
             s.excluded_apps = vec!["keepass.exe".into()];
         });
         rule(&home, "Admin", RuleField::App, "keepass");
-        rule(&home, "Chronicle", RuleField::App, "code.exe");
+        rule(&home, "Endroll", RuleField::App, "code.exe");
 
         let apps = home.call("activity_summary", json!({})).unwrap();
         let windows = home
@@ -468,20 +468,20 @@ mod tests {
         assert_eq!(timeline["periods"][2]["app"], "(excluded)");
         assert_eq!(timeline["periods"][2]["title"], "");
         // Excluded later: its time no longer counts for the project its rule names.
-        assert_eq!(by_project["items"][0]["project"], "Chronicle");
+        assert_eq!(by_project["items"][0]["project"], "Endroll");
         assert_eq!(by_project["items"][0]["duration_ms"], HOUR);
         assert_eq!(by_project["items"][1]["project"], Value::Null);
         assert_eq!(by_project["items"][1]["duration_ms"], 50 * MIN + 5000);
         assert_eq!(by_project["count"], 2);
         // And no suggestion rests on it.
         assert_eq!(suggestions["count"], 1);
-        assert_eq!(suggestions["suggestions"][0]["project"], "Chronicle");
+        assert_eq!(suggestions["suggestions"][0]["project"], "Endroll");
     }
 
     #[test]
     fn project_grouping_follows_the_rules_also_title_rules_while_titles_are_hidden() {
         let home = morning();
-        rule(&home, "Chronicle", RuleField::Title, "chronicle");
+        rule(&home, "Endroll", RuleField::Title, "endroll");
         rule(&home, "Reading", RuleField::App, "firefox");
         let s = home
             .call("activity_summary", json!({ "group_by": "project" }))
@@ -489,7 +489,7 @@ mod tests {
         assert_eq!(s["group_by"], "project");
         assert_eq!(s["items"][0]["project"], Value::Null);
         assert_eq!(s["items"][0]["duration_ms"], 50 * MIN + 5000);
-        assert_eq!(s["items"][1]["project"], "Chronicle");
+        assert_eq!(s["items"][1]["project"], "Endroll");
         assert_eq!(s["items"][1]["duration_ms"], 40 * MIN);
         assert_eq!(s["items"][2]["project"], "Reading");
         assert_eq!(s["total_ms"], 110 * MIN + 5000);
@@ -553,12 +553,12 @@ mod tests {
     fn suggestions_come_from_rules_and_skip_covered_time() {
         let home = morning();
         assert_eq!(home.call("suggest_entries", json!({})).unwrap()["count"], 0);
-        rule(&home, "Chronicle", RuleField::App, "code");
+        rule(&home, "Endroll", RuleField::App, "code");
         let s = home.call("suggest_entries", json!({})).unwrap();
         assert_eq!(s["count"], 1);
         assert_eq!(s["owner"], "user");
         let one = &s["suggestions"][0];
-        assert_eq!(one["project"], "Chronicle");
+        assert_eq!(one["project"], "Endroll");
         assert_eq!(one["start_ts"], home.now - 4 * HOUR);
         assert_eq!(one["end_ts"], home.now - 3 * HOUR);
         assert_eq!(one["active_ms"], HOUR);
@@ -568,7 +568,7 @@ mod tests {
         // Accepted by adding it: then it is covered.
         home.call(
             "entry_add",
-            json!({ "owner": "user", "project": "Chronicle", "start": one["start_ts"], "end": one["end_ts"] }),
+            json!({ "owner": "user", "project": "Endroll", "start": one["start_ts"], "end": one["end_ts"] }),
         )
         .unwrap();
         assert_eq!(home.call("suggest_entries", json!({})).unwrap()["count"], 0);

@@ -17,11 +17,11 @@ use serde_json::Value;
 
 use crate::tools::{self, Ctx};
 
-const INSTRUCTIONS: &str = "Chronicle is the user's local record of time: activity the recorder observed (which application was in front, for how long), time entries and timers, projects, and rules that assign activity to projects. Start with `status`. Log your own finished work with `entry_add` and owner \"self\"; touch the user's timer (`timer_start`, `timer_stop`) and the user's entries only when the user asks. Times are accepted as RFC 3339, local time (2026-12-10T09:30), dates, or keywords like today; results give every time as *_ts (Unix milliseconds) and as local RFC 3339. Window titles are included only if the user shares them; screenshots are never available here.";
+const INSTRUCTIONS: &str = "Endroll is the user's local record of time: activity the recorder observed (which application was in front, for how long), time entries and timers, projects, and rules that assign activity to projects. Start with `status`. Log your own finished work with `entry_add` and owner \"self\"; touch the user's timer (`timer_start`, `timer_stop`) and the user's entries only when the user asks. Times are accepted as RFC 3339, local time (2026-12-10T09:30), dates, or keywords like today; results give every time as *_ts (Unix milliseconds) and as local RFC 3339. Window titles are included only if the user shares them; screenshots are never available here.";
 
 /// The server: stateless, apart from the agent name it was started with.
 struct Server {
-    /// `--agent` or `CHRONICLE_AGENT`.
+    /// `--agent` or `ENDROLL_AGENT`.
     agent: Option<String>,
 }
 
@@ -29,7 +29,7 @@ impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new(
-                "chronicle-cli",
+                "endroll-cli",
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(INSTRUCTIONS)
