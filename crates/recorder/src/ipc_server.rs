@@ -38,6 +38,11 @@ pub fn handle(request: Request, shared: &Shared) -> Response {
             }
         }
         Request::Exit => crate::tray::request_exit(shared),
+        Request::Countdown { .. } | Request::ResolveAway { .. } => {
+            return Response::Error {
+                message: "Countdowns are not available in this build.".into(),
+            };
+        }
     }
     Response::Ok {
         status: shared.status(),

@@ -86,7 +86,7 @@ pub struct Entry {
 
 /// A finished entry to add. `end_ts` is required by [`crate::TimeDb::entry_add`]; a running
 /// entry is created only by [`crate::TimeDb::timer_start`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct NewEntry {
     /// Start, Unix milliseconds.
     pub start_ts: i64,
@@ -106,7 +106,7 @@ pub struct NewEntry {
 }
 
 /// A timer to start.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct NewTimer {
     /// Start of the new entry ("I started at 9:00"); `None` means now.
     #[serde(default)]

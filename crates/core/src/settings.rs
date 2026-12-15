@@ -3,6 +3,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use end_countdown::CountdownSettings;
+use end_countdown::settings::Hotkey;
 use serde::{Deserialize, Serialize};
 
 use crate::paths;
@@ -73,6 +75,26 @@ pub struct Settings {
     pub activity_retention_days: u32,
     /// Agents may read window titles through the command-line program.
     pub agent_window_titles: bool,
+    /// When the user comes back after being away (idle past the threshold, locked or asleep)
+    /// while their timer ran, offer to discard the time away.
+    pub away_prompt: bool,
+    /// Global shortcut that starts or stops the user's time entry timer.
+    #[serde(deserialize_with = "or_default")]
+    pub timer_hotkey: Hotkey,
+    /// Countdown timers: tray indicator, presets, click action, notification, shortcut.
+    #[serde(deserialize_with = "or_default")]
+    pub countdown: CountdownSettings,
+}
+
+/// Read a value that may hold names this build does not know (a newer or hand-edited file):
+/// it falls back to its own default instead of failing the whole settings file.
+fn or_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 impl Default for Settings {
@@ -99,6 +121,9 @@ impl Default for Settings {
             idle_after_s: 180,
             activity_retention_days: 0,
             agent_window_titles: false,
+            away_prompt: true,
+            timer_hotkey: Hotkey::Off,
+            countdown: CountdownSettings::default(),
         }
     }
 }
@@ -132,6 +157,11 @@ impl Settings {
             .collect();
         self.excluded_apps.sort();
         self.excluded_apps.dedup();
+        self.countdown.validate();
+        // One key combination cannot serve both shortcuts: the countdown keeps it.
+        if self.timer_hotkey == self.countdown.hotkey {
+            self.timer_hotkey = Hotkey::Off;
+        }
         self
     }
 
@@ -209,6 +239,28 @@ mod tests {
         assert_eq!(s.excluded_apps, vec!["keepass.exe".to_string()]);
         assert!(s.is_excluded("KeePass.exe"));
         assert!(!s.is_excluded("notepad.exe"));
+    }
+
+    #[test]
+    fn countdown_section_is_validated_and_shortcuts_do_not_collide() {
+        let mut s = Settings::default();
+        s.countdown.presets[0].name = "   ".into();
+        s.countdown.hotkey = Hotkey::CtrlAltT;
+        s.timer_hotkey = Hotkey::CtrlAltT;
+        let s = s.normalized();
+        assert_eq!(s.countdown.presets.len(), 4);
+        assert_eq!(s.countdown.hotkey, Hotkey::CtrlAltT);
+        assert_eq!(s.timer_hotkey, Hotkey::Off);
+    }
+
+    #[test]
+    fn an_unknown_countdown_value_resets_only_that_section() {
+        let json = br#"{"quality": 90, "timer_hotkey": "ctrl_alt_f13",
+            "countdown": {"left_click": "explode"}}"#;
+        let s: Settings = serde_json::from_slice(json).unwrap();
+        assert_eq!(s.quality, 90);
+        assert_eq!(s.timer_hotkey, Hotkey::Off);
+        assert_eq!(s.countdown, CountdownSettings::default());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-10
+updated: 2026-12-15
 ---
 
 # Specification: endroll
@@ -22,7 +22,10 @@ CPU, GPU, memory and disk use, and both records are easy to browse together.
 
 The application was first specified as a screenshot archive only (Activity Archive); time tracking
 and agent access were added on 2026-12-10
-([record](history/records/2026-12-10-time-tracking-in-one-app.md)).
+([record](history/records/2026-12-10-time-tracking-in-one-app.md)). On 2026-12-15 it was renamed
+from Chronicle to Endroll, took over the countdown timers of the separate tray-timer application and
+gained the everyday features of an online time tracker without depending on one
+([record](history/records/2026-12-15-endroll-countdowns-and-tracker-features.md)).
 
 ## Users and scenarios
 
@@ -53,6 +56,16 @@ sort activity into projects, accepts suggested entries, and reads totals per pro
 An assistant the user runs (a coding agent, a desktop companion) starts and stops timers on request,
 logs its own work separately, answers "what did I work on today" from the time record, and proposes
 entries, through a local tool interface. It never sees screenshots.
+
+### S7 (P1): Count down
+The user starts a countdown (a focus block, a break, tea) from the tray, the viewer or a shortcut.
+The tray icon shows how much is left, a notification says when it is over, and several countdowns
+can run at once.
+
+### S8 (P2): Keep the time record honest and portable
+The user labels entries with tags, continues an earlier entry with one click, starts and stops the
+timer from the tray or a shortcut, is asked about time spent away while the timer ran, and moves
+entries to and from an online tracker as a file.
 
 ## Functional requirements
 | Id | Priority | Requirement | Scenario |
@@ -88,17 +101,30 @@ entries, through a local tool interface. It never sees screenshots.
 | R29 | P1 | The viewer has a Time view (running timer with start and stop, the day's activity and entries on one time axis, the entry list with add, edit and delete, suggestions), a Reports view (R27 for day, week, month and custom ranges), and project and rule management. From a period or an entry the user reaches the screenshots of that time. | S4, S5 |
 | R30 | P1 | A command-line program offers the time record to agents, both as a Model Context Protocol server over standard input and output and as one-shot commands that print JSON: status, timer start and stop, entries (list, add, edit, delete), projects, rules, reports, activity summaries and suggestions. It works whether or not the recorder or the viewer is running. | S6 |
 | R31 | P1 | Agents never receive screenshots or their locations. Agents receive window titles only when the user has turned that on (default off) and never the identity of an excluded application. Every entry an agent creates carries the agent's name. | S6 |
+| R32 | P1 | Countdowns: any number of named countdowns, each with a duration (1 s to 99:59:59), optional repeat and optional counting past zero. Each can be started, paused, resumed, reset, restarted, stopped and given more time, from the tray menu, the viewer and the agent tools. They are owned by the recorder: they run with the viewer closed and need the recorder running. | S7 |
+| R33 | P1 | A countdown keeps its end time across a restart of the recorder or of Windows and across sleep. One that ended while the recorder was not running shows as finished and is announced once at the next start. | S7 |
+| R34 | P1 | While the countdown chosen for the tray is running, paused or finished, the tray icon is its indicator (progress and, by setting, the time left); otherwise the icon shows the recording state. Tooltip and tray menu always say both. | S7 |
+| R35 | P2 | The indicator is customizable: five progress styles (ring, pie, horizontal bar, vertical bar, fill), content (nothing, time, percentage, state symbol, custom text), colors, thickness, padding, shape, start angle, direction, time left or passed, a low-time warning color, blinking when finished, and built-in themes. The viewer shows a live preview at tray sizes. | S7 |
+| R36 | P1 | When a countdown reaches zero a notification names it and its duration, with a sound unless turned off; the icon shows the finished state until the countdown is dismissed, restarted or given more time. Notification and sound can each be turned off. | S7 |
+| R37 | P2 | Presets (name and duration) start a countdown in one step from the tray menu and the viewer, and are editable. | S7 |
+| R38 | P2 | Two optional global shortcuts, off by default, each chosen from a short fixed list: start or pause the countdown shown in the tray, and start or stop the user's timer. The left click on the tray icon is configurable (open the viewer, start or pause the countdown, open the menu, nothing); a middle click starts or pauses the countdown. | S7, S8 |
+| R39 | P2 | Entries carry any number of tags. Tags are created by use, can be renamed and deleted, and reports and entry lists can be narrowed to a tag. | S8 |
+| R40 | P2 | An earlier entry can be continued: a new timer starts with its project, description and tags. The tray menu starts and stops the user's timer and offers the most recent distinct entries to continue. | S8 |
+| R41 | P2 | When the user returns after being away (no input past the idle threshold, lock or sleep) while their timer ran, the application says so and offers to keep the time or discard it: discarding ends the entry at the last input before leaving and starts a like entry at the return. Nothing is changed without that choice. Can be turned off. | S8 |
+| R42 | P2 | The user's entries for a range can be exported to a CSV file with the columns an online tracker's import expects (Toggl Track's detailed format: project, description, start and end date and time, duration, tags), and entries can be imported from such a file, creating missing projects and tags and skipping entries that already exist. | S8 |
+| R43 | P1 | The agent tools also cover countdowns (list, create, control; these need the recorder running and say so when it is not), tags on entries, and continuing an entry; `status` reports the running entry and the countdowns. | S6, S7 |
 
 ## Non-functional requirements
 | Id | Requirement | Measure |
 |---|---|---|
-| N1 | Idle recorder cost is negligible | No timers or polling while no input arrives and periodic capture is off; idle CPU about 0%; working set under 30 MB when idle |
+| N1 | Idle recorder cost is negligible | No timers or polling while no input arrives, periodic capture is off and no countdown is running or blinking; idle CPU about 0%; working set under 30 MB when idle |
 | N2 | No WebView while the viewer is closed | No `msedgewebview2.exe` child of the application after the viewer window closes |
 | N3 | The dedicated GPU is not used for recording | The recorder creates no Direct3D device |
 | N4 | The viewer stays responsive with large archives | A day with 5,000 entries scrolls smoothly: rows are virtualized and thumbnails are used in lists |
 | N5 | Input is never delayed by the recorder | Hook callbacks only classify and enqueue; no I/O, capture or locks held across I/O on the hook thread |
 | N6 | Time tracking does not poll | Tracking adds no repeating timer: one wake-up at the idle threshold after the last input, none while the user stays idle |
 | N7 | Time tracking loses little on a crash | An open period is written to disk at least every 30 s while the user is active |
+| N8 | Countdowns are accurate and cheap | A countdown ends within 250 ms of its time, also after sleep and after a change of the wall clock; while one runs the recorder wakes only when the icon would change (at most 4 times per second) and replaces the icon only when its pixels change; none running means no wake-ups |
 
 ## Constraints
 - Windows 10/11 x64, per-user, no administrator rights, no services, no database server, no cloud.
@@ -109,8 +135,9 @@ entries, through a local tool interface. It never sees screenshots.
 ## Out of scope
 - Video or audio recording, replay of input, keystroke logging, OCR, analysis by a model inside the
   application, multiple users, an installer, capture of the secure desktop (lock screen, UAC prompts).
-- Synchronization with or export to an online time tracker, billing and invoicing, and time tracking
-  on other devices.
+- Live synchronization with an online time tracker (files are exchanged by hand, R42), clients,
+  billable rates, billing and invoicing, team features, and time tracking on other devices.
+- A stopwatch, alarms at a time of day, more than one tray icon, and custom notification sounds.
 
 ## Acceptance criteria
 - [x] AC1 (R1, R2): Starting the recorder twice leaves one recorder process and opens the viewer; closing the viewer leaves the recorder and no viewer or WebView2 process; the `--exit` command ends the recorder. Check: `scripts/lifecycle-check.ps1`.
@@ -127,6 +154,14 @@ entries, through a local tool interface. It never sees screenshots.
 - [x] AC12 (R30, R31): Driven over standard input and output, the command-line program answers the MCP handshake, lists its tools and runs them against a temporary home; one-shot commands print the same results as JSON; window titles are absent unless the setting is on and an excluded application is never named; nothing returns screenshot data. Check: `cargo test -p end-cli` and `scripts/mcp-check.ps1` on the release build.
 - [ ] AC13 (R20, R22): With the release recorder running, alternating between two test windows for known times produces periods with their application and title whose durations match within 2 s, and pausing tracking alone stops periods while screenshots continue. Check: `scripts/tracking-check.ps1`. Still open: the script covers periods, titles and their removal for agents; pausing tracking alone was seen once in a debug run and is not in the script.
 - [ ] AC14 (R29, R15): In the built viewer on real data: start and stop a timer, add, edit and delete an entry, create a project and a rule, accept a suggestion, read a report for a day and a week, jump from a period to its screenshots, and change the tracking settings. Check: `scripts/viewer-check.ps1` for the Time and Reports views; the remaining steps by hand. Still open: the script starts and stops a timer and reads a report in the built viewer; the other steps were seen with sample data only.
+- [ ] AC15 (R32, R33, N8): The countdown engine starts, pauses, resumes, resets, restarts, stops and adds time; repeats without drift; counts past zero; survives a save and restore with the wall clock, reporting the ones that ended meanwhile; and the wake-up scheduling asks for nothing while idle or paused. Check: `cargo test -p end-countdown`.
+- [ ] AC16 (R34, R35): The indicator renders every style and content at 16 and 32 px to the stored reference images. Check: `cargo test -p end-countdown golden`.
+- [ ] AC17 (R32, R33, R36, R43): With the release recorder running on a temporary home, a countdown created and started through `endroll-cli call` shows as running in `status`, finishes on time, is reported finished, and after a recorder restart a running countdown is still running with the same end time. Check: `scripts/countdown-check.ps1`.
+- [ ] AC18 (R34, R36, R37, R38): On the real desktop: the tray icon shows the indicator while a countdown runs and the recording icon otherwise, the menu controls it and starts presets, a notification with sound appears at zero, and the shortcuts work. Check: human, with a tray screenshot as supporting evidence.
+- [ ] AC19 (R39, R40, R41, R42): The time record keeps tags on entries (created by use, renamed, deleted), continues an entry with its project, description and tags, cuts a running entry around time away, and exports and imports the tracker CSV so that an export imported into an empty record gives the same entries and a second import adds nothing. Check: `cargo test -p end-time`.
+- [ ] AC20 (R41): Given input, idle, lock and return with and without a running timer, the tracker reports time away only when the user's timer ran and the absence passed the threshold. Check: `cargo test -p end-recorder away`.
+- [ ] AC21 (R32, R35, R37, R39, R40, R41, R42): In the built viewer: create, edit, start and delete a countdown, start a preset, change the indicator and see the preview change, add tags to an entry, continue an entry, answer the away prompt, export and import a file. Check: `scripts/viewer-check.ps1` for the Timers view and tags; the remaining steps by hand.
+- [ ] AC22 (R43): The agent tools list, create and control countdowns against a running recorder and report clearly when none runs; entries accept and return tags. Check: `cargo test -p end-cli` and `scripts/mcp-check.ps1`.
 
 ## Open questions
 - None.

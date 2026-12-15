@@ -360,6 +360,9 @@ impl Shared {
                 .to_string_lossy()
                 .into_owned(),
             counters: self.counters.snapshot(),
+            now_ts: end_core::now_ms(),
+            countdowns: Vec::new(),
+            away: None,
         }
     }
 }

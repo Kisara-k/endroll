@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/time", "crates/recorder", "crates/cli", "src-tauri"]
+members = ["crates/core", "crates/countdown", "crates/time", "crates/recorder", "crates/cli", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ license = "MIT"
 
 [workspace.dependencies]
 end-core = { path = "crates/core" }
+end-countdown = { path = "crates/countdown" }
 end-time = { path = "crates/time" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

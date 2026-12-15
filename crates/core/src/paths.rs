@@ -42,6 +42,11 @@ pub fn time_db_path() -> PathBuf {
     home_dir().join("time.db")
 }
 
+/// The countdown timers and their state, written by the recorder only.
+pub fn countdowns_path() -> PathBuf {
+    home_dir().join("countdowns.json")
+}
+
 /// Archive location used when the setting is empty.
 pub fn default_archive_dir() -> PathBuf {
     match home_override() {

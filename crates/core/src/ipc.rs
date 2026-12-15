@@ -4,11 +4,51 @@
 use std::io::{self, BufRead, BufReader, Write};
 use std::time::Duration;
 
+use end_countdown::timer::TimerCommand;
 use serde::{Deserialize, Serialize};
 
 use crate::paths;
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+/// A change to the countdown timers, which the recorder owns.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum CountdownAction {
+    /// Create a countdown; `start` also starts it and shows it in the tray. The new countdown
+    /// is the one with the highest id in the reply. Names are cut to 40 characters.
+    Add {
+        name: String,
+        duration_ms: u64,
+        #[serde(default)]
+        start: bool,
+    },
+    /// Change name, duration and options. Changing the duration puts the countdown back to
+    /// idle; changing only name or options leaves it running.
+    Update {
+        id: u64,
+        name: String,
+        duration_ms: u64,
+        #[serde(default)]
+        repeat: bool,
+        #[serde(default)]
+        overtime: bool,
+    },
+    Remove {
+        id: u64,
+    },
+    /// Start, pause, resume, reset, restart, stop or add time. A command that changes nothing
+    /// (pausing an idle countdown) is answered with the unchanged status, not an error; an
+    /// unknown id is an error.
+    Command {
+        id: u64,
+        command: TimerCommand,
+    },
+    /// Choose the countdown the tray icon shows.
+    Show {
+        id: u64,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Request {
     Status,
@@ -24,6 +64,19 @@ pub enum Request {
     Reload,
     OpenViewer,
     Exit,
+    /// Change a countdown. The reply's status carries the new countdown list.
+    Countdown {
+        #[serde(flatten)]
+        action: CountdownAction,
+    },
+    /// Answer the pending time away. It is matched by `from_ts`, so an answer to an absence
+    /// that has since been replaced changes nothing. `discard` ends the entry at `from_ts`
+    /// and starts a like one at the return; otherwise the time is kept. Either way the
+    /// pending absence is forgotten.
+    ResolveAway {
+        from_ts: i64,
+        discard: bool,
+    },
 }
 
 /// Activity counters since the recorder started. Counts only; no content.
@@ -59,6 +112,46 @@ pub struct Counters {
     pub spans: u64,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CountdownPhase {
+    Idle,
+    Running,
+    Paused,
+    Finished,
+}
+
+/// One countdown as other processes see it. Times are wall-clock based so a reader can
+/// count down on its own between two status requests.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CountdownView {
+    pub id: u64,
+    pub name: String,
+    pub duration_ms: u64,
+    pub repeat: bool,
+    pub overtime: bool,
+    pub phase: CountdownPhase,
+    /// Time left when the status was taken; negative while counting past zero.
+    pub remaining_ms: i64,
+    /// When it reaches (or reached) zero, Unix milliseconds; only while running or finished.
+    pub ends_ts: Option<i64>,
+    /// The tray icon shows this countdown.
+    pub shown: bool,
+}
+
+/// Time the user was away while their timer kept running, waiting for keep or discard. Only
+/// the latest absence is kept: a new one replaces an unanswered one. It lives in memory and
+/// is forgotten when the recorder stops or the entry is no longer running.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Away {
+    /// The running entry the absence belongs to.
+    pub entry_id: i64,
+    /// The last input before leaving, Unix milliseconds.
+    pub from_ts: i64,
+    /// The first input after coming back.
+    pub to_ts: i64,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Status {
     pub pid: u32,
@@ -81,10 +174,19 @@ pub struct Status {
     pub started_ts: i64,
     pub archive_dir: String,
     pub counters: Counters,
+    /// When this status was taken, Unix milliseconds.
+    #[serde(default)]
+    pub now_ts: i64,
+    #[serde(default)]
+    pub countdowns: Vec<CountdownView>,
+    #[serde(default)]
+    pub away: Option<Away>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "result", rename_all = "snake_case")]
+// One short-lived value per request: boxing the status would only add an allocation.
+#[allow(clippy::large_enum_variant)]
 pub enum Response {
     Ok { status: Status },
     Error { message: String },
@@ -171,6 +273,47 @@ mod tests {
     }
 
     #[test]
+    fn countdown_requests_use_a_stable_wire_format() {
+        let start = Request::Countdown {
+            action: CountdownAction::Command {
+                id: 3,
+                command: TimerCommand::Start,
+            },
+        };
+        let json = r#"{"cmd":"countdown","action":"command","id":3,"command":"start"}"#;
+        assert_eq!(serde_json::to_string(&start).unwrap(), json);
+        assert_eq!(serde_json::from_str::<Request>(json).unwrap(), start);
+
+        let add: Request = serde_json::from_str(
+            r#"{"cmd":"countdown","action":"command","id":3,"command":{"add_time":60000}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            add,
+            Request::Countdown {
+                action: CountdownAction::Command {
+                    id: 3,
+                    command: TimerCommand::AddTime(60_000),
+                },
+            }
+        );
+        let new: Request = serde_json::from_str(
+            r#"{"cmd":"countdown","action":"add","name":"Tea","duration_ms":180000}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            new,
+            Request::Countdown {
+                action: CountdownAction::Add {
+                    name: "Tea".into(),
+                    duration_ms: 180_000,
+                    start: false,
+                },
+            }
+        );
+    }
+
+    #[test]
     fn responses_round_trip() {
         let resp = Response::Ok {
             status: Status {
@@ -187,6 +330,23 @@ mod tests {
                     stored: 3,
                     ..Counters::default()
                 },
+                now_ts: 9,
+                countdowns: vec![CountdownView {
+                    id: 1,
+                    name: "Focus".into(),
+                    duration_ms: 1_500_000,
+                    repeat: false,
+                    overtime: false,
+                    phase: CountdownPhase::Running,
+                    remaining_ms: 60_000,
+                    ends_ts: Some(60_009),
+                    shown: true,
+                }],
+                away: Some(Away {
+                    entry_id: 7,
+                    from_ts: 1,
+                    to_ts: 2,
+                }),
             },
         };
         let json = serde_json::to_string(&resp).unwrap();
