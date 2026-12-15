@@ -2,6 +2,7 @@
 //! `src/api.ts` mirrors the commands and types here; change both together.
 
 mod autostart;
+mod countdown_commands;
 mod time_commands;
 
 use std::path::PathBuf;
@@ -237,6 +238,10 @@ pub fn run() {
             get_autostart,
             set_autostart,
             open_archive_folder,
+            countdown_commands::countdown_action,
+            countdown_commands::resolve_away,
+            countdown_commands::indicator_preview,
+            countdown_commands::indicator_themes,
             time_commands::time_spans,
             time_commands::time_projects,
             time_commands::time_project_create,

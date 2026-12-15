@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 end-core.workspace = true
+end-countdown.workspace = true
 end-time.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
