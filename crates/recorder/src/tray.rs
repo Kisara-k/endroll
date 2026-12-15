@@ -51,6 +51,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::countdown::{Announcement, Shown, clock_text, display_name, duration_text, status_text};
 use crate::log::log;
 use crate::shared::{SUSPEND_ASLEEP, SUSPEND_DISPLAY_OFF, SUSPEND_LOCKED, Shared};
+use crate::timer::TimerInfo;
 use crate::win::wide;
 
 const WM_TRAY: u32 = WM_APP + 10;
@@ -58,9 +59,9 @@ const WM_REFRESH: u32 = WM_APP + 11;
 const TRAY_ID: u32 = 1;
 /// The one timer of the window: the next wake-up of the countdown host, armed one-shot.
 const TIMER_WAKE: usize = 1;
-/// Global shortcut ids. The shortcut for the user's timer (settings `timer_hotkey`) takes the
-/// next id when the timer controls arrive.
+/// Global shortcut ids: the shown countdown, and the user's time-entry timer.
 const HOTKEY_COUNTDOWN: i32 = 1;
+const HOTKEY_TIMER: i32 = 2;
 const DEVICE_NOTIFY_WINDOW_HANDLE: u32 = 0;
 /// `NOTIFYICONDATAW.szTip` holds 128 UTF-16 units including the terminator.
 const TIP_UNITS: usize = 127;
@@ -368,8 +369,13 @@ enum MenuAction {
     Countdown(TimerCommand),
     Preset(usize),
     Show(u64),
+    /// Start or stop the user's time-entry timer.
+    TimerToggle,
+    /// Continue the n-th recent entry offered when the menu was opened.
+    Continue(usize),
 }
 
+const CONTINUE_BASE: usize = 100;
 const SHOW_BASE: usize = 1 << 20;
 const PRESET_BASE: usize = 1000;
 const ADD_BASE: usize = 20;
@@ -381,6 +387,8 @@ impl MenuAction {
             MenuAction::Open => 1,
             MenuAction::ToggleRecording => 2,
             MenuAction::Exit => 3,
+            MenuAction::TimerToggle => 4,
+            MenuAction::Continue(i) => CONTINUE_BASE + i,
             MenuAction::Countdown(TimerCommand::Start) => 10,
             MenuAction::Countdown(TimerCommand::Pause) => 11,
             MenuAction::Countdown(TimerCommand::Resume) => 12,
@@ -404,6 +412,10 @@ impl MenuAction {
             1 => MenuAction::Open,
             2 => MenuAction::ToggleRecording,
             3 => MenuAction::Exit,
+            4 => MenuAction::TimerToggle,
+            i if (CONTINUE_BASE..CONTINUE_BASE + crate::timer::RECENT_LIMIT).contains(&i) => {
+                MenuAction::Continue(i - CONTINUE_BASE)
+            }
             10 => MenuAction::Countdown(TimerCommand::Start),
             11 => MenuAction::Countdown(TimerCommand::Pause),
             12 => MenuAction::Countdown(TimerCommand::Resume),
@@ -460,6 +472,9 @@ struct MenuInput<'a> {
     presets: &'a [Preset],
     /// Screenshots or time tracking are paused: the toggle offers Resume.
     paused: bool,
+    /// The user's time-entry timer; `None` when the time record could not be read.
+    timer: Option<&'a TimerInfo>,
+    now_ts: i64,
 }
 
 fn menu_model(input: &MenuInput) -> Vec<Item> {
@@ -540,6 +555,38 @@ fn menu_model(input: &MenuInput) -> Vec<Item> {
                 .collect(),
         });
     }
+    if let Some(timer) = input.timer {
+        m.push(Item::Separator);
+        match &timer.running {
+            Some(running) => {
+                m.push(Item::Info(format!(
+                    "Tracking: {}\t{}",
+                    menu_escape(&fit_units(&running.label, 48)),
+                    crate::timer::elapsed_text(input.now_ts - running.start_ts)
+                )));
+                m.push(Item::action("Stop timer", MenuAction::TimerToggle));
+            }
+            None => {
+                m.push(Item::Info("Tracking: no timer running".into()));
+                m.push(Item::action("Start timer", MenuAction::TimerToggle));
+            }
+        }
+        m.push(Item::Submenu {
+            label: "Continue".into(),
+            enabled: !timer.recent.is_empty(),
+            items: timer
+                .recent
+                .iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    Item::action(
+                        menu_escape(&fit_units(&r.label, 60)),
+                        MenuAction::Continue(i),
+                    )
+                })
+                .collect(),
+        });
+    }
     m.push(Item::Separator);
     m.push(Item::action("Open viewer", MenuAction::Open));
     m.push(Item::action(
@@ -608,12 +655,19 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         (host.shown(), host.views())
     };
     let paused = anything_paused(shared);
+    // The time record is read for this one menu; a failure only leaves the timer lines out.
+    let db = crate::timer::open().map_err(|e| log(&e)).ok();
+    let timer = db
+        .as_ref()
+        .and_then(|db| crate::timer::info(db).map_err(|e| log(&e.to_string())).ok());
     let model = menu_model(&MenuInput {
         state: state_line(shared),
         shown: shown.as_ref(),
         views: &views,
         presets: &settings.countdown.presets,
         paused,
+        timer: timer.as_ref(),
+        now_ts: end_core::now_ms(),
     });
     // SAFETY: the menu is created, shown and destroyed here; strings outlive the calls.
     let chosen = unsafe {
@@ -659,11 +713,49 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
             }
         }
         MenuAction::Show(id) => change(hwnd, tray, &CountdownAction::Show { id }),
+        MenuAction::TimerToggle => {
+            if let Some(db) = &db {
+                timer_done(hwnd, crate::timer::toggle(db, end_core::now_ms()), false);
+            }
+        }
+        MenuAction::Continue(i) => {
+            if let (Some(db), Some(recent)) = (&db, timer.as_ref().and_then(|t| t.recent.get(i))) {
+                let result = crate::timer::continue_entry(db, recent.id, end_core::now_ms());
+                timer_done(hwnd, result, false);
+            }
+        }
         MenuAction::Preset(i) => {
             if let Some(preset) = settings.countdown.presets.get(i) {
                 shared.host().quick_start(&preset.name, preset.duration_ms);
                 saved_and_refreshed(hwnd, tray);
             }
+        }
+    }
+}
+
+// ----- the time-entry timer -------------------------------------------------------------------
+
+/// After a timer action: a failure is always shown; a success only when the user cannot see
+/// what happened (the shortcut, which has no menu to look at afterwards).
+fn timer_done(hwnd: HWND, result: end_time::Result<String>, announce: bool) {
+    match result {
+        Ok(text) if announce => {
+            balloon(hwnd, "Endroll", &text, true);
+        }
+        Ok(_) => {}
+        Err(e) => {
+            log(&e.to_string());
+            balloon(hwnd, "Endroll", &fit_units(&e.to_string(), 255), true);
+        }
+    }
+}
+
+fn toggle_timer(hwnd: HWND) {
+    match crate::timer::open() {
+        Ok(db) => timer_done(hwnd, crate::timer::toggle(&db, end_core::now_ms()), true),
+        Err(message) => {
+            log(&message);
+            balloon(hwnd, "Endroll", &fit_units(&message, 255), true);
         }
     }
 }
@@ -888,7 +980,10 @@ fn hotkey_keys(hotkey: Hotkey) -> Option<(u32, u32)> {
 
 /// The shortcuts the settings ask for, by id.
 fn wanted_hotkeys(settings: &Settings) -> Vec<(i32, Hotkey)> {
-    vec![(HOTKEY_COUNTDOWN, settings.countdown.hotkey)]
+    vec![
+        (HOTKEY_COUNTDOWN, settings.countdown.hotkey),
+        (HOTKEY_TIMER, settings.timer_hotkey),
+    ]
 }
 
 /// Register the shortcuts the settings ask for and release the ones they no longer ask for.
@@ -985,8 +1080,10 @@ unsafe extern "system" fn wnd_proc(
             0
         }
         WM_HOTKEY => {
-            if wparam as i32 == HOTKEY_COUNTDOWN {
-                toggle_shown(hwnd, tray);
+            match wparam as i32 {
+                HOTKEY_COUNTDOWN => toggle_shown(hwnd, tray),
+                HOTKEY_TIMER => toggle_timer(hwnd),
+                _ => {}
             }
             0
         }
@@ -1405,7 +1502,51 @@ mod tests {
             views,
             presets: &presets,
             paused,
+            timer: None,
+            now_ts: 0,
         })
+    }
+
+    #[test]
+    fn tray_menu_shows_the_timer_and_offers_recent_entries_to_continue() {
+        let timer = TimerInfo {
+            running: Some(crate::timer::Running {
+                label: "Endroll: R&D".into(),
+                start_ts: 0,
+            }),
+            recent: vec![crate::timer::Recent {
+                id: 9,
+                label: "Reading".into(),
+            }],
+        };
+        let menu = menu_model(&MenuInput {
+            state: "Endroll: recording",
+            shown: None,
+            views: &[],
+            presets: &[],
+            paused: false,
+            timer: Some(&timer),
+            now_ts: 2_520_000,
+        });
+        assert!(menu.contains(&Item::Info("Tracking: Endroll: R&&D\t0:42".into())));
+        assert!(menu.contains(&Item::action("Stop timer", MenuAction::TimerToggle)));
+        assert!(menu.iter().any(|i| matches!(i, Item::Submenu { label, enabled: true, items }
+            if label == "Continue" && items == &vec![Item::action("Reading", MenuAction::Continue(0))])));
+
+        let idle = TimerInfo::default();
+        let menu = menu_model(&MenuInput {
+            state: "Endroll: recording",
+            shown: None,
+            views: &[],
+            presets: &[],
+            paused: false,
+            timer: Some(&idle),
+            now_ts: 0,
+        });
+        assert!(menu.contains(&Item::action("Start timer", MenuAction::TimerToggle)));
+        for action in [MenuAction::TimerToggle, MenuAction::Continue(3)] {
+            assert_eq!(MenuAction::from_id(action.id()), Some(action));
+        }
     }
 
     #[test]
@@ -1482,6 +1623,8 @@ mod tests {
             views: &[],
             presets: &[],
             paused: false,
+            timer: None,
+            now_ts: 0,
         });
         assert!(none.iter().any(
             |i| matches!(i, Item::Submenu { label, enabled: false, .. } if label == "Quick start")
@@ -1559,12 +1702,16 @@ mod tests {
         let mut settings = Settings::default();
         assert_eq!(
             wanted_hotkeys(&settings),
-            vec![(HOTKEY_COUNTDOWN, Hotkey::Off)]
+            vec![(HOTKEY_COUNTDOWN, Hotkey::Off), (HOTKEY_TIMER, Hotkey::Off)]
         );
         settings.countdown.hotkey = Hotkey::CtrlAltT;
+        settings.timer_hotkey = Hotkey::CtrlAltS;
         assert_eq!(
             wanted_hotkeys(&settings),
-            vec![(HOTKEY_COUNTDOWN, Hotkey::CtrlAltT)]
+            vec![
+                (HOTKEY_COUNTDOWN, Hotkey::CtrlAltT),
+                (HOTKEY_TIMER, Hotkey::CtrlAltS)
+            ]
         );
     }
 

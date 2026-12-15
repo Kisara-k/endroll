@@ -25,6 +25,16 @@ use crate::win::wide;
 const MAX_REQUEST: usize = 4096;
 
 pub fn handle(request: Request, shared: &Shared) -> Response {
+    handle_with(request, shared, crate::timer::open)
+}
+
+/// As [`handle`], with the way to open the time record given: tests pass a temporary one so
+/// they never touch real data.
+pub fn handle_with(
+    request: Request,
+    shared: &Shared,
+    open_time: impl Fn() -> Result<end_time::TimeDb, String>,
+) -> Response {
     match request {
         Request::Status => {}
         Request::Pause => shared.set_paused(true),
@@ -51,7 +61,7 @@ pub fn handle(request: Request, shared: &Shared) -> Response {
             shared.notify();
         }
         Request::ResolveAway { from_ts, discard } => {
-            if discard && let Err(message) = discard_away(shared, from_ts) {
+            if discard && let Err(message) = discard_away(shared, from_ts, &open_time) {
                 return Response::Error { message };
             }
             shared.resolve_away(from_ts);
@@ -63,13 +73,19 @@ pub fn handle(request: Request, shared: &Shared) -> Response {
 }
 
 /// Discarding time away: end the running entry at the last input and start a like one at the
-/// return (`TimeDb::cut_running`), but only for the absence that is still pending.
-///
-/// Not available yet: the time-record call arrives with the tray timer controls (plan task
-/// T2b). Until then the answer is an error and the absence stays pending, so the user can
-/// still keep the time or try again.
-fn discard_away(_shared: &Shared, _from_ts: i64) -> Result<(), String> {
-    Err("Discarding time away is not available yet.".into())
+/// return, but only for the absence that is still pending. On an error the absence stays
+/// pending, so the user can still keep the time or try again.
+fn discard_away(
+    shared: &Shared,
+    from_ts: i64,
+    open_time: &impl Fn() -> Result<end_time::TimeDb, String>,
+) -> Result<(), String> {
+    let Some(away) = shared.away().filter(|a| a.from_ts == from_ts) else {
+        // Already answered or replaced by a newer absence: nothing to cut.
+        return Ok(());
+    };
+    let db = open_time()?;
+    crate::timer::discard_away(&db, &away, "viewer", end_core::now_ms())
 }
 
 /// Read one line (up to a size limit) from the connected client.
@@ -292,29 +308,59 @@ mod tests {
     }
 
     #[test]
-    fn ipc_resolve_away_with_discard_is_not_available_yet_and_keeps_the_absence() {
+    fn ipc_resolve_away_with_discard_cuts_the_entry_and_clears_the_absence() {
         use end_core::ipc::Away;
+        use end_time::{NewTimer, OwnerFilter, TimeDb, USER};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("time.db");
+        let open = || TimeDb::open(&path).map_err(|e| e.to_string());
+        let entry = open()
+            .unwrap()
+            .timer_start(
+                &NewTimer {
+                    owner: USER.into(),
+                    created_by: "viewer".into(),
+                    ..NewTimer::default()
+                },
+                0,
+            )
+            .unwrap();
         let (shared, _rx, _track) = testutil::shared(Settings::default());
-        let away = Away {
-            entry_id: 3,
+
+        // An absence that names another entry is refused and stays pending.
+        let stale = Away {
+            entry_id: entry.id + 1,
             from_ts: 1_000,
             to_ts: 9_000,
         };
+        shared.set_away(Some(stale));
+        let request = Request::ResolveAway {
+            from_ts: 1_000,
+            discard: true,
+        };
+        assert!(matches!(
+            handle_with(request.clone(), &shared, open),
+            Response::Error { .. }
+        ));
+        assert_eq!(shared.away(), Some(stale), "nothing was cleared");
+
+        let away = Away {
+            entry_id: entry.id,
+            ..stale
+        };
         shared.set_away(Some(away));
-        let reply = handle(
-            Request::ResolveAway {
-                from_ts: 1_000,
-                discard: true,
-            },
-            &shared,
-        );
-        assert_eq!(
-            reply,
-            Response::Error {
-                message: "Discarding time away is not available yet.".into()
-            }
-        );
-        assert_eq!(shared.away(), Some(away), "nothing was cleared");
+        assert!(matches!(
+            handle_with(request, &shared, open),
+            Response::Ok { .. }
+        ));
+        assert_eq!(shared.away(), None);
+        let entries = open()
+            .unwrap()
+            .entries_between(0, 10_000, &OwnerFilter::User)
+            .unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].end_ts, Some(1_000));
+        assert_eq!((entries[1].start_ts, entries[1].end_ts), (9_000, None));
     }
 
     #[test]
