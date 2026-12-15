@@ -28,7 +28,7 @@ function call(tool, args, agent) {
 // One-shot commands.
 const tools = JSON.parse(spawnSync(exe, ["tools"], { encoding: "utf8" }).stdout);
 const toolNames = (Array.isArray(tools) ? tools : tools.tools).map((t) => t.name);
-check("tools lists 17 tools", toolNames.length === 17, toolNames);
+check("tools lists 23 tools", toolNames.length === 23, toolNames);
 
 const status = call("status");
 check("status works without a recorder", status.code === 0 && status.json, status);
@@ -102,7 +102,7 @@ try {
   server.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
 
   const listed = await request("tools/list", {});
-  check("tools/list", listed.result?.tools?.length === 17, listed.result?.tools?.length);
+  check("tools/list", listed.result?.tools?.length === 23, listed.result?.tools?.length);
 
   const started = await toolCall("timer_start", { project: "Check project", description: "mcp" });
   check("timer_start over MCP", !started.isError && started.data?.timer?.running === true, started.raw);
