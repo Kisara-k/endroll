@@ -6,7 +6,7 @@ kind: decision
 summary: Chronicle becomes Endroll, takes tray-timer's countdowns into the recorder, and gains tags, continue, away handling and CSV exchange instead of a Toggl API link.
 tags: [naming, countdown, tray, time-tracking, toggl, franziska]
 decided-by: owner
-owner-words: "Add the tray-timer application functionality into the existing Chronicle application. ... Rename it (Chronicle) to Endroll, both the folder (endroll) and the project name (Endroll). ... It should be a complete, useful time tracking and management application that works with Franziska Studio. ... We also need some Toggl ... like approach." (2026-12-15)
+owner-words: "Rename it (Chronicle) to Endroll, both the folder (endroll) and the project name (Endroll)." (2026-12-15)
 related: [2026-12-10-time-tracking-in-one-app, 2026-12-10-process-architecture]
 commits: [6688d1f]
 ---
