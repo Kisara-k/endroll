@@ -936,6 +936,7 @@ name = "endroll-viewer"
 version = "0.1.0"
 dependencies = [
  "end-core",
+ "end-countdown",
  "end-time",
  "serde",
  "serde_json",
