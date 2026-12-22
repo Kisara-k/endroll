@@ -1,0 +1,10 @@
+//! Tauri commands: one thin function per engine method, one file per area. The `api.ts` files
+//! mirror these and their types; change both together.
+
+pub mod archive;
+pub mod countdowns;
+pub mod link;
+pub mod recorder;
+pub mod reports;
+pub mod settings;
+pub mod time;

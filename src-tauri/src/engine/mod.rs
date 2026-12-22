@@ -1,0 +1,105 @@
+//! The application below its callers: the settings, the two stores and the pipe to the recorder,
+//! with every operation as a plain method. The window's commands, the Assistant's tools and the
+//! connection for Franziska all call these. Knows nothing of Tauri; events leave through
+//! [`EventSink`]. No lock is held across an await.
+
+mod activity;
+mod archive;
+mod countdowns;
+mod recorder;
+mod reports;
+mod settings;
+#[cfg(test)]
+pub(crate) mod testutil;
+mod time;
+
+use std::io;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use end_core::ipc::{Request, Response};
+use end_core::{Archive, Settings};
+use end_time::TimeDb;
+use serde::Serialize;
+use serde_json::Value;
+
+use activity::Activity;
+pub use archive::ArchiveInfo;
+pub use countdowns::{Preview, PreviewVisual, Theme};
+pub use time::{Caller, SpanView};
+
+/// A readable sentence on failure.
+pub type Result<T> = std::result::Result<T, String>;
+
+/// Where events go. `emit` must not call back into the engine.
+pub trait EventSink: Send + Sync {
+    fn emit(&self, name: &str, payload: Value);
+}
+
+/// The control pipe to the recorder; tests stand in for it.
+pub type Pipe = Arc<dyn Fn(Request) -> io::Result<Response> + Send + Sync>;
+
+/// What a `data-changed` event says has changed.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Data {
+    Entries,
+    Projects,
+    Tags,
+    Rules,
+    Assignments,
+    Screenshots,
+    Countdowns,
+    Recorder,
+}
+
+pub const DATA_CHANGED: &str = "data-changed";
+
+/// A handle; clones share one state.
+#[derive(Clone)]
+pub struct Engine {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    /// The application home: `settings.json`, `time.db` and the viewer's own file.
+    home: PathBuf,
+    events: Arc<dyn EventSink>,
+    pipe: Pipe,
+    /// None until the file has been read without error.
+    settings: Mutex<Option<Settings>>,
+    archive: Mutex<Option<(PathBuf, Archive)>>,
+    time: Mutex<Option<TimeDb>>,
+    activity: Activity,
+}
+
+/// A lock that a panic elsewhere does not poison: every guarded value stays usable.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Engine {
+    pub fn new(home: PathBuf, events: Arc<dyn EventSink>, pipe: Pipe) -> Engine {
+        Engine {
+            inner: Arc::new(Inner {
+                home,
+                events,
+                pipe,
+                settings: Mutex::default(),
+                archive: Mutex::default(),
+                time: Mutex::default(),
+                activity: Activity::default(),
+            }),
+        }
+    }
+
+    fn emit(&self, name: &str, payload: impl Serialize) {
+        if let Ok(value) = serde_json::to_value(payload) {
+            self.inner.events.emit(name, value);
+        }
+    }
+
+    fn data_changed(&self, what: &[Data]) {
+        self.emit(DATA_CHANGED, serde_json::json!({ "what": what }));
+    }
+}

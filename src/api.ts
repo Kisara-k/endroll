@@ -1,5 +1,5 @@
-// Mirrors the Tauri commands and types in src-tauri/src/lib.rs and crates/core.
-// Change both sides together.
+// Mirrors the Tauri commands in src-tauri/src/commands (settings, recorder, archive, link), the
+// events of src-tauri/src/engine and the types of crates/core. Change both sides together.
 import { invoke } from "@tauri-apps/api/core";
 import type { Away, CountdownSettings, CountdownView, Hotkey } from "./countdown/api";
 
@@ -139,6 +139,33 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
   throw new Error("The viewer backend is not available.");
 }
 
+/** What a `data-changed` event says has changed. */
+export type DataKind =
+  | "entries"
+  | "projects"
+  | "tags"
+  | "rules"
+  | "assignments"
+  | "screenshots"
+  | "countdowns"
+  | "recorder";
+
+/** Payload of `data-changed`, sent after a change made through the viewer. */
+export interface DataChanged {
+  what: DataKind[];
+}
+
+/** Payload of `settings-changed`. */
+export interface SettingsChanged {
+  what: "settings" | "autostart" | "franziska_access";
+}
+
+export interface FranziskaStatus {
+  allowed: boolean;
+  /** Why she cannot reach Endroll although she is allowed to. */
+  failure: string | null;
+}
+
 export const api = {
   getSettings: () => call<Settings>("get_settings"),
   defaultSettings: () => call<Settings>("default_settings"),
@@ -154,6 +181,8 @@ export const api = {
   reportMissing: (id: number) => call<boolean>("report_missing", { id }),
   getAutostart: () => call<boolean>("get_autostart"),
   setAutostart: (enabled: boolean) => call<void>("set_autostart", { enabled }),
+  franziskaStatus: () => call<FranziskaStatus>("franziska_status"),
+  setFranziskaAccess: (allowed: boolean) => call<void>("franziska_access_set", { allowed }),
   openArchiveFolder: () => call<void>("open_archive_folder"),
   pickFolder: async (): Promise<string | null> => {
     if (!inTauri) return null;

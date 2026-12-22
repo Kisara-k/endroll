@@ -1,214 +1,153 @@
-//! Viewer backend: Tauri commands over `end-core` and the `shot://` image protocol.
-//! `src/api.ts` mirrors the commands and types here; change both together.
+//! Viewer backend: the engine over `end-core` and `end-time`, the Tauri commands that call it,
+//! the `shot://` image protocol, the window's lifecycle and the connection for Franziska.
 
 mod autostart;
-mod countdown_commands;
-mod time_commands;
+mod commands;
+mod engine;
+mod lifecycle;
+mod link;
 
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use end_core::ipc::{self, Request, Response, Status};
-use end_core::{Archive, DaySummary, Settings, Shot, Stats, paths};
-use serde::Serialize;
+use serde_json::Value;
 use tauri::http::{Response as HttpResponse, StatusCode};
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
+use engine::{Engine, EventSink};
+use link::Link;
+
+const MAIN: &str = "main";
+
+/// Sends the engine's events to the window, if there is one.
+struct WindowEvents(AppHandle);
+
+impl EventSink for WindowEvents {
+    fn emit(&self, name: &str, payload: Value) {
+        let _ = self.0.emit(name, payload);
+    }
+}
+
+/// Held while the window is created or brought forward, so that two requests make one window.
 #[derive(Default)]
-struct AppState {
-    settings: Mutex<Option<Settings>>,
-    archive: Mutex<Option<(PathBuf, Archive)>>,
+struct WindowLock(Mutex<()>);
+
+fn create_window(app: &AppHandle) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
+        .title("Endroll")
+        .inner_size(1360.0, 860.0)
+        .min_inner_size(760.0, 480.0)
+        .build()?;
+    Ok(())
 }
 
-impl AppState {
-    fn settings(&self) -> Settings {
-        self.settings
-            .lock()
-            .unwrap()
-            .get_or_insert_with(Settings::load)
-            .clone()
+/// Bring the window forward, creating it when there is none. Creating a window in an event
+/// handler deadlocks on Windows, so this runs on its own thread.
+fn show_window(app: &AppHandle) {
+    let app = app.clone();
+    // A window is wanted: a process near its idle limit must not end now.
+    if let Some(engine) = app.try_state::<Engine>() {
+        engine.touch();
     }
-
-    /// Run `f` on the archive of the current settings, opening it when needed.
-    fn with_archive<T>(
-        &self,
-        f: impl FnOnce(&Archive) -> end_core::storage::Result<T>,
-    ) -> Result<T, String> {
-        let dir = self.settings().archive_path();
-        let mut slot = self.archive.lock().unwrap();
-        if slot.as_ref().is_none_or(|(open, _)| *open != dir) {
-            let archive = Archive::open(&dir).map_err(|e| {
-                format!("The archive in {} could not be opened: {e}", dir.display())
-            })?;
-            *slot = Some((dir, archive));
+    std::thread::spawn(move || {
+        let lock = app.state::<WindowLock>();
+        let _held = lock.0.lock().unwrap_or_else(|e| e.into_inner());
+        let shown = match app.get_webview_window(MAIN) {
+            Some(window) => {
+                let _ = window.unminimize();
+                window.show().and_then(|()| window.set_focus())
+            }
+            None => create_window(&app).and_then(|()| {
+                app.get_webview_window(MAIN)
+                    .map_or(Ok(()), |w| w.set_focus())
+            }),
+        };
+        if let Err(e) = shown {
+            eprintln!("The window could not be shown: {e}");
         }
-        f(&slot.as_ref().unwrap().1).map_err(|e| e.to_string())
-    }
+    });
 }
 
-fn recorder(request: Request) -> Option<Status> {
-    match ipc::send(request) {
-        Ok(Response::Ok { status }) => Some(status),
-        _ => None,
-    }
-}
-
-#[tauri::command]
-fn get_settings(state: State<AppState>) -> Settings {
-    state.settings()
-}
-
-#[tauri::command]
-fn default_settings() -> Settings {
-    Settings::default()
-}
-
-/// Save settings and tell a running recorder to apply them. Returns the stored values.
-#[tauri::command]
-fn save_settings(state: State<AppState>, settings: Settings) -> Result<Settings, String> {
-    let settings = settings.normalized();
-    std::fs::create_dir_all(settings.archive_path())
-        .map_err(|e| format!("The archive folder cannot be used: {e}"))?;
-    settings
-        .save()
-        .map_err(|e| format!("The settings could not be saved: {e}"))?;
-    *state.settings.lock().unwrap() = Some(settings.clone());
-    recorder(Request::Reload);
-    Ok(settings)
-}
-
-/// `None` when no recorder is running.
-#[tauri::command]
-fn recorder_status() -> Option<Status> {
-    recorder(Request::Status)
-}
-
-#[tauri::command]
-fn recorder_command(command: String) -> Result<Option<Status>, String> {
-    let request = match command.as_str() {
-        "pause" => Request::Pause,
-        "resume" => Request::Resume,
-        "pause_screenshots" => Request::PauseScreenshots,
-        "resume_screenshots" => Request::ResumeScreenshots,
-        "pause_tracking" => Request::PauseTracking,
-        "resume_tracking" => Request::ResumeTracking,
-        "exit" => Request::Exit,
-        other => return Err(format!("unknown command {other}")),
-    };
-    Ok(recorder(request))
-}
-
-#[tauri::command]
-fn start_recorder() -> Result<(), String> {
-    let exe = paths::sibling_exe(paths::RECORDER_EXE)
-        .ok_or("The recorder executable was not found beside the viewer.")?;
-    std::process::Command::new(exe)
-        .arg("--background")
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("The recorder could not be started: {e}"))
-}
-
-#[tauri::command]
-fn list_days(state: State<AppState>) -> Result<Vec<DaySummary>, String> {
-    state.with_archive(|a| a.days())
-}
-
-#[tauri::command]
-fn list_shots(state: State<AppState>, day: u32) -> Result<Vec<Shot>, String> {
-    state.with_archive(|a| a.shots_for_day(day))
-}
-
-#[derive(Serialize)]
-struct ArchiveInfo {
-    stats: Stats,
-    archive_dir: String,
-    default_archive_dir: String,
-    log_path: String,
-    version: &'static str,
-}
-
-#[tauri::command]
-fn archive_info(state: State<AppState>) -> Result<ArchiveInfo, String> {
-    Ok(ArchiveInfo {
-        stats: state.with_archive(|a| a.stats())?,
-        archive_dir: state
-            .settings()
-            .archive_path()
-            .to_string_lossy()
-            .into_owned(),
-        default_archive_dir: paths::default_archive_dir().to_string_lossy().into_owned(),
-        log_path: paths::log_path().to_string_lossy().into_owned(),
-        version: env!("CARGO_PKG_VERSION"),
-    })
-}
-
-#[tauri::command]
-fn delete_shot(state: State<AppState>, id: i64) -> Result<bool, String> {
-    state.with_archive(|a| a.delete(id))
-}
-
-/// The frontend could not load an image: drop the entry if its file is really gone.
-#[tauri::command]
-fn report_missing(state: State<AppState>, id: i64) -> Result<bool, String> {
-    state.with_archive(|a| a.remove_if_missing(id))
-}
-
-#[tauri::command]
-fn get_autostart() -> bool {
-    autostart::is_enabled()
-}
-
-#[tauri::command]
-fn set_autostart(enabled: bool) -> Result<(), String> {
-    autostart::set_enabled(enabled)
-}
-
-#[tauri::command]
-fn open_archive_folder(state: State<AppState>) -> Result<(), String> {
-    std::process::Command::new("explorer")
-        .arg(state.settings().archive_path())
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+/// Ends a viewer that has had no window and no work for `limit`.
+fn exit_when_idle(app: AppHandle, engine: Engine, limit: Duration) {
+    let pause = (limit / 4).clamp(Duration::from_millis(100), Duration::from_secs(15));
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(pause);
+            let window = app.get_webview_window(MAIN).is_some();
+            if window {
+                engine.touch();
+            }
+            if lifecycle::idle_expired(window, engine.is_working(), engine.idle_for(), limit) {
+                app.exit(0);
+                return;
+            }
+        }
+    });
 }
 
 /// Bytes for `shot://localhost/thumb/<id>` and `shot://localhost/image/<id>`.
-fn load_shot(state: &AppState, path: &str) -> Option<Vec<u8>> {
+fn load_shot(engine: &Engine, path: &str) -> Option<Vec<u8>> {
     let mut parts = path.trim_matches('/').split('/');
     let (kind, id) = (parts.next()?, parts.next()?.parse::<i64>().ok()?);
-    match kind {
-        "thumb" => state.with_archive(|a| a.thumb(id)).ok()?,
-        "image" => {
-            // Resolve the path under the lock, read the file outside it.
-            let file = state
-                .with_archive(|a| Ok(a.get(id)?.map(|s| a.abs(&s.path))))
-                .ok()??;
-            std::fs::read(file).ok()
-        }
-        _ => None,
-    }
+    engine.shot_bytes(kind, id)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let (name, shared) = link::profile(
+        std::env::var_os(end_core::paths::HOME_ENV).as_deref(),
+        std::env::var_os(agent_kit::paths::SHARED_DIR_ENV).as_deref(),
+    );
+    if let Some(dir) = shared {
+        // SAFETY: the first thing `run` does, before the app or any thread exists, so nothing
+        // reads the environment meanwhile.
+        unsafe { std::env::set_var(agent_kit::paths::SHARED_DIR_ENV, dir) };
+    }
+    let background = !lifecycle::shows_window(std::env::args_os());
+
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // A second start (tray "Open viewer") only brings the window forward.
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // A second start (tray "Open viewer") shows the window; one made for Franziska
+            // does not.
+            if lifecycle::shows_window(&args) {
+                show_window(app);
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState::default())
-        .manage(time_commands::TimeState::default())
+        .manage(WindowLock::default())
+        .setup(move |app| {
+            let events = Arc::new(WindowEvents(app.handle().clone()));
+            let engine = Engine::new(
+                end_core::paths::home_dir(),
+                events,
+                Arc::new(end_core::ipc::send),
+            );
+            app.manage(engine.clone());
+            let handle = app.handle().clone();
+            let link = Arc::new(Link::new(
+                engine.clone(),
+                name,
+                agent_kit::connect::Apps::open(),
+                Arc::new(move || show_window(&handle)),
+            ));
+            app.manage(link.clone());
+            if !background {
+                create_window(app.handle())?;
+            }
+            tauri::async_runtime::spawn(async move { link.sync().await });
+            exit_when_idle(
+                app.handle().clone(),
+                engine,
+                lifecycle::idle_limit_from_env(),
+            );
+            Ok(())
+        })
         .register_asynchronous_uri_scheme_protocol("shot", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             let path = request.uri().path().to_string();
             tauri::async_runtime::spawn_blocking(move || {
-                let response = match load_shot(&app.state::<AppState>(), &path) {
+                let response = match load_shot(&app.state::<Engine>(), &path) {
                     // Entries never change; the URL carries the capture time as cache key.
                     Some(bytes) => HttpResponse::builder()
                         .header("Content-Type", "image/webp")
@@ -224,52 +163,77 @@ pub fn run() {
             });
         })
         .invoke_handler(tauri::generate_handler![
-            get_settings,
-            default_settings,
-            save_settings,
-            recorder_status,
-            recorder_command,
-            start_recorder,
-            list_days,
-            list_shots,
-            archive_info,
-            delete_shot,
-            report_missing,
-            get_autostart,
-            set_autostart,
-            open_archive_folder,
-            countdown_commands::countdown_action,
-            countdown_commands::resolve_away,
-            countdown_commands::indicator_preview,
-            countdown_commands::indicator_themes,
-            time_commands::time_spans,
-            time_commands::time_projects,
-            time_commands::time_project_create,
-            time_commands::time_project_update,
-            time_commands::time_project_delete,
-            time_commands::time_entries,
-            time_commands::time_timer_start,
-            time_commands::time_timer_stop,
-            time_commands::time_running,
-            time_commands::time_entry_add,
-            time_commands::time_entry_update,
-            time_commands::time_entry_delete,
-            time_commands::time_entry_continue,
-            time_commands::time_tags,
-            time_commands::time_tag_rename,
-            time_commands::time_tag_delete,
-            time_commands::time_export_csv,
-            time_commands::time_import_csv,
-            time_commands::time_rules,
-            time_commands::time_rule_create,
-            time_commands::time_rule_update,
-            time_commands::time_rule_delete,
-            time_commands::time_activity_summary,
-            time_commands::time_entry_summary,
-            time_commands::time_entry_summary_by_day,
-            time_commands::time_daily_totals,
-            time_commands::time_suggestions,
+            commands::settings::get_settings,
+            commands::settings::default_settings,
+            commands::settings::save_settings,
+            commands::settings::get_autostart,
+            commands::settings::set_autostart,
+            commands::recorder::recorder_status,
+            commands::recorder::recorder_command,
+            commands::recorder::start_recorder,
+            commands::archive::list_days,
+            commands::archive::list_shots,
+            commands::archive::archive_info,
+            commands::archive::delete_shot,
+            commands::archive::report_missing,
+            commands::archive::open_archive_folder,
+            commands::countdowns::countdown_action,
+            commands::countdowns::resolve_away,
+            commands::countdowns::indicator_preview,
+            commands::countdowns::indicator_themes,
+            commands::time::time_spans,
+            commands::time::time_projects,
+            commands::time::time_project_create,
+            commands::time::time_project_update,
+            commands::time::time_project_delete,
+            commands::time::time_entries,
+            commands::time::time_timer_start,
+            commands::time::time_timer_stop,
+            commands::time::time_running,
+            commands::time::time_entry_add,
+            commands::time::time_entry_update,
+            commands::time::time_entry_delete,
+            commands::time::time_entry_continue,
+            commands::time::time_tags,
+            commands::time::time_tag_rename,
+            commands::time::time_tag_delete,
+            commands::time::time_export_csv,
+            commands::time::time_import_csv,
+            commands::time::time_rules,
+            commands::time::time_rule_create,
+            commands::time::time_rule_update,
+            commands::time::time_rule_delete,
+            commands::time::time_assignments,
+            commands::time::time_assignment_create,
+            commands::time::time_assignment_delete,
+            commands::reports::time_activity_summary,
+            commands::reports::time_entry_summary,
+            commands::reports::time_entry_summary_by_day,
+            commands::reports::time_daily_totals,
+            commands::reports::time_range_totals,
+            commands::reports::time_suggestions,
+            commands::link::franziska_status,
+            commands::link::franziska_access_set,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the viewer");
+        .build(tauri::generate_context!())
+        .expect("error while running the viewer")
+        .run(move |app, event| match event {
+            // The last window closed; `code` is set when the program itself asks to end.
+            RunEvent::ExitRequested {
+                code: None, api, ..
+            } => {
+                let engine = app.state::<Engine>();
+                if lifecycle::stays_after_close(background, engine.is_working()) {
+                    engine.touch();
+                    api.prevent_exit();
+                }
+            }
+            RunEvent::Exit => {
+                // Clears the registration, so Franziska knows Endroll is closed.
+                if let Some(link) = app.try_state::<Arc<Link>>() {
+                    tauri::async_runtime::block_on(link.close());
+                }
+            }
+            _ => {}
+        });
 }

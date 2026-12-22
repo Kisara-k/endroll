@@ -1,4 +1,4 @@
-// Mirrors the Tauri commands in src-tauri/src/time_commands.rs and the shapes in crates/time.
+// Mirrors the Tauri commands in src-tauri/src/commands (time, reports) and the shapes in crates/time.
 // Change both sides together. All times are Unix milliseconds; ranges are [from, to).
 import { call } from "../api";
 
@@ -75,6 +75,37 @@ export interface ImportReport {
   /** One sentence per row that could not be read; those rows are skipped. */
   errors: string[];
 }
+
+/** The totals of a whole range, counted by the backend; all in milliseconds. */
+export interface RangeTotals {
+  active_ms: number;
+  /** Time covered by the user's entries; overlapping entries count once. */
+  user_ms: number;
+  agent_ms: number;
+  /** The user's entry time with each entry in full. */
+  entered_ms: number;
+  /** Entry time per owner, each entry in full, longest first. */
+  owners: { owner: string; ms: number; count: number }[];
+  /** The days with any time, oldest first. */
+  days: (DayTotal & { entered_ms: number })[];
+}
+
+/** Activity of one application in a time range put under a project; it decides before any rule. */
+export interface Assignment {
+  id: number;
+  /** A period belongs to it when the period starts in `[start_ts, end_ts)`. */
+  start_ts: number;
+  end_ts: number;
+  app: string;
+  /** Text the window title must contain; `null` means any title. */
+  title: string | null;
+  project_id: number;
+  /** Who made it: "user", or the AI or agent that did. */
+  source: string;
+  created_ts: number;
+}
+
+export type NewAssignment = Pick<Assignment, "start_ts" | "end_ts" | "app" | "title" | "project_id">;
 
 export type RuleField = "app" | "title";
 
@@ -177,4 +208,10 @@ export const timeApi = {
   dailyTotals: (from: number, to: number, tag?: string | null) =>
     call<DayTotal[]>("time_daily_totals", { from, to, tag: tag || null }),
   suggestions: (from: number, to: number) => call<Suggestion[]>("time_suggestions", { from, to }),
+  rangeTotals: (from: number, to: number, tag?: string | null) =>
+    call<RangeTotals>("time_range_totals", { from, to, tag: tag || null }),
+  assignments: () => call<Assignment[]>("time_assignments"),
+  assignmentCreate: (assignment: NewAssignment) =>
+    call<Assignment>("time_assignment_create", { ...assignment }),
+  assignmentDelete: (id: number) => call<boolean>("time_assignment_delete", { id }),
 };
