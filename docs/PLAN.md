@@ -1,6 +1,6 @@
 ---
-status: done
-updated: 2026-12-15
+status: active
+updated: 2026-12-22
 ---
 
 # Plan
@@ -17,11 +17,27 @@ go in [plans/](plans/README.md); finished ones move to `plans/archive/`. Complet
 | M2 | Behavior that needs a person at the machine is confirmed | AC7 (rest), AC8, AC9 | planned | none (tasks below) |
 | M3 | Time tracking, glass interface and agent access | R20-R31, N6, N7, AC10-AC14 | done (AC13 and AC14 have manual steps open) | [plans/m3-time-tracking.md](plans/m3-time-tracking.md) |
 | M4 | Endroll: countdowns from tray-timer, tracker features, Franziska Studio | R32-R43, N8, AC15-AC22 | done (AC18 and AC21 have manual steps open) | [plans/archive/m4-endroll.md](plans/archive/m4-endroll.md) |
+| M5 | Instruction box with Endroll's own AI, history with undo, models as settings, interface for Franziska | S9-S13, R44-R56, N9, AC23-AC33 | active | [plans/m5-assistant.md](plans/m5-assistant.md) |
 
 Status: `planned`, `active`, `done`. Each milestone leaves the repository working and demonstrable.
 
-## Current milestone: none
-M4 is built and checked. What remains needs a person at the machine and is listed below.
+## Current milestone: M5
+Tasks, owned paths, waves and risks are in [plans/m5-assistant.md](plans/m5-assistant.md); the list
+here only tracks progress. [ARCHITECTURE.md](ARCHITECTURE.md) is brought up to date at E1; until
+then the plan's Design section is the current design for what M5 adds.
+- [ ] A0 Library, migration 3 and the sorter - verify: `cargo test -p end-time sorter_`, `pnpm verify`
+- [ ] A1 [P] Journal below the time record - needs: A0; verify: `cargo test -p end-time history_`
+- [ ] A2 [P] Viewer engine and background start - needs: A0; verify: `pnpm verify`, `scripts/lifecycle-check.ps1`
+- [ ] B1 [P] Models - needs: A2; verify: `cargo test -p endroll-viewer models_`
+- [ ] B2 [P] History in the viewer - needs: A1, A2; verify: `cargo test -p endroll-viewer history_`
+- [ ] B3 [P] Countdown definitions in the history - needs: A1; verify: `cargo test -p end-recorder countdown`
+- [ ] B4 [P] Totals from the counting code in the views - needs: A0, A2; verify: `pnpm test`
+- [ ] C1 Requests and Assistant - needs: B1, B2; verify: `cargo test -p endroll-viewer assistant_`, `cargo test -p endroll-viewer requests_`
+- [ ] D1 [P] Sort activity - needs: C1; verify: `cargo test -p endroll-viewer sort_`
+- [ ] D2 [P] Connection for Franziska - needs: C1; verify: `cargo test -p endroll-viewer connect_`
+- [ ] E1 Live walk, release build and documents - needs: D1, D2, B3, B4; verify: runtime walks, `pnpm build:all`
+
+M4 is built and checked. What remains of it needs a person at the machine and is listed below.
 
 ## Waiting: M4
 - [ ] T9 AC18 on the real desktop - done when: the tray icon shows the indicator while a countdown runs, the menu controls countdowns and the time-entry timer, a notification with sound appears at zero and both shortcuts work; verify: by hand, with a tray screenshot
@@ -37,4 +53,5 @@ These need a person at the machine and were not started before M3.
 - [ ] T5 Autostart - done when: the settings switch adds and removes the Run entry and the recorder starts at sign-in without the viewer; verify: toggle, sign out and in
 
 ## Open questions
-- None.
+- See [plans/m5-assistant.md](plans/m5-assistant.md), "Open questions and risks", and SPEC "Open
+  questions".
