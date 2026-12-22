@@ -37,6 +37,8 @@ criteria wait for a real day of use and for Franziska herself.
 - AC23 to AC31 are ticked; AC32 and AC33 are open. The M4 and M2 items in PLAN.md still wait.
 
 ## Next steps
+0. After E1 is merged: `pnpm build:all` in the main checkout, then refresh the root `.lnk`
+   (E1 built in its worktree and did not touch it).
 1. PLAN.md, "Waiting: M5" (T12, T13). Franziska's side needs her Endroll module to use this
    connection.
 2. When both pass, move [plans/m5-assistant.md](plans/m5-assistant.md) to `plans/archive/`.
