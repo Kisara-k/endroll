@@ -100,6 +100,8 @@ pub fn run() {
     let (name, shared) = link::profile(
         std::env::var_os(end_core::paths::HOME_ENV).as_deref(),
         std::env::var_os(agent_kit::paths::SHARED_DIR_ENV).as_deref(),
+        std::env::var_os("APPDATA").as_deref(),
+        cfg!(debug_assertions),
     );
     if let Some(dir) = shared {
         // SAFETY: the first thing `run` does, before the app or any thread exists, so nothing

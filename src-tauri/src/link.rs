@@ -27,13 +27,30 @@ const TITLE: &str = "Endroll";
 const OPEN_VIEW: &str = "open-view";
 
 /// The name Endroll registers under, and the shared folder to use instead of the usual one. A
-/// development or test home (`ENDROLL_HOME`) keeps both apart from the real ones.
-pub fn profile(home: Option<&OsStr>, shared: Option<&OsStr>) -> (&'static str, Option<PathBuf>) {
+/// development or test home (`ENDROLL_HOME`) keeps both apart from the real ones. A debug build
+/// started without one still never registers as the real Endroll or writes the real shared folder:
+/// it uses the development one (`%APPDATA%\Agentic.dev`), as the other apps' debug builds do.
+pub fn profile(
+    home: Option<&OsStr>,
+    shared: Option<&OsStr>,
+    appdata: Option<&OsStr>,
+    debug: bool,
+) -> (&'static str, Option<PathBuf>) {
     let set = |v: Option<&OsStr>| v.is_some_and(|v| !v.is_empty());
     match home.filter(|h| !h.is_empty()) {
         Some(home) => (
             "endroll.dev",
             (!set(shared)).then(|| PathBuf::from(home).join("shared")),
+        ),
+        None if debug => (
+            "endroll.dev",
+            (!set(shared))
+                .then(|| {
+                    appdata
+                        .filter(|a| !a.is_empty())
+                        .map(|a| PathBuf::from(a).join("Agentic.dev"))
+                })
+                .flatten(),
         ),
         None => ("endroll", None),
     }

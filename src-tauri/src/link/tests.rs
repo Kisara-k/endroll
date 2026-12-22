@@ -148,13 +148,28 @@ async fn setting(client: &AppClient, key: &str) -> Value {
 #[test]
 fn connect_a_development_home_has_its_own_name_and_shared_folder() {
     let os = |text| Some(OsStr::new(text));
-    assert_eq!(profile(None, None), ("endroll", None));
-    assert_eq!(profile(os(""), None), ("endroll", None));
+    assert_eq!(profile(None, None, os("app"), false), ("endroll", None));
+    assert_eq!(profile(os(""), None, os("app"), false), ("endroll", None));
     assert_eq!(
-        profile(os("home"), None),
+        profile(os("home"), None, os("app"), true),
         ("endroll.dev", Some(PathBuf::from("home").join("shared")))
     );
-    assert_eq!(profile(os("home"), os("set")), ("endroll.dev", None));
+    // A debug build without a home is never the real Endroll.
+    assert_eq!(
+        profile(None, None, os("app"), true),
+        (
+            "endroll.dev",
+            Some(PathBuf::from("app").join("Agentic.dev"))
+        )
+    );
+    assert_eq!(
+        profile(None, os("set"), os("app"), true),
+        ("endroll.dev", None)
+    );
+    assert_eq!(
+        profile(os("home"), os("set"), os("app"), false),
+        ("endroll.dev", None)
+    );
 }
 
 #[tokio::test]
