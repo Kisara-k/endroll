@@ -30,6 +30,8 @@ use crate::requests::{
 const MAX_STEPS: u32 = 40;
 const MAX_SECONDS: u64 = 600;
 const PROGRESS_LINES: usize = 30;
+/// The buttons under an approval of a deletion, the refusal first.
+const DELETE_BUTTONS: [&str; 2] = ["Keep them", "Delete them"];
 const LIST_LIMIT: usize = 200;
 /// The most of one earlier result repeated to a request taken up again.
 const EARLIER_CHARS: usize = 4_000;
@@ -1229,7 +1231,7 @@ impl Host {
                     self.halt(Halt::Ask {
                         text: approval_text(d),
                         kind: QuestionKind::Approval,
-                        options: Vec::new(),
+                        options: DELETE_BUTTONS.map(str::to_string).to_vec(),
                         held: Some(Call {
                             name: name.to_string(),
                             args: args.clone(),
@@ -1856,6 +1858,7 @@ mod tests {
             assert_eq!(entries(&h).len(), 6, "nothing is deleted before the yes");
             let question = view.question.unwrap();
             assert!(question.text.starts_with("Delete these 6 entries?"));
+            assert_eq!(question.options, DELETE_BUTTONS);
             assert!(h.engine.request_answer(id, &question.id, "yes").is_err());
             h.engine.request_approve(id, &question.id, yes).unwrap();
             run_all(&h.engine).await;

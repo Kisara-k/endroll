@@ -132,6 +132,7 @@ pub struct Question {
     pub id: String,
     pub text: String,
     pub kind: QuestionKind,
+    /// The choices; for an approval the words of its two buttons, the refusal first.
     #[serde(default)]
     pub options: Vec<String>,
     #[serde(default)]

@@ -103,6 +103,11 @@ impl Fixture {
     }
 }
 
+/// The words of the two buttons under a request that waits for approval.
+fn buttons(f: &Fixture, id: i64) -> Vec<String> {
+    f.engine.request(id).unwrap().question.unwrap().options
+}
+
 async fn ok(client: &AppClient, function: &str, args: Value) -> Value {
     let result = client.call(function, args).await.unwrap();
     assert!(!result.is_error, "{function}: {}", result.content);
@@ -457,6 +462,10 @@ async fn connect_lowering_how_long_things_are_kept_waits_for_the_owner() {
     assert_eq!(waits["state"], "needs_approval");
     assert_eq!(f.engine.settings().unwrap().retention_days, 0);
     let id = waits["request_id"].as_str().unwrap().parse().unwrap();
+    assert_eq!(
+        buttons(&f, id),
+        ["Keep the current limit", "Lower the limit"]
+    );
     f.engine.request_approve(id, "q1", true).unwrap();
     assert_eq!(f.engine.settings().unwrap().retention_days, 30);
     // Keeping longer deletes nothing.
@@ -483,6 +492,7 @@ async fn connect_a_screenshot_deletion_waits_for_the_owner() {
 
     // The owner's yes in the window.
     let number = id.as_str().unwrap().parse().unwrap();
+    assert_eq!(buttons(&f, number), ["Keep it", "Delete it"]);
     f.engine.request_approve(number, "q1", true).unwrap();
     assert_eq!(progress(&client, &id).await["state"], "done");
     assert!(

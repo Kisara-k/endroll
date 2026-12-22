@@ -244,6 +244,7 @@ async fn set(engine: &Engine, key: &str, given: Value) -> Outcome {
                 SET_SETTING,
                 json!({ "key": key, "value": after }),
                 question,
+                ["Keep the current limit", "Lower the limit"],
             )?;
             return Ok(needs_approval(request));
         }

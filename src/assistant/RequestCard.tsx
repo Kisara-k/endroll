@@ -197,7 +197,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
               disabled={busy}
               onClick={() => act(() => requestsApi.approve(r.id, q.id, false))}
             >
-              Keep them
+              {q.options[0] ?? "Refuse"}
             </button>
             <button
               type="button"
@@ -205,7 +205,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
               disabled={busy}
               onClick={() => act(() => requestsApi.approve(r.id, q.id, true))}
             >
-              Delete them
+              {q.options[1] ?? "Allow"}
             </button>
           </div>
         </div>

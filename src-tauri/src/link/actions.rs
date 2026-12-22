@@ -243,6 +243,7 @@ fn delete_action(engine: &Engine, kind: &str, args: &Value) -> Outcome {
             DELETE,
             json!({ "kind": kind, "ids": ids }),
             question,
+            ["Keep them", "Delete them"],
         )?;
         return Ok(needs_approval(request));
     }
@@ -262,6 +263,7 @@ fn delete_screenshot(engine: &Engine, args: &Value) -> Outcome {
         DELETE_SCREENSHOT,
         json!({ "id": found.id }),
         question,
+        ["Keep it", "Delete it"],
     )?;
     Ok(needs_approval(request))
 }

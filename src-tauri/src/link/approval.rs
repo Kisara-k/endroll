@@ -65,6 +65,7 @@ impl Engine {
         name: &str,
         args: Value,
         question: String,
+        buttons: [&str; 2],
     ) -> Result<i64> {
         let at = now();
         let request = self.request_store()?.insert(Request {
@@ -87,7 +88,7 @@ impl Engine {
                 id: "q1".to_string(),
                 text: question,
                 kind: QuestionKind::Approval,
-                options: Vec::new(),
+                options: buttons.map(str::to_string).to_vec(),
                 answer: None,
             }],
             created: at.clone(),

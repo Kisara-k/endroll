@@ -85,7 +85,7 @@ let requests: RequestView[] = params.has("empty")
           id: "q1",
           text: 'Delete these 6 entries? That is more than 5 things you did not name. You can undo it afterwards.\n- "Note 0", Mon 14 Dec 09:00\n- "Note 1", Tue 15 Dec 09:00\n- "Note 2", Wed 16 Dec 09:00\n- "Note 3", Thu 17 Dec 09:00\n- "Note 4", Fri 18 Dec 09:00\n- "Note 5", Sat 19 Dec 09:00',
           kind: "approval",
-          options: [],
+          options: ["Keep them", "Delete them"],
           answer: null,
         },
       }),
