@@ -25,6 +25,8 @@ fn requests(db: &TimeDb) -> Vec<RequestRow> {
 /// `(kind, id, before, after)` of the changes of one request, oldest first.
 fn texts(db: &TimeDb, request: RequestId) -> Vec<(String, Option<Value>, Option<Value>)> {
     let raw = Connection::open(&db.journal_path).unwrap();
+    // As the journal's own connection: Windows can refuse to delete the rollback file under load.
+    raw.pragma_update(None, "journal_mode", "TRUNCATE").unwrap();
     let mut stmt = raw
         .prepare("SELECT kind, before, after FROM changes WHERE request = ?1 ORDER BY id")
         .unwrap();
@@ -591,6 +593,8 @@ fn history_a_record_that_fails_partway_leaves_no_change_and_no_record() {
     db.timer_start(&timer(USER), T0).unwrap();
     let before = state(&db);
     let raw = Connection::open(&db.journal_path).unwrap();
+    // As the journal's own connection: Windows can refuse to delete the rollback file under load.
+    raw.pragma_update(None, "journal_mode", "TRUNCATE").unwrap();
     raw.execute_batch(
         "CREATE TRIGGER full BEFORE INSERT ON changes WHEN NEW.before IS NULL
          BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
