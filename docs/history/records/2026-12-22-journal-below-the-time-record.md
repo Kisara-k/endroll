@@ -45,5 +45,5 @@ timeout.
 SPEC R46, R48, R23 refined, AC23, AC24. Open risks, not accepted by the owner: all three programs
 must be rebuilt together; a damaged or locked `history.db` blocks edits, tray timer included; a
 crash between recording and committing leaves a listed change that never happened; the recorder's
-working set with the journal is unmeasured; the library has no origin for agents other than
-Franziska.
+working set with the journal is unmeasured. Other agents on the command line are recorded with
+the library's origin `Agent`, added in 0.1.3.

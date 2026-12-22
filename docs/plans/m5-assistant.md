@@ -9,8 +9,8 @@ updated: 2026-12-22
 Covers S9-S13, R44-R56, N9 and AC23-AC33 of [../SPEC.md](../SPEC.md), with the in-place refinements
 of R2, R15, R23, R26-R28 and R31. Cross-application design:
 `C:\Dev\Agentic\Reports\agent-backbone.md`. Shared code: the `agent-kit` library
-(`C:\Dev\Agentic\Libraries\agent-kit`, contract in its `docs/INTERFACES.md`, version 0.1.2 with the
-Cargo features `models`, `history`, `connect`). The pattern was built first in Engram
+(`C:\Dev\Agentic\Libraries\agent-kit`, contract in its `docs/INTERFACES.md`, version 0.1.3 with the
+Cargo features `models`, `history`, `connect` and the origin `Agent`). The pattern was built first in Engram
 (`Apps/engram/docs/plans/m4-assistant.md`).
 
 ## Context
@@ -34,7 +34,8 @@ Verified in the code on 2026-12-22 unless marked.
   resolve to one 3.16 or newer. `rusqlite` is 0.37 with `bundled`, inside the library's range.
 - `agent-kit` history is synchronous and needs only `rusqlite` and `similar`. Its `Journal` uses
   one connection, rollback journal mode and a 5 s busy timeout, so several processes can share one
-  file. `Origin` has `User`, `AppAi` and `Franziska` only.
+  file. `Origin` gains `Agent` (stored as
+  "agent", the agent's name leads the label) in 0.1.3, added by the coordinator before A1 starts.
 - Countdown definitions live in the recorder (`countdowns.json`) and are changed by the tray, the
   pipe and the CLI.
 - History: [2026-12-15-endroll-countdowns-and-tracker-features](../history/records/2026-12-15-endroll-countdowns-and-tracker-features.md)
@@ -96,8 +97,8 @@ features). `end-recorder` and `end-cli` reach the journal only through `end-time
 
 ### The journal seam in `end-time`
 - `TimeDb::open(path)` also opens `history.db` in the same folder. `set_actor(Actor { origin, name })`
-  is called once: viewer `User/"viewer"`, tray `User/"tray"`, CLI the agent's name (origin
-  `Franziska` when the name is `franziska`, see Open questions for other agents), Assistant
+  is called once: viewer `User/"viewer"`, tray `User/"tray"`, CLI origin `Agent` with the
+  agent's name leading the label (`Franziska` when the name is `franziska`), Assistant
   `AppAi`, the connection `Franziska`.
 - `in_request(text, |db| ...)` begins a journal request and attaches every change inside; the
   viewer's requests pass their own id with `with_request(id, ...)`. A write outside any scope with
@@ -133,12 +134,12 @@ always unnamed (`end_time::redact`).
 ### Franziska's functions
 `read` kinds: `status`, `entries`, `projects`, `tags`, `rules`, `assignments`, `activity`,
 `activity_summary`, `report`, `daily_totals`, `suggestions`, `countdowns`, `screenshots` (time,
-application, title, trigger; no path, no image), `settings`, `requests`, `history`. `workflow`:
+application, title, trigger and the local path of the image file; nothing is uploaded), `settings`, `requests`, `history`. `workflow`:
 `sort_activity {from, to}`. `action`: the changing operations above plus `entry_continue`,
 countdown control, recorder pause and resume, `export_csv`, `import_csv`, `resolve_away`,
 `delete_screenshot` (always `needs_approval`). `open`: a day, an entry, a screenshot, a review, a
 setting, the history, a request. `settings`: every key of `settings.json` and each task's preset;
-`excluded_apps` is listed as secret; `set` is refused for `excluded_apps`, `agent_window_titles`
+`excluded_apps` is readable like any other; `set` is refused for `excluded_apps`, `agent_window_titles`
 and `ai_window_titles`.
 
 ### Viewer lifecycle
@@ -163,14 +164,14 @@ cases it ends after ten idle minutes. The registration is cleared on exit.
 | `scripts/lifecycle-check.ps1`, `scripts/viewer-check.ps1` | background start; new views |
 
 ## Tasks
-- [ ] A0 Library, migration 3 and the sorter - needs: agent-kit 0.1.2; owns: `Cargo.toml`, `Cargo.lock`, `crates/agent-kit/**`, `src/agent-kit/**`, `crates/time/Cargo.toml`, `crates/time/src/{db,model,lib,rules,assignments,sorter,reports,suggest}.rs`, the `match_activity` call sites in `src-tauri/src/time_commands.rs` and `crates/cli/src/tools/activity.rs`; done when: the library is a workspace member, `end-time` takes it with `history` only, AC23 holds, range totals come from `reports.rs`, behaviour is otherwise unchanged; verify: `cargo test -p end-time sorter_`, `cargo test -p end-time upgrade`, `pnpm verify`
+- [ ] A0 Library, migration 3 and the sorter - needs: agent-kit 0.1.3; owns: `Cargo.toml`, `Cargo.lock`, `crates/agent-kit/**`, `src/agent-kit/**`, `crates/time/Cargo.toml`, `crates/time/src/{db,model,lib,rules,assignments,sorter,reports,suggest}.rs`, the `match_activity` call sites in `src-tauri/src/time_commands.rs` and `crates/cli/src/tools/activity.rs`; done when: the library is a workspace member, `end-time` takes it with `history` only, AC23 holds, range totals come from `reports.rs`, behaviour is otherwise unchanged; verify: `cargo test -p end-time sorter_`, `cargo test -p end-time upgrade`, `pnpm verify`
 - [ ] A1 [P] Journal below the time record - needs: A0; owns: `crates/time/src/{changes,entries,projects,tags,csv}.rs`, the write methods in `rules.rs` and `assignments.rs`, the open path in `db.rs`, `crates/core/src/paths.rs`, `crates/recorder/src/{timer,ipc_server}.rs`, `crates/cli/src/tools.rs`; done when: the time record parts of AC24 hold and `TimeApplier` passes them; verify: `cargo test -p end-time history_`, `cargo test -p end-cli history_`, `cargo test -p end-recorder history_`, `cargo tree -p end-recorder` (N9), `pnpm verify`
 - [ ] A2 [P] Viewer engine and background start - needs: A0; owns: `src-tauri/**` except `crates`, `src/api.ts`, `src/time/api.ts`, `scripts/lifecycle-check.ps1`; done when: commands are thin files under `commands/`, every operation is an `engine` method that emits its event, the window is created in code, `--background` starts without a window, close and idle exit behave as designed, the app registers and serves `describe` only, the lifecycle part of AC31 holds, `pnpm verify` passes with unchanged behaviour; verify: `pnpm verify`, `scripts/lifecycle-check.ps1` on the release build
 - [ ] B1 [P] Models - needs: A2; owns: `src-tauri/src/ai/model.rs`, `src-tauri/src/commands/models.rs`, `src/models/**`, `src/SettingsDialog.tsx`, `crates/core/src/settings.rs`; done when: AC26; the Models page is in the settings with the `--ak-*` variables mapped; `ai_window_titles` exists with its sentence about where titles go and is asked once at first setup; verify: `cargo test -p endroll-viewer models_`, `pnpm verify`
 - [ ] B2 [P] History in the viewer - needs: A1, A2; owns: `src-tauri/src/engine/{history,settings}.rs`, `src-tauri/src/commands/history.rs`, `src/history/**`; done when: AC25 for settings and erase; the History view lists changes and requests with who made them and undoes one change, several or a request, showing conflicts; every change made in the viewer shows an Undo notice; verify: `cargo test -p endroll-viewer history_`, `pnpm verify`
 - [ ] B3 [P] Countdown definitions in the history - needs: A1; owns: `crates/recorder/src/{countdown,shared,tray}.rs`, `crates/cli/src/tools/countdown.rs`, `src-tauri/src/engine/countdowns.rs`; done when: adding, editing and removing a countdown from the tray, the pipe and the CLI is recorded with its actor, and the viewer's applier undoes it through the pipe; starting and pausing are not recorded; N8 tests still pass; verify: `cargo test -p end-recorder countdown`, `cargo test -p endroll-viewer history_countdown`
 - [ ] B4 [P] Totals from the counting code in the views - needs: A0, A2; owns: `src/time/ReportsView.tsx`, `src/time/logic.ts`, `src-tauri/src/engine/reports.rs`, `src-tauri/src/commands/reports.rs`; done when: no view adds up durations itself and the Reports view shows the range totals of `reports.rs`; verify: `pnpm test`, `cargo test -p endroll-viewer reports_`
-- [ ] C1 Requests and Assistant - needs: B1, B2; owns: `src-tauri/src/requests/**`, `src-tauri/src/ai/assistant.rs`, `src-tauri/src/engine/guard.rs`, `src-tauri/src/commands/requests.rs`, `src/assistant/**`; done when: AC27, AC28; the instruction box shows waiting, working, question, approval, result with figures, and Undo per change and per request; verify: `cargo test -p endroll-viewer assistant_`, `cargo test -p endroll-viewer requests_`, `pnpm verify`
+- [ ] C1 Requests and Assistant (own requests queue, modelled on Engram's `src-tauri/src/requests/`, no shared code yet) - needs: B1, B2; owns: `src-tauri/src/requests/**`, `src-tauri/src/ai/assistant.rs`, `src-tauri/src/engine/guard.rs`, `src-tauri/src/commands/requests.rs`, `src/assistant/**`; done when: AC27, AC28; the instruction box shows waiting, working, question, approval, result with figures, and Undo per change and per request; verify: `cargo test -p endroll-viewer assistant_`, `cargo test -p endroll-viewer requests_`, `pnpm verify`
 - [ ] D1 [P] Sort activity - needs: C1; owns: `src-tauri/src/ai/sort.rs`, `src-tauri/src/commands/sort.rs`, `src/review/**`; done when: AC29; the review lists unsure groups with their time and a project picker; the catch-up run at start is queued as a request; verify: `cargo test -p endroll-viewer sort_`, `pnpm verify`
 - [ ] D2 [P] Connection for Franziska - needs: C1; owns: `src-tauri/src/link.rs`; done when: AC30; verify: `cargo test -p endroll-viewer connect_`, `pnpm verify`
 - [ ] E1 Live walk, release build and documents - needs: D1, D2, B3, B4; owns: `docs/**`, `AGENTS.md`, `scripts/viewer-check.ps1`, the root `.lnk`; done when: AC32 observed, AC33 with Franziska, `pnpm build:all` run and the shortcut refreshed, [ARCHITECTURE.md](../ARCHITECTURE.md) and [HANDOFF.md](../HANDOFF.md) brought up to date in one pass; verify: runtime walks, `pnpm verify`, `scripts/*-check.ps1`
@@ -209,13 +210,9 @@ in the recorder.
 
 ## Open questions and risks
 Open questions:
-- `agent-kit` has no origin for an agent other than Franziska. Until the coordinator adds one, a
-  CLI change by another agent is recorded with origin `User` and a label that starts with the
-  agent's name, and the History view reads the name from there. A1 does not start before this
-  is answered or the fallback is confirmed.
-- Engram's requests queue is being built in Engram, not in the library. C1 copies its shape;
-  moving it into `agent-kit` is the coordinator's call.
-- The two requirement questions in SPEC (screenshot images and the excluded list for Franziska).
+- None. Settled by the coordinator on 2026-12-22: other agents on the command line are recorded
+  with the library's origin `Agent` (0.1.3); C1 writes Endroll's own requests queue, reading
+  Engram's `src-tauri/src/requests/` as the pattern, and shares no code with it yet.
 
 Open risks, none accepted by the owner, none yet told to the owner unless noted:
 - Franziska's requests need the viewer program running in the background; it holds no WebView
@@ -235,8 +232,9 @@ Open risks, none accepted by the owner, none yet told to the owner unless noted:
   leave the computer. The switch says so; nothing blocks it.
 - Any program running as this Windows user can read the connection token from the registration
   file (the library's stated risk).
-- Franziska reads window titles through the connection with her own model, whatever
-  `ai_window_titles` and `agent_window_titles` say; those two switches do not limit her.
+- What Franziska reads (window titles, screenshot images by path, the excluded applications
+  list) goes to her own model, and she reads titles whatever `ai_window_titles` and
+  `agent_window_titles` say; those two switches do not limit her.
 - Undo of a countdown definition needs the recorder running.
 - The recorder gains `agent-kit` history (`rusqlite` it already has, plus `similar`); the effect
   on its working set (N1, under 30 MB) is unmeasured until A1.

@@ -27,7 +27,8 @@ The agent chose:
   remembers what the user undid or dismissed.
 - One setting, off at first and asked once, allows titles for both tasks; this keeps to the plan
   the owner approved where it and the coordinator's note differ. Excluded applications are never
-  named to any model. No screenshot is sent to a model in this milestone. The existing
+  named to Endroll's own models, and Endroll sends no screenshot to a model. What Franziska reads
+  is in the related record. The existing
   `agent_window_titles` switch for the command-line program stays as it is.
 
 ## Alternatives considered

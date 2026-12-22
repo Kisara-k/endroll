@@ -3,7 +3,7 @@ id: 2026-12-22-franziska-full-access
 title: Endroll gets an interface made for Franziska
 date: 2026-12-22
 kind: decision
-summary: The viewer program serves Franziska nine functions so she reads what the user can read and hands work to Endroll's AI; replaces "no interface made for her".
+summary: The viewer program serves Franziska nine functions so she reads all the user can read, screenshots included; replaces "no interface made for her".
 tags: [franziska, agents, mcp]
 decided-by: owner
 owner-words: "anything I can read on the three applications, Francisca should be able to read" (2026-12-22)
@@ -23,23 +23,27 @@ Francisca does them" (2026-12-22).
 
 ## Decision
 Franziska reads what the user can read in Endroll and can do what the user does by hand, through
-the nine functions of the shared library, served by the viewer program on this computer only.
+the nine functions of the shared library, served by the viewer program on this computer only. She
+reads entries, projects, tags, rules, assignments, activity periods with window titles, reports,
+suggestions, countdowns, the screenshots (the list, and each image by its local file path; Endroll
+uploads nothing), every setting including the list of excluded applications, requests, reviews
+and the history. Keys are readable by no one.
 The agent chose, and the owner has not confirmed: the transport and token of the library; that the
-old command-line path keeps working; that she gets the list of screenshots but no image data and
-does not see the list of excluded applications (both narrower than the owner's words, open in SPEC
-"Open questions"); the three privacy switches she cannot change; and that destructive changes are
+old command-line path keeps working; that she cannot change `excluded_apps`,
+`agent_window_titles`, `ai_window_titles` or her own access; and that destructive changes are
 approved in Endroll's own window.
 
 ## Alternatives considered
 - Extending the command-line tools for her: no running process to hold requests, reviews or to
   open a window, and its privacy rules (R31) are meant for agents the user trusts less.
-- Giving her image data now: the owner's words allow it; left out of this milestone by the agent
-  because no model in this design should receive screenshots yet.
+- Giving her only the screenshot list and hiding the excluded applications list: first written
+  that way by the agent, corrected the same day because it was narrower than the owner's words.
 
 ## Evidence
 Reported: `agent-kit` `docs/INTERFACES.md`, section 4.
 
 ## Consequences
-SPEC R52, R53, S12; R31 now names the command-line program only. Franziska reads window titles
-with her own model whatever the two title switches say: open risk, not accepted by the owner, not
-yet told to the owner in these words.
+SPEC R52, R53, S12; R31 now names the command-line program only. Open risks, not accepted by the
+owner, not yet told to the owner in these words: what she reads, screenshots and the excluded
+applications list included, goes to her own model; and she reads window titles whatever the two
+title switches say.
