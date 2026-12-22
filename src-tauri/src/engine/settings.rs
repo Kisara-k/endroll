@@ -1,17 +1,34 @@
-//! The settings file, "Start with Windows" and whether Franziska may use Endroll.
+//! The settings file, "Start with Windows" and whether Franziska may use Endroll. Every change is
+//! recorded in the history as `setting/<key>` with the value before and after.
 
 use std::io;
 use std::path::Path;
 
 use end_core::Settings;
 use end_core::ipc::Request;
+use end_time::Error;
+use end_time::history::{NewChange, Origin, RequestState, Target};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
+use super::history::{Noted, current_acting, current_origin};
 use super::{Engine, Result, lock};
 use crate::autostart;
 
 pub const SETTINGS_CHANGED: &str = "settings-changed";
 const SETTINGS_FILE: &str = "settings.json";
+/// Target kind of a setting in the history.
+pub(super) const SETTING: &str = "setting";
+const AUTOSTART: &str = "autostart";
+const FRANZISKA_ACCESS: &str = "franziska_access";
+/// Only the person at the viewer's window changes these, also by undo: the privacy switches and
+/// Franziska's access. They are recorded like every other setting.
+pub(super) const OWNER_ONLY: [&str; 4] = [
+    "excluded_apps",
+    "agent_window_titles",
+    "ai_window_titles",
+    FRANZISKA_ACCESS,
+];
 /// Settings of the viewer alone. `settings.json` drops keys its struct does not know.
 const VIEWER_FILE: &str = "viewer.json";
 
@@ -53,6 +70,74 @@ fn read_settings(path: &Path) -> Result<Settings> {
         .normalized())
 }
 
+/// A setting as a person calls it.
+pub(super) fn setting_name(key: &str) -> String {
+    match key {
+        "archive_dir" => "archive folder",
+        "keyboard_mode" => "keyboard capture",
+        "typing_pause_ms" => "typing pause (ms)",
+        "typing_max_interval_ms" => "longest typing without a capture (ms)",
+        "click_delay_ms" => "delay after a click (ms)",
+        "key_delay_ms" => "delay after a key (ms)",
+        "window_delay_ms" => "delay after a window change (ms)",
+        "scroll_interval_ms" => "capture spacing while scrolling (ms)",
+        "scroll_settle_ms" => "end of scrolling (ms)",
+        "max_coalesce_ms" => "longest capture delay (ms)",
+        "periodic_interval_s" => "periodic capture (s)",
+        "capture_scope" => "captured monitors",
+        "quality" => "image quality",
+        "sharp_text" => "sharp text",
+        "retention_days" => "screenshot retention (days)",
+        "max_storage_mb" => "storage limit (MB)",
+        "excluded_apps" => "excluded applications",
+        "track_activity" => "time tracking",
+        "idle_after_s" => "idle threshold (s)",
+        "activity_retention_days" => "activity retention (days)",
+        "agent_window_titles" => "window titles for agents",
+        "ai_window_titles" => "window titles for Endroll's AI",
+        "away_prompt" => "time away prompt",
+        "timer_hotkey" => "timer shortcut",
+        "countdown" => "countdown timers",
+        AUTOSTART => "Start with Windows",
+        FRANZISKA_ACCESS => "access for Franziska",
+        other => return other.replace('_', " "),
+    }
+    .to_string()
+}
+
+struct Edit {
+    key: String,
+    before: Value,
+    after: Value,
+}
+
+fn fields(settings: &Settings) -> Result<serde_json::Map<String, Value>> {
+    match serde_json::to_value(settings) {
+        Ok(Value::Object(map)) => Ok(map),
+        _ => Err("The settings could not be written down.".to_string()),
+    }
+}
+
+fn edits(before: &Settings, after: &Settings) -> Result<Vec<Edit>> {
+    let before = fields(before)?;
+    Ok(fields(after)?
+        .into_iter()
+        .filter_map(|(key, after)| {
+            let before = before.get(&key).cloned().unwrap_or(Value::Null);
+            (before != after).then_some(Edit { key, before, after })
+        })
+        .collect())
+}
+
+fn switch(key: &str, before: bool, after: bool) -> Vec<Edit> {
+    let edit = Edit {
+        key: key.to_string(),
+        before: Value::Bool(before),
+        after: Value::Bool(after),
+    };
+    if before == after { vec![] } else { vec![edit] }
+}
+
 impl Engine {
     pub fn settings(&self) -> Result<Settings> {
         let mut slot = lock(&self.inner.settings);
@@ -71,20 +156,149 @@ impl Engine {
     pub fn save_settings(&self, settings: Settings) -> Result<Settings> {
         let settings = settings.normalized();
         let path = self.inner.home.join(SETTINGS_FILE);
-        {
-            let mut slot = lock(&self.inner.settings);
-            // The file may have been edited since it was read.
-            read_settings(&path)?;
-            std::fs::create_dir_all(settings.archive_path())
-                .map_err(|e| format!("The archive folder cannot be used: {e}"))?;
-            settings
-                .save_to(&path)
-                .map_err(|e| format!("The settings could not be saved: {e}"))?;
-            *slot = Some(settings.clone());
-        }
+        // The file may have been edited since it was read.
+        let stored = read_settings(&path)?;
+        std::fs::create_dir_all(settings.archive_path())
+            .map_err(|e| format!("The archive folder cannot be used: {e}"))?;
+        let noted = self.record_settings(edits(&stored, &settings)?, || {
+            self.write_settings(&settings)
+        })?;
         self.ask_recorder(Request::Reload);
         self.settings_changed("settings");
+        self.history_noted(noted);
         Ok(settings)
+    }
+
+    fn write_settings(&self, settings: &Settings) -> Result<()> {
+        let mut slot = lock(&self.inner.settings);
+        settings
+            .save_to(&self.inner.home.join(SETTINGS_FILE))
+            .map_err(|e| format!("The settings could not be saved: {e}"))?;
+        *slot = Some(settings.clone());
+        Ok(())
+    }
+
+    /// Record `edits` in the history and run `write`; a change that cannot be recorded is not
+    /// made, and a failed write takes the records back.
+    fn record_settings(
+        &self,
+        edits: Vec<Edit>,
+        write: impl FnOnce() -> Result<()>,
+    ) -> Result<Option<Noted>> {
+        if edits.is_empty() {
+            write()?;
+            return Ok(None);
+        }
+        let origin = current_origin();
+        if origin != Origin::User && edits.iter().any(|e| OWNER_ONLY.contains(&e.key.as_str())) {
+            return Err("Only you can change that, in Endroll's window.".to_string());
+        }
+        let acting = current_acting();
+        let prefix = match &acting {
+            Some(a)
+                if matches!(origin, Origin::Agent | Origin::Franziska)
+                    && !a.actor.name.is_empty() =>
+            {
+                format!("{}: ", a.actor.name)
+            }
+            _ => String::new(),
+        };
+        let person = acting.is_none();
+        let given = acting.and_then(|a| a.request);
+        let count = edits.len();
+        let title = match edits.as_slice() {
+            [one] => format!("Changed {}", setting_name(&one.key)),
+            _ => format!("Changed {count} settings"),
+        };
+        self.time(|db| {
+            let journal = db.journal()?;
+            let failed = |e: end_time::history::Error| Error::Invalid(e.to_string());
+            let request = match given {
+                Some(id) => id,
+                None => journal
+                    .begin_request(origin, &format!("{prefix}{title}"))
+                    .map_err(failed)?,
+            };
+            let mut ids = Vec::with_capacity(count);
+            let written = edits
+                .into_iter()
+                .try_for_each(|e| {
+                    let id = journal
+                        .record(NewChange {
+                            request: Some(request),
+                            origin,
+                            target: Target::new(SETTING, e.key.as_str()),
+                            before: Some(e.before.to_string()),
+                            after: Some(e.after.to_string()),
+                            label: format!("{prefix}Changed {}", setting_name(&e.key)),
+                            depends_on: None,
+                        })
+                        .map_err(failed)?;
+                    ids.push(id);
+                    Ok(())
+                })
+                .and_then(|()| write().map_err(Error::Invalid));
+            if written.is_err() {
+                for id in ids.iter().rev() {
+                    // A record that stays behind undoes to nothing.
+                    let _ = journal.retract(*id);
+                }
+            }
+            if given.is_none() {
+                let state = match &written {
+                    Ok(()) => RequestState::Done,
+                    Err(e) => RequestState::Stopped(e.to_string()),
+                };
+                // The change is made by now; marking the request must not fail it.
+                let _ = journal.set_request_state(request, state);
+            }
+            written?;
+            let notice = person.then(|| match ids.as_slice() {
+                [_] => super::history::notice(db, &ids).ok().flatten(),
+                _ => Some(title.clone()),
+            });
+            Ok(Some(Noted {
+                ids,
+                notice: notice.flatten(),
+            }))
+        })
+    }
+
+    /// A setting as the history holds it.
+    pub(super) fn setting_content(&self, key: &str) -> Result<Option<String>> {
+        Ok(match key {
+            AUTOSTART => Some(Value::Bool(self.autostart()).to_string()),
+            FRANZISKA_ACCESS => Some(Value::Bool(self.franziska_access()?).to_string()),
+            _ => fields(&read_settings(&self.inner.home.join(SETTINGS_FILE))?)?
+                .get(key)
+                .map(Value::to_string),
+        })
+    }
+
+    /// Put a recorded value back, without recording. The history calls it for an undo.
+    pub(super) fn put_setting(&self, key: &str, content: Option<&str>) -> Result<()> {
+        let gone = || format!("The setting {} no longer exists.", setting_name(key));
+        let unfit = || "The earlier value no longer fits this setting.".to_string();
+        let value: Value = serde_json::from_str(content.ok_or_else(gone)?).map_err(|_| unfit())?;
+        match key {
+            AUTOSTART => autostart::set_enabled(value.as_bool().ok_or_else(unfit)?),
+            FRANZISKA_ACCESS => self.write_franziska(value.as_bool().ok_or_else(unfit)?),
+            _ => {
+                let mut map = fields(&read_settings(&self.inner.home.join(SETTINGS_FILE))?)?;
+                *map.get_mut(key).ok_or_else(gone)? = value;
+                let settings: Settings =
+                    serde_json::from_value(Value::Object(map)).map_err(|_| unfit())?;
+                std::fs::create_dir_all(settings.archive_path())
+                    .map_err(|e| format!("The archive folder cannot be used: {e}"))?;
+                self.write_settings(&settings.normalized())
+            }
+        }
+    }
+
+    /// Tell the recorder and the screens after an undo wrote settings.
+    pub(super) fn settings_restored(&self) {
+        self.ask_recorder(Request::Reload);
+        self.settings_changed("settings");
     }
 
     pub fn autostart(&self) -> bool {
@@ -92,8 +306,11 @@ impl Engine {
     }
 
     pub fn set_autostart(&self, enabled: bool) -> Result<()> {
-        autostart::set_enabled(enabled)?;
-        self.settings_changed("autostart");
+        let noted = self.record_settings(switch(AUTOSTART, self.autostart(), enabled), || {
+            autostart::set_enabled(enabled)
+        })?;
+        self.settings_changed(AUTOSTART);
+        self.history_noted(noted);
         Ok(())
     }
 
@@ -107,6 +324,16 @@ impl Engine {
 
     /// Only the viewer's own window calls this.
     pub fn set_franziska_access(&self, allowed: bool) -> Result<()> {
+        let before = self.franziska_access()?;
+        let noted = self.record_settings(switch(FRANZISKA_ACCESS, before, allowed), || {
+            self.write_franziska(allowed)
+        })?;
+        self.settings_changed(FRANZISKA_ACCESS);
+        self.history_noted(noted);
+        Ok(())
+    }
+
+    fn write_franziska(&self, allowed: bool) -> Result<()> {
         let path = self.inner.home.join(VIEWER_FILE);
         let settings = ViewerSettings {
             franziska_access: allowed,
@@ -117,9 +344,7 @@ impl Engine {
             std::fs::write(&tmp, serde_json::to_vec_pretty(&settings)?)?;
             std::fs::rename(&tmp, &path)
         };
-        save().map_err(|e| format!("The setting could not be saved: {e}"))?;
-        self.settings_changed("franziska_access");
-        Ok(())
+        save().map_err(|e| format!("The setting could not be saved: {e}"))
     }
 
     fn settings_changed(&self, what: &str) {
@@ -141,8 +366,8 @@ mod tests {
         let stored = Settings::load_from(&t.dir.path().join(SETTINGS_FILE));
         assert_eq!(stored.quality, 55);
         let events = t.events.take();
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].0, SETTINGS_CHANGED);
+        let names: Vec<_> = events.iter().map(|e| e.0.as_str()).collect();
+        assert_eq!(names, [SETTINGS_CHANGED, "history-changed"]);
         assert_eq!(events[0].1["what"], "settings");
     }
 

@@ -3,6 +3,7 @@
 
 pub mod archive;
 pub mod countdowns;
+pub mod history;
 pub mod link;
 pub mod recorder;
 pub mod reports;
