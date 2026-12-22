@@ -400,6 +400,7 @@ impl Applier for EngineApplier<'_> {
     fn current(&self, target: &Target) -> std::result::Result<Option<String>, String> {
         match target.kind.as_str() {
             SETTING => self.engine.setting_content(&target.id),
+            "countdown" => self.engine.countdown_content(&target.id),
             k if TARGET_KINDS.contains(&k) => self.time.current(target),
             _ => Err(unknown(target)),
         }
@@ -413,6 +414,7 @@ impl Applier for EngineApplier<'_> {
                 }
                 self.engine.put_setting(&target.id, content)
             }
+            "countdown" => self.engine.put_countdown(&target.id, content),
             k if TARGET_KINDS.contains(&k) => self.time.apply(target, content),
             _ => Err(unknown(target)),
         }

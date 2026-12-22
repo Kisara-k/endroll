@@ -216,8 +216,8 @@ impl<C: Clock> Host<C> {
 
     /// Start a preset and show it. A countdown with the same name and duration that is idle or
     /// finished is reused (so repeating a preset does not pile up copies), else a new one is
-    /// added.
-    pub fn quick_start(&mut self, name: &str, duration_ms: u64) {
+    /// added. Returns the countdown it had to add.
+    pub fn quick_start(&mut self, name: &str, duration_ms: u64) -> Option<CountdownView> {
         let name = cut_name(name);
         let duration_ms =
             duration_ms.clamp(end_core::countdown::timer::MIN_DURATION_MS, MAX_DURATION_MS);
@@ -236,6 +236,10 @@ impl<C: Clock> Host<C> {
         self.engine.command(id, TimerCommand::Restart, now);
         self.engine.set_active(id);
         self.blink_start = None;
+        if reusable.is_some() {
+            return None;
+        }
+        self.views().into_iter().find(|v| v.id == id)
     }
 
     // ----- time -----------------------------------------------------------------------------

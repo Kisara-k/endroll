@@ -5,8 +5,9 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU64
 use std::sync::mpsc::Sender;
 use std::sync::{Mutex, MutexGuard, RwLock};
 
-use end_core::ipc::{Away, Counters, Status};
+use end_core::ipc::{Away, CountdownAction, CountdownView, Counters, Status};
 use end_core::{Event, Settings};
+use end_time::TimeDb;
 
 use crate::capture::Foreground;
 use crate::countdown::Host;
@@ -438,6 +439,29 @@ impl Shared {
         }
     }
 
+    /// Record a countdown the tray added (a preset started for the first time) in the history.
+    /// One that cannot be recorded is removed again. Call without holding the host lock, with a
+    /// time record that records as the tray.
+    pub fn record_added_countdown(
+        &self,
+        added: &CountdownView,
+        open_time: impl FnOnce() -> Result<TimeDb, String>,
+    ) -> Result<(), String> {
+        let recorded = open_time().and_then(|db| {
+            db.countdown_record(added.id, None, Some(added))
+                .map_err(|e| e.to_string())
+        });
+        if let Err(message) = recorded {
+            let removed = self.host().apply(&CountdownAction::Remove { id: added.id });
+            if let Err(e) = removed {
+                log(&e);
+            }
+            self.save_countdowns();
+            return Err(format!("The countdown was not added: {message}"));
+        }
+        Ok(())
+    }
+
     // ----- time away --------------------------------------------------------------------------
 
     /// The absence waiting for the user's answer.
@@ -504,6 +528,53 @@ pub mod testutil {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_countdown_a_preset_that_adds_one_is_recorded_as_the_trays() {
+        use end_core::countdown::timer::TimerCommand;
+        use end_time::history::{Journal, Origin};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("time.db");
+        let (s, _rx, _track) = testutil::shared(Settings::default());
+        let added = s.host().quick_start("Tea", 180_000).expect("a new one");
+        s.record_added_countdown(&added, || crate::timer::open_at(&path))
+            .unwrap();
+        let journal = Journal::open(&dir.path().join("history.db")).unwrap();
+        let rows = journal.list(Default::default()).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].origin, Origin::User);
+        assert_eq!(rows[0].label, "Tray: Added the countdown Tea");
+        assert_eq!(
+            (rows[0].target.kind.as_str(), rows[0].target.id.clone()),
+            ("countdown", added.id.to_string())
+        );
+        let (before, after) = journal.texts(rows[0].id).unwrap();
+        assert_eq!(before, None);
+        assert_eq!(
+            after.unwrap(),
+            r#"{"duration_ms":180000,"name":"Tea","overtime":false,"repeat":false}"#
+        );
+
+        // Stopping it and starting the preset again adds nothing; neither does a command.
+        for command in [TimerCommand::Pause, TimerCommand::Stop] {
+            s.host()
+                .apply(&CountdownAction::Command {
+                    id: added.id,
+                    command,
+                })
+                .unwrap();
+        }
+        assert!(s.host().quick_start("Tea", 180_000).is_none());
+        assert_eq!(journal.list(Default::default()).unwrap().len(), 1);
+
+        // Without a history the new countdown is not kept.
+        let second = s.host().quick_start("Eggs", 420_000).expect("a new one");
+        let refused = s
+            .record_added_countdown(&second, || Err("no time record".into()))
+            .unwrap_err();
+        assert!(refused.contains("no time record"), "{refused}");
+        assert!(s.host().views().iter().all(|c| c.id != second.id));
+    }
 
     #[test]
     fn pause_and_suspension_combine_into_one_active_state() {

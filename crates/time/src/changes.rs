@@ -11,6 +11,10 @@
 //! holds `tag_ids`, not tag names, and not `updated_ts`, which would make every later edit look
 //! like a conflict.
 //!
+//! Countdown definitions join the same journal as `countdown` targets
+//! ([`TimeDb::countdown_change`]). The recorder owns the countdowns, so [`TimeApplier`] does not
+//! put them back; the viewer does, over the control pipe.
+//!
 //! Every change belongs to a request: the one of the surrounding [`TimeDb::in_request`] or
 //! [`TimeDb::with_request`], else one of its own. The journal joins repeated edits of the user
 //! that have no request into one row, which would let one undo take back several actions.
@@ -22,6 +26,7 @@ use std::fmt::Display;
 use agent_kit::history::{
     Applier, ChangeId, Journal, Merge, NewChange, Origin, RequestId, RequestState, Target,
 };
+use end_core::ipc::{CountdownAction, CountdownView};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -349,10 +354,34 @@ impl TimeDb {
         let mut changes = Changes::default();
         let out = f(&tx, &mut changes)?;
         let (pending, title) = changes.finish(&tx)?;
-        let Some(last) = pending.last() else {
+        if pending.is_empty() {
             tx.commit()?;
             return Ok(out);
-        };
+        }
+        let (request, own, ids) = self.record(pending, title)?;
+        if let Err(e) = tx.commit().map_err(Error::from) {
+            retract(self.journal()?, &ids);
+            if own {
+                self.end_request(request, Some(e.to_string()));
+            }
+            return Err(e);
+        }
+        if own {
+            self.end_request(request, None);
+        }
+        self.recording.last.borrow_mut().extend(ids);
+        Ok(out)
+    }
+
+    /// Write `pending`, which is not empty, to the journal in one step, all of it or nothing, so
+    /// that a bulk write does not hold the database while it is noted row by row. The changes go
+    /// into the request of the surrounding scope, or into one of their own (then `true`), which
+    /// the caller ends.
+    fn record(
+        &self,
+        pending: Vec<Pending>,
+        title: Option<String>,
+    ) -> Result<(RequestId, bool, Vec<ChangeId>)> {
         let journal = self.journal()?;
         let actor = self.recording.actor.borrow().clone();
         let scope = self.recording.scope.borrow().clone();
@@ -369,15 +398,15 @@ impl TimeDb {
                 (id, false)
             }
             None => {
-                let text = actor.label(title.as_deref().unwrap_or(&last.what));
+                let what = pending.last().map_or("", |p| p.what.as_str());
+                let text = actor.label(title.as_deref().unwrap_or(what));
                 (begin(&text)?, true)
             }
         };
 
-        let mut ids = Vec::with_capacity(pending.len());
-        let mut failed = None;
-        for change in pending {
-            let recorded = journal.record(NewChange {
+        let changes = pending
+            .into_iter()
+            .map(|change| NewChange {
                 request: Some(request),
                 origin: actor.origin,
                 label: actor.label(&change.what),
@@ -385,31 +414,143 @@ impl TimeDb {
                 before: change.before,
                 after: change.after,
                 depends_on: None,
-            });
-            match recorded {
-                Ok(id) => ids.push(id),
-                Err(e) => {
-                    failed = Some(journal_error(e));
-                    break;
+            })
+            .collect();
+        match journal.record_many(changes) {
+            Ok(ids) => Ok((request, own, ids)),
+            Err(e) => {
+                let e = journal_error(e);
+                if own {
+                    self.end_request(request, Some(e.to_string()));
                 }
+                Err(e)
             }
         }
-        let failed = match failed {
-            Some(e) => Some(e),
-            None => tx.commit().err().map(Error::from),
+    }
+}
+
+// ----- countdown definitions --------------------------------------------------------------------
+
+/// What the journal holds of a countdown. Whether it runs, how much is left and which one the
+/// tray shows are not part of it.
+#[derive(Serialize)]
+struct CountdownRow<'a> {
+    name: &'a str,
+    duration_ms: u64,
+    repeat: bool,
+    overtime: bool,
+}
+
+/// The change that gives the countdown `id` the definition of `view` again.
+fn countdown_update(view: &CountdownView) -> CountdownAction {
+    CountdownAction::Update {
+        id: view.id,
+        name: view.name.clone(),
+        duration_ms: view.duration_ms,
+        repeat: view.repeat,
+        overtime: view.overtime,
+    }
+}
+
+impl TimeDb {
+    /// What the journal holds of a countdown, as the text it is recorded and compared as.
+    pub fn countdown_content(view: &CountdownView) -> Result<String> {
+        let row = CountdownRow {
+            name: &view.name,
+            duration_ms: view.duration_ms,
+            repeat: view.repeat,
+            overtime: view.overtime,
         };
-        if let Some(e) = failed {
-            retract(journal, &ids);
-            if own {
-                self.end_request(request, Some(e.to_string()));
-            }
-            return Err(e);
+        Ok(json(Some(row))?.unwrap_or_default())
+    }
+
+    /// Record that the definition of the countdown `id` went from `before` to `after` (`None`:
+    /// it did not exist), made by the current actor in the current request. `None` is returned,
+    /// and nothing recorded, when the two are the same definition.
+    pub fn countdown_record(
+        &self,
+        id: u64,
+        before: Option<&CountdownView>,
+        after: Option<&CountdownView>,
+    ) -> Result<Option<ChangeId>> {
+        if self.recording.scope.borrow().is_none() {
+            self.recording.last.borrow_mut().clear();
         }
+        let content = |view: Option<&CountdownView>| view.map(Self::countdown_content).transpose();
+        let (old, new) = (content(before)?, content(after)?);
+        if old == new {
+            return Ok(None);
+        }
+        let verb = match (&old, &new) {
+            (None, _) => "Added",
+            (_, None) => "Removed",
+            _ => "Changed",
+        };
+        let name = after.or(before).map_or("", |v| v.name.as_str());
+        let name = if name.is_empty() { "Timer" } else { name };
+        let pending = Pending {
+            target: Target::new("countdown", id.to_string()),
+            before: old,
+            after: new,
+            what: format!("{verb} the countdown {name}"),
+        };
+        let (request, own, ids) = self.record(vec![pending], None)?;
         if own {
             self.end_request(request, None);
         }
-        self.recording.last.borrow_mut().extend(ids);
-        Ok(out)
+        self.recording.last.borrow_mut().extend(ids.iter().copied());
+        Ok(ids.first().copied())
+    }
+
+    /// Make a countdown change and record what it does to the definitions. `run` hands a change
+    /// to the recorder and returns the countdowns afterwards; `before` is the countdown an
+    /// update or removal names, as it is now. Starting, pausing and choosing the shown one are
+    /// handed on unrecorded. A change that cannot be recorded is not kept.
+    pub fn countdown_change<E: From<Error>>(
+        &self,
+        action: &CountdownAction,
+        before: Option<&CountdownView>,
+        mut run: impl FnMut(&CountdownAction) -> std::result::Result<Vec<CountdownView>, E>,
+    ) -> std::result::Result<Vec<CountdownView>, E> {
+        match (action, before) {
+            (CountdownAction::Add { .. }, _) => {
+                // A journal that cannot be opened refuses the change before it is made.
+                self.journal()?;
+                let list = run(action)?;
+                // The new countdown has the highest id.
+                if let Some(added) = list.iter().max_by_key(|c| c.id)
+                    && let Err(e) = self.countdown_record(added.id, None, Some(added))
+                {
+                    let _ = run(&CountdownAction::Remove { id: added.id });
+                    return Err(e.into());
+                }
+                Ok(list)
+            }
+            (CountdownAction::Update { id, .. }, Some(before)) => {
+                self.journal()?;
+                let list = run(action)?;
+                if let Some(after) = list.iter().find(|c| c.id == *id)
+                    && let Err(e) = self.countdown_record(*id, Some(before), Some(after))
+                {
+                    let _ = run(&countdown_update(before));
+                    return Err(e.into());
+                }
+                Ok(list)
+            }
+            (CountdownAction::Remove { id }, Some(before)) => {
+                // Recorded first: a removed countdown could not be brought back under its id.
+                let recorded = self.countdown_record(*id, Some(before), None)?;
+                let out = run(action);
+                if out.is_err()
+                    && let Some(change) = recorded
+                {
+                    retract(self.journal()?, &[change]);
+                    self.recording.last.borrow_mut().retain(|c| *c != change);
+                }
+                out
+            }
+            _ => run(action),
+        }
     }
 }
 
