@@ -5,6 +5,7 @@ import type { Away } from "./countdown/api";
 import type { CountdownAction, IndicatorStyle, PreviewVisual } from "./countdown/api";
 import { THEMES, defaultCountdownSettings, mockCountdownAction, mockCountdowns, mockPreview } from "./countdown/mock";
 import { mockCutRunning, mockRunningUserEntry, mockTime } from "./time/mock";
+import { mockHistory, mockNote } from "./history/mock";
 
 const APPS: [string, string, string][] = [
   ["code.exe", "Visual Studio Code", "scheduler.rs - endroll - Visual Studio Code"],
@@ -126,6 +127,8 @@ function currentStatus(): Status | null {
 }
 
 export function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
+  if (command.startsWith("history_")) return mockHistory(command, args);
+  mockNote(command);
   const all = [...data.values()].flat();
   switch (command) {
     case "get_settings":

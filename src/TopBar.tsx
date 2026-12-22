@@ -3,7 +3,7 @@ import type { RecorderCommand, Status } from "./api";
 import { formatCount } from "./format";
 import { IconButton, Tooltip } from "./ui";
 
-export type View = "time" | "timers" | "screenshots" | "reports" | "projects";
+export type View = "time" | "timers" | "screenshots" | "reports" | "projects" | "history";
 
 export const VIEWS: { id: View; label: string }[] = [
   { id: "time", label: "Time" },
@@ -11,6 +11,7 @@ export const VIEWS: { id: View; label: string }[] = [
   { id: "screenshots", label: "Screenshots" },
   { id: "reports", label: "Reports" },
   { id: "projects", label: "Projects" },
+  { id: "history", label: "History" },
 ];
 
 interface Props {
