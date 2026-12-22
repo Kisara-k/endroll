@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/countdown", "crates/time", "crates/recorder", "crates/cli", "src-tauri"]
+members = ["crates/core", "crates/countdown", "crates/agent-kit", "crates/time", "crates/recorder", "crates/cli", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -8,6 +8,8 @@ edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
+# The shared library, copied in by project-sync. Each program asks for the features it needs.
+agent-kit = { path = "crates/agent-kit", default-features = false }
 end-core = { path = "crates/core" }
 end-countdown = { path = "crates/countdown" }
 end-time = { path = "crates/time" }

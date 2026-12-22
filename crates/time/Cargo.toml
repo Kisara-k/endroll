@@ -7,6 +7,8 @@ license.workspace = true
 
 [dependencies]
 end-core.workspace = true
+# History only: the recorder depends on this crate and takes no network or async code (N9).
+agent-kit = { workspace = true, features = ["history"] }
 serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true
