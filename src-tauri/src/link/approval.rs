@@ -75,6 +75,7 @@ impl Engine {
             origin: Requester::Franziska,
             options: Default::default(),
             follows: None,
+            job: None,
             state: State::NeedsApproval,
             progress: Vec::new(),
             answer: None,
