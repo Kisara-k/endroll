@@ -23,19 +23,23 @@ Status: `planned`, `active`, `done`. Each milestone leaves the repository workin
 
 ## Current milestone: M5
 Tasks, owned paths, waves and risks are in [plans/m5-assistant.md](plans/m5-assistant.md); the list
-here only tracks progress. [ARCHITECTURE.md](ARCHITECTURE.md) is brought up to date at E1; until
-then the plan's Design section is the current design for what M5 adds.
-- [ ] A0 Library, migration 3 and the sorter - verify: `cargo test -p end-time sorter_`, `pnpm verify`
-- [ ] A1 [P] Journal below the time record - needs: A0; verify: `cargo test -p end-time history_`
-- [ ] A2 [P] Viewer engine and background start - needs: A0; verify: `pnpm verify`, `scripts/lifecycle-check.ps1`
-- [ ] B1 [P] Models - needs: A2; verify: `cargo test -p endroll-viewer models_`
-- [ ] B2 [P] History in the viewer - needs: A1, A2; verify: `cargo test -p endroll-viewer history_`
-- [ ] B3 [P] Countdown definitions in the history - needs: A1; verify: `cargo test -p end-recorder countdown`
-- [ ] B4 [P] Totals from the counting code in the views - needs: A0, A2; verify: `pnpm test`
-- [ ] C1 Requests and Assistant - needs: B1, B2; verify: `cargo test -p endroll-viewer assistant_`, `cargo test -p endroll-viewer requests_`
-- [ ] D1 [P] Sort activity - needs: C1; verify: `cargo test -p endroll-viewer sort_`
-- [ ] D2 [P] Connection for Franziska - needs: C1; verify: `cargo test -p endroll-viewer connect_`
+here only tracks progress. [ARCHITECTURE.md](ARCHITECTURE.md) describes what is built.
+- [x] A0 Library, migration 3 and the sorter - verify: `cargo test -p end-time sorter_`, `pnpm verify`
+- [x] A1 [P] Journal below the time record - needs: A0; verify: `cargo test -p end-time history_`
+- [x] A2 [P] Viewer engine and background start - needs: A0; verify: `pnpm verify`, `scripts/lifecycle-check.ps1`
+- [x] B1 [P] Models - needs: A2; verify: `cargo test -p endroll-viewer models_`
+- [x] B2 [P] History in the viewer - needs: A1, A2; verify: `cargo test -p endroll-viewer history_`
+- [x] B3 [P] Countdown definitions in the history - needs: A1; verify: `cargo test -p end-recorder countdown`
+- [x] B4 [P] Totals from the counting code in the views - needs: A0, A2; verify: `pnpm test`
+- [x] C1 Requests and Assistant - needs: B1, B2; verify: `cargo test -p endroll-viewer assistant_`, `cargo test -p endroll-viewer requests_`
+- [x] D1 [P] Sort activity - needs: C1; verify: `cargo test -p endroll-viewer sort_`
+- [x] D2 [P] Connection for Franziska - needs: C1; verify: `cargo test -p endroll-viewer connect_`
 - [ ] E1 Live walk, release build and documents - needs: D1, D2, B3, B4; verify: runtime walks, `pnpm build:all`
+  (built, walked on seeded data and documented on 2026-12-22; what is left is the two items below)
+
+## Waiting: M5
+- [ ] T12 Rest of AC32 - done when: Sort activity is run and its review answered on a real day of recorded activity; verify: by hand in the built viewer, titles allowed
+- [ ] T13 AC33 - done when: Franziska starts Endroll when closed without a window, starts a timer, hands over "fix last week's timesheet" and opens the History view; verify: runtime walk with both applications
 
 M4 is built and checked. What remains of it needs a person at the machine and is listed below.
 
