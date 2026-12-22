@@ -316,7 +316,24 @@ async fn connect_a_timer_is_recorded_as_hers_and_can_be_undone() {
 
 #[tokio::test]
 async fn connect_the_sort_workflow_queues_sort_activity_as_hers() {
-    let f = Fixture::new(vec![]);
+    let unsure = json!({ "groups": [{ "id": 1, "project_id": null, "sure": false }] });
+    let f = Fixture::new(vec![Reply::Structured(unsure)]);
+    f.engine.project_create("Endroll", None).unwrap();
+    let db = TimeDb::open(&f.dir.path().join("time.db")).unwrap();
+    let start = chrono::NaiveDateTime::parse_from_str("2026-12-14 09:00", "%Y-%m-%d %H:%M")
+        .unwrap()
+        .and_local_timezone(chrono::Local)
+        .unwrap()
+        .timestamp_millis();
+    let span = db
+        .span_open(&NewSpan {
+            start_ts: start,
+            app: "editor.exe".into(),
+            app_name: "Editor".into(),
+            title: "plan.txt".into(),
+        })
+        .unwrap();
+    db.span_touch(span, start + 600_000).unwrap();
     let client = f.client().await;
     let described: Describe =
         serde_json::from_value(ok(&client, "describe", json!({})).await).unwrap();
@@ -342,6 +359,12 @@ async fn connect_the_sort_workflow_queues_sort_activity_as_hers() {
     let saved = f.engine.request(id).unwrap();
     assert_eq!(saved.origin, crate::requests::Requester::Franziska);
     assert!(saved.text.starts_with("Sort activity, "), "{}", saved.text);
+
+    // What it was not sure about waits, and the summary says what Sort activity said.
+    f.engine.run_next_request().await.unwrap();
+    let now = progress(&client, &accepted["request_id"]).await;
+    assert_eq!(now["state"], "review_ready", "{now}");
+    assert_eq!(now["summary"], now["result"]);
 }
 
 #[tokio::test]

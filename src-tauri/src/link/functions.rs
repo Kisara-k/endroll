@@ -140,10 +140,13 @@ fn progress_of(engine: &Engine, view: &RequestView) -> Outcome {
             });
             "Waiting for an answer.".to_string()
         }
-        (protocol::State::ReviewReady, _) => {
-            "The planned changes wait for the owner to look at them in Endroll's window."
-                .to_string()
-        }
+        // A job's review is its own screen and its answer says what waits there; only the
+        // Assistant's plan has changes that are still to be made.
+        (protocol::State::ReviewReady, _) => match (&view.review, &view.answer) {
+            (None, Some(answer)) => answer.clone(),
+            _ => "The planned changes wait for the owner to look at them in Endroll's window."
+                .to_string(),
+        },
         (protocol::State::Waiting, _) => "Waiting its turn.".to_string(),
         (protocol::State::Working, _) => view
             .progress
