@@ -481,7 +481,7 @@ fn history_undo_refuses_what_would_break_the_record() {
     db.timer_stop(USER, T0 + MIN).unwrap();
     let stopped = db.last_changes()[0];
     db.timer_start(&timer(USER), T0 + HOUR).unwrap();
-    refused(stopped, "Another timer of user is running");
+    refused(stopped, "Another timer of yours is running");
 
     assert!(applier.current(&Target::new("setting", "x")).is_err());
     assert_eq!(applier.current(&Target::new("entry", "999")).unwrap(), None);

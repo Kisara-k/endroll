@@ -32,6 +32,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::USER;
 use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 
@@ -928,7 +929,11 @@ fn put_entry(conn: &Connection, id: i64, mut e: EntryRow) -> Result<()> {
             params![e.owner, id],
         )?
     {
-        return invalid(format!("Another timer of {} is running now.", e.owner));
+        let whose = match e.owner.as_str() {
+            USER => "Another timer of yours".to_string(),
+            agent => format!("Another timer of {agent}"),
+        };
+        return invalid(format!("{whose} is running now."));
     }
     conn.execute(
         "INSERT INTO entries (id, start_ts, end_ts, project_id, description, owner, created_by,
