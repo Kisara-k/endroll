@@ -8,6 +8,8 @@ import {
   type Shot,
   type Status,
   api,
+  call,
+  inTauri,
 } from "./api";
 import {
   type Filters,
@@ -121,6 +123,32 @@ export default function App() {
     refreshArchive();
   }, [refreshArchive, fail]);
 
+  // What the connection for Franziska asked to see. The backend keeps it until it is taken, so
+  // that a window created for it finds it too.
+  const [opened, setOpened] = useState<{ view: View | "settings"; ts: number | null } | null>(null);
+  useEffect(() => {
+    if (!inTauri) return;
+    const take = () =>
+      call<{ view: View | "settings"; ts: number | null } | null>("open_pending").then(
+        (target) => target && setOpened(target),
+        fail,
+      );
+    let stopped = false;
+    let stop: (() => void) | undefined;
+    import("@tauri-apps/api/event")
+      .then(({ listen }) => listen("open-view", take))
+      .then((unlisten) => {
+        if (stopped) return unlisten();
+        stop = unlisten;
+        return take();
+      })
+      .catch(fail);
+    return () => {
+      stopped = true;
+      stop?.();
+    };
+  }, [fail]);
+
   // An undo can put settings back.
   useEffect(() => onBackend("settings-changed", () => api.getSettings().then(setSettings, fail)), [fail]);
 
@@ -190,6 +218,17 @@ export default function App() {
     setJumpTs(null);
     if (target) setJump((j) => ({ id: target.id, key: (j?.key ?? 0) + 1 }));
   }, [jumpTs, selectedDay, loadedDay, shots]);
+
+  useEffect(() => {
+    if (!opened) return;
+    if (opened.view === "settings") setSettingsOpen(true);
+    else if (opened.view === "screenshots" && opened.ts !== null) {
+      // The days have to be there to find the screenshot.
+      if (info === null) return;
+      showScreenshots(opened.ts);
+    } else changeView(opened.view);
+    setOpened(null);
+  }, [opened, info, showScreenshots, changeView]);
 
   const toggleRecording = async () => {
     setBusy(true);
