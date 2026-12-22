@@ -4,6 +4,7 @@
 pub mod archive;
 pub mod countdowns;
 pub mod link;
+pub mod models;
 pub mod recorder;
 pub mod reports;
 pub mod settings;

@@ -23,6 +23,7 @@ use end_time::TimeDb;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::ai::model::{Model, default_model};
 use activity::Activity;
 pub use archive::ArchiveInfo;
 pub use countdowns::{Preview, PreviewVisual, Theme};
@@ -66,6 +67,8 @@ struct Inner {
     home: PathBuf,
     events: Arc<dyn EventSink>,
     pipe: Pipe,
+    /// The seam to models; opening it registers Endroll's tasks.
+    model: Arc<dyn Model>,
     /// None until the file has been read without error.
     settings: Mutex<Option<Settings>>,
     archive: Mutex<Option<(PathBuf, Archive)>>,
@@ -80,17 +83,31 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Engine {
     pub fn new(home: PathBuf, events: Arc<dyn EventSink>, pipe: Pipe) -> Engine {
+        Engine::with_model(home, events, pipe, default_model())
+    }
+
+    pub fn with_model(
+        home: PathBuf,
+        events: Arc<dyn EventSink>,
+        pipe: Pipe,
+        model: Arc<dyn Model>,
+    ) -> Engine {
         Engine {
             inner: Arc::new(Inner {
                 home,
                 events,
                 pipe,
+                model,
                 settings: Mutex::default(),
                 archive: Mutex::default(),
                 time: Mutex::default(),
                 activity: Activity::default(),
             }),
         }
+    }
+
+    pub fn model(&self) -> Arc<dyn Model> {
+        self.inner.model.clone()
     }
 
     fn emit(&self, name: &str, payload: impl Serialize) {

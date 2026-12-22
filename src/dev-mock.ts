@@ -1,5 +1,6 @@
 // Sample backend for previewing the UI in a plain browser (`pnpm dev`). Never part of a
 // production build: api.ts only imports it when import.meta.env.DEV is set.
+import { makeFakeCall, sampleData } from "./agent-kit/models/demo";
 import type { ArchiveInfo, DaySummary, Settings, Shot, Status } from "./api";
 import type { Away } from "./countdown/api";
 import type { CountdownAction, IndicatorStyle, PreviewVisual } from "./countdown/api";
@@ -79,11 +80,21 @@ let settings: Settings = {
   idle_after_s: 180,
   activity_retention_days: 0,
   agent_window_titles: false,
+  ai_window_titles: null,
   away_prompt: true,
   timer_hotkey: "off",
   countdown: defaultCountdownSettings(),
 };
 let autostart = false;
+let franziskaAllowed = true;
+const task = (name: string, description: string, preset: string) => ({ app: "endroll", name, description, starts_at: preset, needs: [], preset });
+const models = makeFakeCall({
+  ...sampleData(),
+  tasks: {
+    "endroll.assistant": task("Assistant", "Carries out what you ask and answers questions about your time", "standard"),
+    "endroll.sort_activity": task("Sort activity", "Sorts activity without a project into your projects", "quick"),
+  },
+});
 let status: Status | null = params.has("stopped")
   ? null
   : {
@@ -130,7 +141,7 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
   switch (command) {
     case "get_settings":
     case "default_settings":
-      return command === "default_settings" ? { ...settings, countdown: defaultCountdownSettings(), away_prompt: true, timer_hotkey: "off" } : { ...settings };
+      return command === "default_settings" ? { ...settings, countdown: defaultCountdownSettings(), away_prompt: true, timer_hotkey: "off", ai_window_titles: null } : { ...settings };
     case "save_settings":
       settings = { ...(args!.settings as Settings) };
       if (status) status.tracking = settings.track_activity && !status.tracking_paused;
@@ -213,6 +224,13 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
       return true;
     case "report_missing":
       return false;
+    case "models_ui":
+      return models.call(args!.cmd as string, args!.args as object);
+    case "franziska_status":
+      return { allowed: franziskaAllowed, failure: null };
+    case "franziska_access_set":
+      franziskaAllowed = args!.allowed as boolean;
+      return null;
     case "get_autostart":
       return autostart;
     case "set_autostart":

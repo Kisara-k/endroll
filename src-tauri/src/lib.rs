@@ -1,6 +1,7 @@
 //! Viewer backend: the engine over `end-core` and `end-time`, the Tauri commands that call it,
 //! the `shot://` image protocol, the window's lifecycle and the connection for Franziska.
 
+mod ai;
 mod autostart;
 mod commands;
 mod engine;
@@ -214,6 +215,7 @@ pub fn run() {
             commands::reports::time_suggestions,
             commands::link::franziska_status,
             commands::link::franziska_access_set,
+            commands::models::models_ui,
         ])
         .build(tauri::generate_context!())
         .expect("error while running the viewer")

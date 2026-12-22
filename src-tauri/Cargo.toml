@@ -15,8 +15,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# The connection for Franziska; later parts add `models` and `history`.
-agent-kit = { workspace = true, features = ["connect"] }
+# The connection for Franziska; `models` for Endroll's AI.
+agent-kit = { workspace = true, features = ["connect", "models"] }
 async-trait = "0.1"
 end-core.workspace = true
 end-countdown.workspace = true

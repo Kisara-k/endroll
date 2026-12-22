@@ -1,7 +1,8 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type ArchiveInfo, type Settings, type Status, api } from "./api";
+import { type ArchiveInfo, type FranziskaStatus, type Settings, type Status, api } from "./api";
 import { formatCount } from "./format";
+import { ModelsPanel } from "./models/ModelsPanel";
 import { IconButton, Switch } from "./ui";
 
 interface Props {
@@ -72,6 +73,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
   const [draft, setDraft] = useState<Settings>(settings);
   const [excluded, setExcluded] = useState(settings.excluded_apps.join(", "));
   const [autostart, setAutostart] = useState<boolean | null>(null);
+  const [franziska, setFranziska] = useState<FranziskaStatus | null>(null);
   // Whole minutes read as minutes, anything else as seconds.
   const [idleUnit, setIdleUnit] = useState<"min" | "s">(settings.idle_after_s % 60 === 0 ? "min" : "s");
   const [error, setError] = useState("");
@@ -94,6 +96,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
     const opener = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     api.getAutostart().then(setAutostart, () => setAutostart(false));
+    api.franziskaStatus().then(setFranziska, (e) => setError(String(e)));
     return () => opener?.focus?.();
   }, []);
 
@@ -133,6 +136,28 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
     try {
       await api.setAutostart(enabled);
       setAutostart(enabled);
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const toggleFranziska = async (allowed: boolean) => {
+    try {
+      await api.setFranziskaAccess(allowed);
+      setFranziska(await api.franziskaStatus());
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  // The question about window titles is answered at once, without the dialog's other edits.
+  const answerTitles = async (allowed: boolean) => {
+    try {
+      const saved = await api.saveSettings({ ...settings, ai_window_titles: allowed });
+      set("ai_window_titles", saved.ai_window_titles);
+      onSaved(saved);
       setError("");
     } catch (e) {
       setError(String(e));
@@ -284,6 +309,32 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
               <Switch label="Agents may read window titles" checked={draft.agent_window_titles} onChange={(v) => set("agent_window_titles", v)} />
             </Row>
           </div>
+
+          <h2 className="group-title" id="settings-models">Assistant and models</h2>
+          <div className="card">
+            <Row
+              label="Franziska can use Endroll"
+              hint="She can read your time record and ask Endroll to make changes. Changes are in History and can be undone."
+            >
+              <Switch
+                label="Franziska can use Endroll"
+                checked={franziska?.allowed ?? false}
+                disabled={franziska === null}
+                onChange={toggleFranziska}
+              />
+            </Row>
+            {franziska?.failure && (
+              <p className="error" role="alert">
+                Franziska cannot reach Endroll: {franziska.failure}
+              </p>
+            )}
+          </div>
+          <ModelsPanel
+            titles={draft.ai_window_titles}
+            storedTitles={settings.ai_window_titles}
+            onTitles={(v) => set("ai_window_titles", v)}
+            onAnswer={answerTitles}
+          />
 
           <h2 className="group-title">Images</h2>
           <div className="card">

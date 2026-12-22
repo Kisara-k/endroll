@@ -61,6 +61,8 @@ export interface Settings {
   idle_after_s: number;
   activity_retention_days: number;
   agent_window_titles: boolean;
+  /** Endroll's AI may read window titles; `null` until the user was asked, which means no. */
+  ai_window_titles: boolean | null;
   /** Offer to discard time away while the user's timer ran. */
   away_prompt: boolean;
   /** Starts or stops the user's timer; never equal to the countdown shortcut unless off. */

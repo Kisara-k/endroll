@@ -75,6 +75,9 @@ pub struct Settings {
     pub activity_retention_days: u32,
     /// Agents may read window titles through the command-line program.
     pub agent_window_titles: bool,
+    /// Endroll's own AI may receive window titles and application names. `None` until the user
+    /// has been asked; only `Some(true)` allows it (see [`Settings::ai_titles_allowed`]).
+    pub ai_window_titles: Option<bool>,
     /// When the user comes back after being away (idle past the threshold, locked or asleep)
     /// while their timer ran, offer to discard the time away.
     pub away_prompt: bool,
@@ -121,6 +124,7 @@ impl Default for Settings {
             idle_after_s: 180,
             activity_retention_days: 0,
             agent_window_titles: false,
+            ai_window_titles: None,
             away_prompt: true,
             timer_hotkey: Hotkey::Off,
             countdown: CountdownSettings::default(),
@@ -201,6 +205,11 @@ impl Settings {
         }
     }
 
+    /// Whether Endroll's AI may receive window titles. Off until the user says yes.
+    pub fn ai_titles_allowed(&self) -> bool {
+        self.ai_window_titles == Some(true)
+    }
+
     pub fn is_excluded(&self, exe: &str) -> bool {
         !self.excluded_apps.is_empty()
             && self
@@ -239,6 +248,17 @@ mod tests {
         assert_eq!(s.excluded_apps, vec!["keepass.exe".to_string()]);
         assert!(s.is_excluded("KeePass.exe"));
         assert!(!s.is_excluded("notepad.exe"));
+    }
+
+    #[test]
+    fn ai_window_titles_is_off_until_the_user_says_yes() {
+        let unasked: Settings = serde_json::from_slice(b"{}").unwrap();
+        assert_eq!(unasked.ai_window_titles, None);
+        assert!(!unasked.ai_titles_allowed());
+        let refused: Settings = serde_json::from_slice(br#"{"ai_window_titles":false}"#).unwrap();
+        assert!(!refused.ai_titles_allowed());
+        let allowed: Settings = serde_json::from_slice(br#"{"ai_window_titles":true}"#).unwrap();
+        assert!(allowed.ai_titles_allowed());
     }
 
     #[test]
