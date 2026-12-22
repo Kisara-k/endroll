@@ -8,12 +8,13 @@
 .assistant-box-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .assistant-check { display: flex; align-items: center; gap: 7px; }
 .assistant-check input { width: 15px; height: 15px; margin: 0; }
-.assistant-check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The shared input style only colors the border, which a checkbox does not show. */
+.assistant .assistant-check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .assistant-hint { margin-left: auto; color: var(--muted); font-size: 12px; }
 .assistant-follows { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
 .assistant-follows span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .assistant-requests { display: grid; gap: 10px; margin: 0; padding: 0; }
-.assistant-card { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); user-select: text; }
+.assistant-card { position: relative; display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); user-select: text; }
 .assistant-card:is([data-state='needs_answer'], [data-state='needs_approval'], [data-state='needs_review']) { border-color: var(--selected-line); }
 .assistant-card > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .assistant-asked { min-width: 0; }
