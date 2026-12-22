@@ -10,8 +10,8 @@ use agent_kit::connect::protocol::{
 };
 use agent_kit::{ToolDef, ToolHost, ToolResult};
 use async_trait::async_trait;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -24,9 +24,11 @@ const POLL: Duration = Duration::from_millis(100);
 const PROGRESS_LINES: usize = 10;
 
 const ABOUT: &str = "Endroll: the owner's time tracker, countdown timers and record of what was on \
-the screen. What is listed here is read or done directly. Everything else the owner could ask \
-(fix or fill in a timesheet, sort activity into projects, answer a question about their time) is \
-handed to Endroll's own AI with request; its changes are in the history and can be undone. \
+the screen. What is listed here is read or done directly. Sorting the unmatched activity of \
+some days into projects is the workflow sort_activity, which has its own review and leaves alone \
+what the owner undid. Everything else the owner could ask (fix or fill in a timesheet, answer a \
+question about their time) is handed to Endroll's own AI with request. Changes made either way are \
+in the history and can be undone. \
 Deleting a screenshot, deleting more than five entries, projects, tags, rules or assignments at \
 once, and lowering how long things are kept wait for the owner's yes in Endroll's window: the \
 call then returns state needs_approval with a request_id to follow with progress. The privacy \
@@ -190,6 +192,30 @@ struct Handover {
     follows: Option<i64>,
 }
 
+const SORT: &str = "sort_activity";
+
+fn workflows() -> Vec<protocol::Entry> {
+    let day = || json!({ "type": "string", "description": "A day, YYYY-MM-DD." });
+    vec![protocol::Entry {
+        name: SORT.into(),
+        description: "Sorts the unmatched activity of the days from to to (both included) into \
+                      projects. What it is not sure about waits in Endroll's window for the \
+                      owner. Needs window titles to be allowed for Endroll's AI."
+            .into(),
+        args: json!({
+            "type": "object",
+            "properties": { "from": day(), "to": day() },
+            "required": ["from", "to"],
+        }),
+    }]
+}
+
+#[derive(Deserialize)]
+struct SortInput {
+    from: String,
+    to: String,
+}
+
 /// The nine functions.
 pub(super) struct Functions {
     pub engine: Engine,
@@ -245,6 +271,22 @@ impl Functions {
             review: args.review,
             preset: args.preset,
             follows,
+        })
+    }
+
+    fn workflow(&self, args: WorkflowArgs) -> Outcome {
+        if args.name != SORT {
+            return Err(Fail::not_found(format!(
+                "There is no workflow {}. Hand the task over with request.",
+                args.name
+            )));
+        }
+        let days: SortInput = parse(args.input)?;
+        let view = self
+            .engine
+            .sort_submit(&days.from, &days.to, Requester::Franziska)?;
+        value(protocol::Accepted {
+            request_id: view.id.to_string(),
         })
     }
 
@@ -318,7 +360,7 @@ impl Functions {
             app: ABOUT.to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             read: read::kinds(),
-            workflows: Vec::new(),
+            workflows: workflows(),
             actions: actions::offered(),
             settings: settings::info(&self.engine).await?,
         })
@@ -328,13 +370,7 @@ impl Functions {
         match name {
             "describe" => self.describe().await,
             "read" => read::read(&self.engine, parse::<ReadArgs>(args)?),
-            "workflow" => {
-                let args: WorkflowArgs = parse(args)?;
-                Err(Fail::not_found(format!(
-                    "There is no workflow {}. Hand the task over with request.",
-                    args.name
-                )))
-            }
+            "workflow" => self.workflow(parse(args)?),
             "request" => self.request(parse(args)?),
             "progress" => self.progress(parse(args)?).await,
             "open" => self.open(parse(args)?),

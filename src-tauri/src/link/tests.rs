@@ -310,6 +310,36 @@ async fn connect_a_timer_is_recorded_as_hers_and_can_be_undone() {
 }
 
 #[tokio::test]
+async fn connect_the_sort_workflow_queues_sort_activity_as_hers() {
+    let f = Fixture::new(vec![]);
+    let client = f.client().await;
+    let described: Describe =
+        serde_json::from_value(ok(&client, "describe", json!({})).await).unwrap();
+    assert_eq!(described.workflows[0].name, "sort_activity");
+    let input = json!({ "from": "2026-12-14", "to": "2026-12-15" });
+    let call = json!({ "name": "sort_activity", "input": input });
+
+    // Titles are off until the owner allows them.
+    let refusal = refused(&client, "workflow", call.clone()).await;
+    assert_eq!(refusal["kind"], "invalid");
+    assert!(f.engine.requests(10).unwrap().is_empty());
+    let other = json!({ "name": "tidy", "input": {} });
+    assert_eq!(
+        refused(&client, "workflow", other).await["kind"],
+        "not_found"
+    );
+
+    let mut settings = f.engine.settings().unwrap();
+    settings.ai_window_titles = Some(true);
+    f.engine.save_settings(settings).unwrap();
+    let accepted = ok(&client, "workflow", call).await;
+    let id = accepted["request_id"].as_str().unwrap().parse().unwrap();
+    let saved = f.engine.request(id).unwrap();
+    assert_eq!(saved.origin, crate::requests::Requester::Franziska);
+    assert!(saved.text.starts_with("Sort activity, "), "{}", saved.text);
+}
+
+#[tokio::test]
 async fn connect_a_handed_over_request_is_followed_to_done() {
     let add = json!({ "start": "2026-12-14 09:00", "end": "2026-12-14 10:00",
                       "description": "Meeting" });
