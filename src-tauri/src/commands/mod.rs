@@ -8,5 +8,6 @@ pub mod link;
 pub mod models;
 pub mod recorder;
 pub mod reports;
+pub mod requests;
 pub mod settings;
 pub mod time;

@@ -18,9 +18,13 @@ tauri-build = { version = "2", features = [] }
 # The connection for Franziska; `models` for Endroll's AI.
 agent-kit = { workspace = true, features = ["connect", "models"] }
 async-trait = "0.1"
+# Local days and times in what the Assistant reads and writes.
+chrono.workspace = true
 end-core.workspace = true
 end-countdown.workspace = true
 end-time.workspace = true
+# The saved queue of requests, `state.db`.
+rusqlite.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"

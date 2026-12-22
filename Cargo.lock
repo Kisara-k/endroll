@@ -1090,9 +1090,11 @@ version = "0.1.0"
 dependencies = [
  "agent-kit",
  "async-trait",
+ "chrono",
  "end-core",
  "end-countdown",
  "end-time",
+ "rusqlite",
  "serde",
  "serde_json",
  "tauri",

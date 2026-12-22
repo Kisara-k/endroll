@@ -472,7 +472,6 @@ fn refuse_busy(journal: &Journal, requests: &HashSet<RequestId>) -> end_time::Re
 impl Engine {
     /// Run `f` with its changes made by `actor`, inside `request` when given: how the Assistant
     /// and the connection for Franziska call the engine's methods. `f` runs on this thread.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn acting<T>(
         &self,
         actor: Actor,
