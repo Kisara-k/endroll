@@ -69,6 +69,21 @@ fn ask(ctx: &Ctx, request: Request) -> Result<ipc::Status, ToolError> {
     }
 }
 
+/// Add or remove a countdown and record it in the history under the agent's name. `before` is
+/// the countdown a removal names.
+fn change(
+    ctx: &Ctx,
+    action: &CountdownAction,
+    before: Option<&CountdownView>,
+) -> Result<Vec<CountdownView>, ToolError> {
+    ctx.db()?.countdown_change(action, before, |action| {
+        let request = Request::Countdown {
+            action: action.clone(),
+        };
+        Ok(ask(ctx, request)?.countdowns)
+    })
+}
+
 fn names(list: &[CountdownView]) -> String {
     if list.is_empty() {
         "there are no countdowns yet".to_string()
@@ -201,23 +216,22 @@ fn countdown_add(ctx: &Ctx, args: &Args) -> ToolResult {
     }
     let duration_ms = duration_ms(args, true)?.unwrap_or(0);
     let start = super::bool_arg(args, "start")?.unwrap_or(false);
-    let status = ask(
+    let list = change(
         ctx,
-        Request::Countdown {
-            action: CountdownAction::Add {
-                name,
-                duration_ms,
-                start,
-            },
+        &CountdownAction::Add {
+            name,
+            duration_ms,
+            start,
         },
+        None,
     )?;
     // The new countdown has the highest id.
-    let Some(added) = status.countdowns.iter().max_by_key(|c| c.id) else {
+    let Some(added) = list.iter().max_by_key(|c| c.id) else {
         return fail("the recorder did not report the new countdown");
     };
     Ok(json!({
         "countdown": countdown_json(added),
-        "count": status.countdowns.len(),
+        "count": list.len(),
     }))
 }
 
@@ -299,7 +313,7 @@ fn countdown_control(ctx: &Ctx, args: &Args) -> ToolResult {
 
 pub(super) const COUNTDOWN_REMOVE: Tool = Tool {
     name: "countdown_remove",
-    description: "Delete one countdown, given by id or by name (see countdown_list). It cannot be undone. Delete countdowns only when the user asks. It needs the Endroll recorder to be running. Example: {\"name\": \"Tea\"}",
+    description: "Delete one countdown, given by id or by name (see countdown_list). The user can undo it in Endroll's history. Delete countdowns only when the user asks. It needs the Endroll recorder to be running. Example: {\"name\": \"Tea\"}",
     read_only: false,
     schema: || {
         schema(
@@ -323,15 +337,14 @@ fn countdown_remove(ctx: &Ctx, args: &Args) -> ToolResult {
     let target = target_arg(args)?;
     let list = ask(ctx, Request::Status)?.countdowns;
     let target = find(&list, &target)?.clone();
-    let status = ask(
+    let list = change(
         ctx,
-        Request::Countdown {
-            action: CountdownAction::Remove { id: target.id },
-        },
+        &CountdownAction::Remove { id: target.id },
+        Some(&target),
     )?;
     Ok(json!({
         "removed": countdown_json(&target),
-        "count": status.countdowns.len(),
+        "count": list.len(),
     }))
 }
 
@@ -711,5 +724,53 @@ mod tests {
         fake.finish();
         assert_eq!(none["countdowns"], json!([]));
         assert_eq!(none["away"], Value::Null);
+    }
+
+    #[test]
+    fn countdown_adding_and_removing_are_recorded_under_the_agents_name() {
+        let home = Home::new();
+        let fake = FakeRecorder::start(4, |_| status_with(vec![tea()], None));
+        let add = json!({ "name": "Tea", "minutes": 3 });
+        call(&home, &fake, "countdown_add", add).unwrap();
+        call(&home, &fake, "countdown_remove", json!({ "id": 1 })).unwrap();
+        // Controlling one is not recorded.
+        let start = json!({ "id": 1, "command": "start" });
+        let _ = call(&home, &fake, "countdown_control", start);
+        fake.finish();
+
+        let db = home.db();
+        let mut rows = db.journal().unwrap().list(Default::default()).unwrap();
+        rows.reverse();
+        let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "agent: Added the countdown Tea",
+                "agent: Removed the countdown Tea"
+            ]
+        );
+        assert!(rows.iter().all(|r| r.target.kind == "countdown"));
+        assert!(rows[1].deleted);
+    }
+
+    #[test]
+    fn countdown_a_refused_removal_leaves_nothing_in_the_history() {
+        let home = Home::new();
+        let fake = FakeRecorder::start(2, |request| match request {
+            Request::Status => status_with(vec![tea()], None),
+            _ => Response::Error {
+                message: "no".into(),
+            },
+        });
+        assert!(call(&home, &fake, "countdown_remove", json!({ "id": 1 })).is_err());
+        fake.finish();
+        let db = home.db();
+        assert!(
+            db.journal()
+                .unwrap()
+                .list(Default::default())
+                .unwrap()
+                .is_empty()
+        );
     }
 }

@@ -726,8 +726,16 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         }
         MenuAction::Preset(i) => {
             if let Some(preset) = settings.countdown.presets.get(i) {
-                shared.host().quick_start(&preset.name, preset.duration_ms);
+                let added = shared.host().quick_start(&preset.name, preset.duration_ms);
                 saved_and_refreshed(hwnd, tray);
+                // Recorded once the countdown timer is armed: the record may have to wait.
+                if let Some(added) = added
+                    && let Err(message) = shared.record_added_countdown(&added, crate::timer::open)
+                {
+                    log(&message);
+                    balloon(hwnd, "Endroll", &fit_units(&message, 255), true);
+                    refresh(hwnd, tray);
+                }
             }
         }
     }
