@@ -1,6 +1,5 @@
-//! Tauri commands for the countdown timers: control requests to the recorder (which owns the
-//! timers), the answer to the time-away prompt, and the tray indicator preview.
-//! `src/countdown/api.ts` mirrors the commands and types here; change both together.
+//! Countdown timers: control requests to the recorder (which owns the timers), the answer to the
+//! time-away prompt, and the tray indicator preview.
 
 use std::io;
 use std::sync::OnceLock;
@@ -10,12 +9,14 @@ use end_countdown::indicator::{self, Fonts, IndicatorInput, Visual};
 use end_countdown::settings::IndicatorStyle;
 use serde::{Deserialize, Serialize};
 
+use super::{Data, Engine, Result};
+
 const NOT_RUNNING: &str = "The recorder is not running. Start it to use countdowns.";
 const OLD_RECORDER: &str =
     "The running recorder is too old for countdowns. Exit it and start it again.";
 
 /// The recorder's answer as a status, or a sentence for the interface.
-fn reply(result: io::Result<Response>) -> Result<Status, String> {
+fn reply(result: io::Result<Response>) -> Result<Status> {
     match result {
         Ok(Response::Ok { status }) => Ok(status),
         Ok(Response::Error { message }) if message == "unknown request" => Err(OLD_RECORDER.into()),
@@ -23,18 +24,6 @@ fn reply(result: io::Result<Response>) -> Result<Status, String> {
         Err(e) if ipc::is_not_running(&e) => Err(NOT_RUNNING.into()),
         Err(e) => Err(format!("The recorder did not answer: {e}")),
     }
-}
-
-/// Add, change, remove or control a countdown. The status carries the new list.
-#[tauri::command]
-pub fn countdown_action(action: CountdownAction) -> Result<Status, String> {
-    reply(ipc::send(Request::Countdown { action }))
-}
-
-/// Answer the pending time away: keep it, or discard it (`discard`).
-#[tauri::command]
-pub fn resolve_away(from_ts: i64, discard: bool) -> Result<Status, String> {
-    reply(ipc::send(Request::ResolveAway { from_ts, discard }))
 }
 
 /// State of the indicator to draw. Mirrors [`Visual`], which is not serializable.
@@ -63,6 +52,12 @@ pub struct Preview {
     pub size: u32,
     /// Straight-alpha RGBA, `size` x `size` pixels, row by row.
     pub rgba: Vec<u8>,
+}
+
+#[derive(Serialize)]
+pub struct Theme {
+    pub name: &'static str,
+    pub style: IndicatorStyle,
 }
 
 /// Length of the sample countdown the preview draws, so that times and percentages are real.
@@ -95,57 +90,58 @@ fn sample_input(visual: PreviewVisual, fraction: f64) -> IndicatorInput {
     }
 }
 
-fn previews(
-    style: &IndicatorStyle,
-    visual: PreviewVisual,
-    fraction: f64,
-    sizes: &[u32],
-) -> Vec<Preview> {
-    let mut style = style.clone();
-    style.validate();
-    let input = sample_input(visual, fraction);
-    sizes
-        .iter()
-        .take(MAX_SIZES)
-        .map(|&size| {
-            let size = size.clamp(8, 512);
-            Preview {
-                size,
-                rgba: indicator::render(&style, &input, size, fonts()),
-            }
-        })
-        .collect()
-}
+impl Engine {
+    /// Add, change, remove or control a countdown. The status carries the new list.
+    pub fn countdown_action(&self, action: CountdownAction) -> Result<Status> {
+        let status = reply((self.inner.pipe)(Request::Countdown { action }))?;
+        self.data_changed(&[Data::Countdowns]);
+        Ok(status)
+    }
 
-/// Draw the indicator for the settings preview. `fraction` is the share of time left (0 to 1).
-#[tauri::command]
-pub fn indicator_preview(
-    style: IndicatorStyle,
-    visual: PreviewVisual,
-    fraction: f64,
-    sizes: Vec<u32>,
-) -> Vec<Preview> {
-    previews(&style, visual, fraction, &sizes)
-}
+    /// Answer the pending time away: keep it, or discard it (`discard`).
+    pub fn resolve_away(&self, from_ts: i64, discard: bool) -> Result<Status> {
+        let status = reply((self.inner.pipe)(Request::ResolveAway { from_ts, discard }))?;
+        self.data_changed(&[Data::Entries]);
+        Ok(status)
+    }
 
-#[derive(Serialize)]
-pub struct Theme {
-    pub name: &'static str,
-    pub style: IndicatorStyle,
-}
+    /// Draw the indicator for the settings preview. `fraction` is the share of time left (0 to 1).
+    pub fn indicator_preview(
+        &self,
+        style: &IndicatorStyle,
+        visual: PreviewVisual,
+        fraction: f64,
+        sizes: &[u32],
+    ) -> Vec<Preview> {
+        let mut style = style.clone();
+        style.validate();
+        let input = sample_input(visual, fraction);
+        sizes
+            .iter()
+            .take(MAX_SIZES)
+            .map(|&size| {
+                let size = size.clamp(8, 512);
+                Preview {
+                    size,
+                    rgba: indicator::render(&style, &input, size, fonts()),
+                }
+            })
+            .collect()
+    }
 
-/// The built-in indicator themes.
-#[tauri::command]
-pub fn indicator_themes() -> Vec<Theme> {
-    IndicatorStyle::themes()
-        .into_iter()
-        .map(|(name, style)| Theme { name, style })
-        .collect()
+    /// The built-in indicator themes.
+    pub fn indicator_themes(&self) -> Vec<Theme> {
+        IndicatorStyle::themes()
+            .into_iter()
+            .map(|(name, style)| Theme { name, style })
+            .collect()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::testutil::engine;
 
     fn status() -> Status {
         serde_json::from_str(
@@ -178,13 +174,21 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_action_changes_nothing() {
+        let t = engine();
+        assert_eq!(t.engine.resolve_away(1, true).unwrap_err(), NOT_RUNNING);
+        assert!(t.events.take().is_empty());
+    }
+
+    fn previews(visual: PreviewVisual, fraction: f64, sizes: &[u32]) -> Vec<Preview> {
+        engine()
+            .engine
+            .indicator_preview(&IndicatorStyle::default(), visual, fraction, sizes)
+    }
+
+    #[test]
     fn the_preview_has_one_exact_image_per_size() {
-        let out = previews(
-            &IndicatorStyle::default(),
-            PreviewVisual::Running,
-            0.5,
-            &[16, 24, 32],
-        );
+        let out = previews(PreviewVisual::Running, 0.5, &[16, 24, 32]);
         let sizes: Vec<u32> = out.iter().map(|p| p.size).collect();
         assert_eq!(sizes, [16, 24, 32]);
         for p in &out {
@@ -195,15 +199,14 @@ mod tests {
 
     #[test]
     fn progress_changes_the_image_and_bad_input_is_tamed() {
-        let style = IndicatorStyle::default();
-        let full = previews(&style, PreviewVisual::Running, 1.0, &[32]);
-        let half = previews(&style, PreviewVisual::Running, 0.5, &[32]);
+        let full = previews(PreviewVisual::Running, 1.0, &[32]);
+        let half = previews(PreviewVisual::Running, 0.5, &[32]);
         assert_ne!(full[0].rgba, half[0].rgba);
-        let odd = previews(&style, PreviewVisual::Running, f64::NAN, &[2, 9999]);
+        let odd = previews(PreviewVisual::Running, f64::NAN, &[2, 9999]);
         assert_eq!(odd[0].size, 8);
         assert_eq!(odd[1].size, 512);
         assert_eq!(
-            previews(&style, PreviewVisual::Idle, 0.0, &[16; 20]).len(),
+            previews(PreviewVisual::Idle, 0.0, &[16; 20]).len(),
             MAX_SIZES
         );
     }
@@ -223,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_themes_come_with_their_names() {
-        let themes = indicator_themes();
+        let themes = engine().engine.indicator_themes();
         assert!(themes.len() >= 3);
         assert!(themes.iter().all(|t| !t.name.is_empty()));
     }
