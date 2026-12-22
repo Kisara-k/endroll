@@ -83,7 +83,6 @@ pub enum Requester {
     #[default]
     User,
     /// Franziska, in the user's name.
-    #[allow(dead_code)]
     Franziska,
 }
 
@@ -412,7 +411,6 @@ impl Engine {
     }
 
     /// One request, for the connection for Franziska.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn request(&self, id: i64) -> Result<RequestView> {
         let store = self.request_store()?;
         let request = store.get(id)?;
@@ -463,6 +461,10 @@ impl Engine {
 
     /// The user's yes or no to something destructive. Only the viewer's window calls this.
     pub fn request_approve(&self, id: i64, question: &str, yes: bool) -> Result<RequestView> {
+        // A call the connection for Franziska holds is carried out there, without the Assistant.
+        if let Some(view) = self.approve_direct(id, question, yes)? {
+            return Ok(view);
+        }
         self.resume(id, |r| {
             if Self::open_question(r, question)?.kind != QuestionKind::Approval {
                 return Err("That question is not an approval.".to_string());
@@ -529,6 +531,7 @@ impl Engine {
         {
             return Err("It is still stopping. Try again in a moment.".to_string());
         }
+        self.refuse_direct_continue(id)?;
         self.resume(id, |r| {
             if !matches!(r.state, State::Stopped | State::Failed) {
                 return Err("Only a stopped request can be continued.".to_string());

@@ -131,7 +131,7 @@ pub fn run() {
             let link = Arc::new(Link::new(
                 engine.clone(),
                 name,
-                agent_kit::connect::Apps::open(),
+                agent_kit::paths::shared_dir(),
                 Arc::new(move || show_window(&handle)),
             ));
             app.manage(link.clone());
@@ -217,6 +217,7 @@ pub fn run() {
             commands::reports::time_suggestions,
             commands::link::franziska_status,
             commands::link::franziska_access_set,
+            link::open_pending,
             commands::models::models_ui,
             commands::history::history_list,
             commands::history::history_request,
