@@ -7,6 +7,7 @@ mod commands;
 mod engine;
 mod lifecycle;
 mod link;
+mod requests;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -125,6 +126,7 @@ pub fn run() {
                 Arc::new(end_core::ipc::send),
             );
             app.manage(engine.clone());
+            tauri::async_runtime::spawn(engine.clone().run_requests());
             let handle = app.handle().clone();
             let link = Arc::new(Link::new(
                 engine.clone(),
@@ -223,6 +225,14 @@ pub fn run() {
             commands::history::history_redo,
             commands::history::history_resolve,
             commands::history::history_erase,
+            commands::requests::requests_ready,
+            commands::requests::requests_list,
+            commands::requests::requests_submit,
+            commands::requests::requests_answer,
+            commands::requests::requests_approve,
+            commands::requests::requests_review,
+            commands::requests::requests_stop,
+            commands::requests::requests_continue,
         ])
         .build(tauri::generate_context!())
         .expect("error while running the viewer")

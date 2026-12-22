@@ -6,6 +6,7 @@
 mod activity;
 mod archive;
 mod countdowns;
+mod guard;
 mod history;
 mod recorder;
 mod reports;
@@ -25,9 +26,11 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::ai::model::{Model, default_model};
+use crate::requests::Queue;
 use activity::Activity;
 pub use archive::ArchiveInfo;
 pub use countdowns::{Preview, PreviewVisual, Theme};
+pub use guard::{DELETE_LIMIT, Guard, Target, Verdict, mentions};
 pub use history::{ChangeView, HistoryPage, Side, UndoResult};
 pub use time::{Caller, SpanView};
 
@@ -76,6 +79,7 @@ struct Inner {
     archive: Mutex<Option<(PathBuf, Archive)>>,
     time: Mutex<Option<TimeDb>>,
     activity: Activity,
+    requests: Queue,
 }
 
 /// A lock that a panic elsewhere does not poison: every guarded value stays usable.
@@ -104,6 +108,7 @@ impl Engine {
                 archive: Mutex::default(),
                 time: Mutex::default(),
                 activity: Activity::default(),
+                requests: Queue::default(),
             }),
         }
     }
@@ -112,7 +117,16 @@ impl Engine {
         self.inner.model.clone()
     }
 
-    fn emit(&self, name: &str, payload: impl Serialize) {
+    /// The queue of requests to the Assistant; `requests` runs it.
+    pub(crate) fn queue(&self) -> &Queue {
+        &self.inner.requests
+    }
+
+    pub(crate) fn home(&self) -> &std::path::Path {
+        &self.inner.home
+    }
+
+    pub(crate) fn emit(&self, name: &str, payload: impl Serialize) {
         if let Ok(value) = serde_json::to_value(payload) {
             self.inner.events.emit(name, value);
         }

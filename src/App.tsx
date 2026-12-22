@@ -33,6 +33,7 @@ import { AwayNotice } from "./time/AwayBanner";
 import { HistoryView } from "./history/HistoryView";
 import { UndoNotice } from "./history/UndoNotice";
 import { onBackend } from "./history/api";
+import { AssistantView } from "./assistant/AssistantView";
 
 const STATUS_INTERVAL = 2000;
 const VIEW_KEY = "endroll.view";
@@ -292,6 +293,15 @@ export default function App() {
 
       {status?.away && view !== "time" && <AwayNotice away={status.away} onReview={() => changeView("time")} />}
 
+      {view === "assistant" && (
+        <AssistantView
+          onOpenModels={() => {
+            setSettingsOpen(true);
+            // Once the dialog is there.
+            window.setTimeout(() => document.getElementById("settings-models")?.scrollIntoView(), 50);
+          }}
+        />
+      )}
       {view === "time" && <TimeView onShowScreenshots={showScreenshots} away={status?.away ?? null} onAwayResolved={setStatus} />}
       {view === "timers" && (
         <TimersView settings={settings} onSettingsSaved={setSettings} onStartRecorder={toggleRecording} busy={busy} />
