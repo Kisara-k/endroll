@@ -6,6 +6,7 @@
 mod activity;
 mod archive;
 mod countdowns;
+mod history;
 mod recorder;
 mod reports;
 mod settings;
@@ -27,6 +28,7 @@ use crate::ai::model::{Model, default_model};
 use activity::Activity;
 pub use archive::ArchiveInfo;
 pub use countdowns::{Preview, PreviewVisual, Theme};
+pub use history::{ChangeView, HistoryPage, Side, UndoResult};
 pub use time::{Caller, SpanView};
 
 /// A readable sentence on failure.

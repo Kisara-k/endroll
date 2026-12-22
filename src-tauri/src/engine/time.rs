@@ -129,10 +129,12 @@ impl Engine {
             let opened = TimeDb::open(&self.inner.home.join(DB_FILE));
             *slot = Some(opened.map_err(|e| format!("The time record could not be opened: {e}"))?);
         }
-        let result = f(slot.as_ref().expect("opened above"));
+        let (result, noted) = self.recorded(slot.as_ref().expect("opened above"), f);
         if matches!(result, Err(Error::Db(_) | Error::Io(_))) {
             *slot = None;
         }
+        drop(slot);
+        self.history_noted(noted);
         result.map_err(readable)
     }
 
@@ -356,6 +358,7 @@ mod tests {
         t.events
             .take()
             .into_iter()
+            .filter(|(name, _)| name != "history-changed")
             .map(|(name, payload)| {
                 assert_eq!(name, DATA_CHANGED);
                 serde_json::from_value(payload["what"].clone()).unwrap()

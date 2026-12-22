@@ -30,6 +30,9 @@ import { ReportsView } from "./time/ReportsView";
 import { TimeView } from "./time/TimeView";
 import { TimersView } from "./countdown/TimersView";
 import { AwayNotice } from "./time/AwayBanner";
+import { HistoryView } from "./history/HistoryView";
+import { UndoNotice } from "./history/UndoNotice";
+import { onBackend } from "./history/api";
 
 const STATUS_INTERVAL = 2000;
 const VIEW_KEY = "endroll.view";
@@ -114,6 +117,9 @@ export default function App() {
     api.getSettings().then(setSettings, fail);
     refreshArchive();
   }, [refreshArchive, fail]);
+
+  // An undo can put settings back.
+  useEffect(() => onBackend("settings-changed", () => api.getSettings().then(setSettings, fail)), [fail]);
 
   // Recorder status; new screenshots refresh the lists. Nothing runs while the window is hidden.
   useEffect(() => {
@@ -292,6 +298,8 @@ export default function App() {
       )}
       {view === "reports" && <ReportsView onShowScreenshots={showScreenshots} />}
       {view === "projects" && <ProjectsView onShowScreenshots={showScreenshots} />}
+      {view === "history" && <HistoryView />}
+      <UndoNotice />
 
       {view === "screenshots" && (
         <div className="layout">

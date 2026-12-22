@@ -216,6 +216,13 @@ pub fn run() {
             commands::link::franziska_status,
             commands::link::franziska_access_set,
             commands::models::models_ui,
+            commands::history::history_list,
+            commands::history::history_request,
+            commands::history::history_undo,
+            commands::history::history_undo_request,
+            commands::history::history_redo,
+            commands::history::history_resolve,
+            commands::history::history_erase,
         ])
         .build(tauri::generate_context!())
         .expect("error while running the viewer")
