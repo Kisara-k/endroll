@@ -217,6 +217,7 @@ impl Journal {
                     let merged = match a.merge(&target) {
                         Merge::Lines => Some(merge::lines(base, cur, old)),
                         Merge::Fields => merge::fields(base, cur, old),
+                        Merge::Items => merge::items(base, cur, old),
                     };
                     match merged {
                         Some(m) if !m.conflict => Some(m.text),

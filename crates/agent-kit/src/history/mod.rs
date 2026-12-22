@@ -152,6 +152,9 @@ pub enum Merge {
     Lines,
     /// A JSON object merged key by key.
     Fields,
+    /// As `Fields`, and a top-level list of objects with a text `id` each is merged item by item
+    /// (a board of cards, for example).
+    Items,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,42 +258,34 @@ impl Journal {
 
     /// Call before writing; `retract` if the write then fails.
     pub fn record(&self, change: NewChange) -> Result<ChangeId> {
+        Ok(self.record_many(vec![change])?.remove(0))
+    }
+
+    /// Records several changes in one step: all of them or none. For bulk work such as an
+    /// import, where one small write per row would hold other programs up.
+    pub fn record_many(&self, changes: Vec<NewChange>) -> Result<Vec<ChangeId>> {
         let mut conn = self.lock();
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .db()?;
-        check_request(&tx, change.request)?;
-        if let Some(on) = change.depends_on {
-            store::get(&tx, on.0)?;
+        let mut ids = Vec::with_capacity(changes.len());
+        for change in &changes {
+            ids.push(ChangeId(record_in(&tx, change)?));
         }
-        let id = match autosave_row(&tx, &change)? {
-            Some(id) => {
-                tx.execute(
-                    "UPDATE changes SET prev_after = after, after = ?2, extended = 1 WHERE id = ?1",
-                    params![id, change.after],
-                )
-                .db()?;
-                id
-            }
-            None => store::insert(
-                &tx,
-                Insert {
-                    request: change.request.map(|r| r.0),
-                    origin: change.origin,
-                    kind: &change.target.kind,
-                    target: &change.target.id,
-                    before: change.before.as_deref(),
-                    after: change.after.as_deref(),
-                    label: &change.label,
-                    moved_from: None,
-                    undoes: None,
-                    depends_on: change.depends_on.map(|c| c.0),
-                    continues: false,
-                },
-            )?,
-        };
         tx.commit().db()?;
-        Ok(ChangeId(id))
+        Ok(ids)
+    }
+
+    /// The texts of a change: what was there before and after. Both are `None` once erased.
+    pub fn texts(&self, id: ChangeId) -> Result<(Option<String>, Option<String>)> {
+        let conn = self.lock();
+        store::get(&conn, id.0)?;
+        conn.query_row(
+            "SELECT before, after FROM changes WHERE id = ?1",
+            params![id.0],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .db()
     }
 
     /// Removes a change whose write failed. After an autosave it takes back only that last save.
@@ -572,4 +567,37 @@ fn autosave_row(conn: &Connection, change: &NewChange) -> Result<Option<i64>> {
     )
     .optional()
     .db()
+}
+
+fn record_in(tx: &rusqlite::Transaction<'_>, change: &NewChange) -> Result<i64> {
+    check_request(tx, change.request)?;
+    if let Some(on) = change.depends_on {
+        store::get(tx, on.0)?;
+    }
+    match autosave_row(tx, change)? {
+        Some(id) => {
+            tx.execute(
+                "UPDATE changes SET prev_after = after, after = ?2, extended = 1 WHERE id = ?1",
+                params![id, change.after],
+            )
+            .db()?;
+            Ok(id)
+        }
+        None => store::insert(
+            tx,
+            Insert {
+                request: change.request.map(|r| r.0),
+                origin: change.origin,
+                kind: &change.target.kind,
+                target: &change.target.id,
+                before: change.before.as_deref(),
+                after: change.after.as_deref(),
+                label: &change.label,
+                moved_from: None,
+                undoes: None,
+                depends_on: change.depends_on.map(|c| c.0),
+                continues: false,
+            },
+        ),
+    }
 }

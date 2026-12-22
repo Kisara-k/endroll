@@ -710,3 +710,35 @@ fn a_moved_container_carries_what_is_inside() {
     assert_eq!(bed.files.read(&old), None);
     assert_eq!(bed.row(moved).undone_by, None);
 }
+
+#[test]
+fn many_are_recorded_together_and_texts_are_read() {
+    let bed = Bed::new();
+    let request = bed.request("import");
+    let change = |id: &str, after: &str, request| NewChange {
+        request,
+        origin: Origin::AppAi,
+        target: note(id),
+        before: None,
+        after: some(after),
+        label: format!("add {id}"),
+        depends_on: None,
+    };
+    let ids = bed
+        .journal
+        .record_many(vec![
+            change("a.md", "1", Some(request)),
+            change("b.md", "2", Some(request)),
+        ])
+        .unwrap();
+    assert_eq!(ids.len(), 2);
+    assert_eq!(bed.journal.texts(ids[1]).unwrap(), (None, some("2")));
+
+    // One bad row and none is kept.
+    let bad = bed.journal.record_many(vec![
+        change("c.md", "3", Some(request)),
+        change("d.md", "4", Some(RequestId(9999))),
+    ]);
+    assert!(bad.is_err());
+    assert!(bed.contents(&note("c.md")).is_empty());
+}

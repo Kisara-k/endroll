@@ -207,6 +207,76 @@ pub(super) fn fields(base: &str, current: &str, wanted: &str) -> Option<Merged> 
     Some(Merged { text, conflict })
 }
 
+/// As `fields`, but a top-level list of objects that each carry a text `id` is merged item by
+/// item: an item added later stays when an earlier one is taken back. Items keep the current
+/// order; one the undo brings back goes to the end. `None` when one of the three is not an object.
+pub(super) fn items(base: &str, current: &str, wanted: &str) -> Option<Merged> {
+    let parse = |s: &str| serde_json::from_str::<Map<String, Value>>(s).ok();
+    let (b, c, w) = (parse(base)?, parse(current)?, parse(wanted)?);
+    let mut out = Map::new();
+    let mut conflict = false;
+    let keys: BTreeSet<&String> = b.keys().chain(c.keys()).chain(w.keys()).collect();
+    for key in keys {
+        let (bv, cv, wv) = (b.get(key), c.get(key), w.get(key));
+        if let (Some(bl), Some(cl), Some(wl)) = (by_id(bv), by_id(cv), by_id(wv))
+            && [bv, cv, wv].iter().any(|v| v.is_some())
+        {
+            let mut merged = Vec::new();
+            let ids = cl.iter().map(|(id, _)| *id);
+            let back = wl
+                .iter()
+                .map(|(id, _)| *id)
+                .filter(|id| find(&cl, id).is_none());
+            for id in ids.chain(back) {
+                let (bi, ci, wi) = (find(&bl, id), find(&cl, id), find(&wl, id));
+                let keep = if wi == bi {
+                    ci
+                } else {
+                    conflict |= ci != bi && ci != wi;
+                    wi
+                };
+                if let Some(item) = keep {
+                    merged.push(item.clone());
+                }
+            }
+            out.insert(key.clone(), Value::Array(merged));
+            continue;
+        }
+        let keep = if wv == bv {
+            cv
+        } else {
+            conflict |= cv != bv && cv != wv;
+            wv
+        };
+        if let Some(value) = keep {
+            out.insert(key.clone(), value.clone());
+        }
+    }
+    let out = Value::Object(out);
+    let text = if current.contains('\n') {
+        format!("{out:#}")
+    } else {
+        out.to_string()
+    };
+    Some(Merged { text, conflict })
+}
+
+fn find<'a>(list: &[(&str, &'a Value)], id: &str) -> Option<&'a Value> {
+    list.iter().find(|(i, _)| *i == id).map(|(_, v)| *v)
+}
+
+/// The items of a list with their ids; a missing list is empty. `None` when it is anything else.
+fn by_id(value: Option<&Value>) -> Option<Vec<(&str, &Value)>> {
+    match value {
+        None => Some(Vec::new()),
+        Some(Value::Array(list)) => list
+            .iter()
+            .map(|item| Some((item.get("id")?.as_str()?, item)))
+            .collect(),
+        Some(_) => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +319,30 @@ mod tests {
                 .conflict
         );
         assert!(fields("[]", "{}", "{}").is_none());
+    }
+
+    #[test]
+    fn items_merge_by_id() {
+        let n = |ids: &[&str]| {
+            let list: Vec<String> = ids
+                .iter()
+                .map(|i| format!(r#"{{"id":"{i}","x":0}}"#))
+                .collect();
+            format!(r#"{{"nodes":[{}]}}"#, list.join(","))
+        };
+        // Add b, then c, then take b back: c stays.
+        let m = items(&n(&["a", "b"]), &n(&["a", "b", "c"]), &n(&["a"])).unwrap();
+        assert!(!m.conflict);
+        assert_eq!(m.text, n(&["a", "c"]));
+        // Bring back a removed one while another was added: it goes to the end.
+        let m = items(&n(&["a"]), &n(&["a", "c"]), &n(&["a", "b"])).unwrap();
+        assert_eq!(m.text, n(&["a", "c", "b"]));
+        // The same item changed on both sides conflicts; a list appearing for the first time does not.
+        let moved = r#"{"nodes":[{"id":"a","x":9}]}"#;
+        let other = r#"{"nodes":[{"id":"a","x":5}]}"#;
+        assert!(items(&n(&["a"]), moved, other).unwrap().conflict);
+        let m = items(r#"{}"#, r#"{"edges":[{"id":"e"}]}"#, r#"{}"#).unwrap();
+        assert_eq!(m.text, r#"{"edges":[{"id":"e"}]}"#);
+        assert!(items("[]", "{}", "{}").is_none());
     }
 }
