@@ -3,13 +3,47 @@
 use end_core::now_ms;
 use end_time::{
     ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, EntryTotal, RangeTotals,
-    SuggestOptions, Suggestion,
+    SuggestOptions, Suggestion, USER,
 };
+use serde::Serialize;
 
 use super::time::{all_owners, clean_filter};
 use super::{Engine, Result};
 
+/// Entry time of one project, the user's apart from that of all agents together. Each entry counts
+/// in full; `project_id` `None` is the time without a project.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ProjectTime {
+    pub project_id: Option<i64>,
+    pub user_ms: i64,
+    pub agent_ms: i64,
+}
+
 impl Engine {
+    /// Entry time in `[from, to)` per project.
+    pub fn project_totals(&self, from: i64, to: i64) -> Result<Vec<ProjectTime>> {
+        let mut totals: Vec<ProjectTime> = Vec::new();
+        for t in self.entry_summary(from, to, None)? {
+            let i = match totals.iter().position(|p| p.project_id == t.project_id) {
+                Some(i) => i,
+                None => {
+                    totals.push(ProjectTime {
+                        project_id: t.project_id,
+                        user_ms: 0,
+                        agent_ms: 0,
+                    });
+                    totals.len() - 1
+                }
+            };
+            if t.owner == USER {
+                totals[i].user_ms += t.ms;
+            } else {
+                totals[i].agent_ms += t.ms;
+            }
+        }
+        Ok(totals)
+    }
+
     /// Time of activity periods in `[from, to)` per application, window or project.
     pub fn activity_summary(
         &self,
@@ -60,8 +94,8 @@ impl Engine {
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::Caller;
     use crate::engine::testutil::engine;
+    use crate::engine::Caller;
 
     #[test]
     fn reports_range_totals_count_overlaps_once_and_each_entry_in_full() {
@@ -87,6 +121,43 @@ mod tests {
         let days = &totals.days;
         assert_eq!(days.iter().map(|d| d.user_ms).sum::<i64>(), 90_000);
         assert_eq!(days.iter().map(|d| d.entered_ms).sum::<i64>(), 120_000);
+    }
+
+    #[test]
+    fn reports_project_totals_keep_agents_time_apart_from_the_users() {
+        let t = engine();
+        let p = t.engine.project_create("P", None).unwrap().id;
+        for (by, start, project) in [
+            (Caller::VIEWER, 0, Some(p)),
+            (Caller::VIEWER, 30_000, Some(p)),
+            (Caller::VIEWER, 200_000, None),
+        ] {
+            t.engine
+                .entry_add(by, start, start + 60_000, project, "Work".into(), vec![])
+                .unwrap();
+        }
+        let db = end_time::TimeDb::open(&t.dir.path().join("time.db")).unwrap();
+        db.entry_add(
+            &end_time::NewEntry {
+                start_ts: 0,
+                end_ts: Some(45_000),
+                project_id: Some(p),
+                description: String::new(),
+                owner: "claude".into(),
+                created_by: "cli".into(),
+                tags: vec![],
+            },
+            0,
+        )
+        .unwrap();
+        let totals = t.engine.project_totals(0, 1_000_000).unwrap();
+        let of = |id| totals.iter().find(|x| x.project_id == id).unwrap();
+        // Both of the user's entries count in full, the agent's is not added to them.
+        assert_eq!(
+            (of(Some(p)).user_ms, of(Some(p)).agent_ms),
+            (120_000, 45_000)
+        );
+        assert_eq!((of(None).user_ms, of(None).agent_ms), (60_000, 0));
     }
 
     #[test]

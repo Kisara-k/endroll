@@ -5,7 +5,7 @@ use end_time::{
 };
 use tauri::State;
 
-use crate::engine::{Engine, Result};
+use crate::engine::{Engine, ProjectTime, Result};
 
 #[tauri::command]
 pub fn time_activity_summary(
@@ -25,6 +25,11 @@ pub fn time_entry_summary(
     tag: Option<String>,
 ) -> Result<Vec<EntryTotal>> {
     engine.entry_summary(from, to, tag)
+}
+
+#[tauri::command]
+pub fn time_project_totals(engine: State<Engine>, from: i64, to: i64) -> Result<Vec<ProjectTime>> {
+    engine.project_totals(from, to)
 }
 
 #[tauri::command]

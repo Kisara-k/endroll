@@ -1,7 +1,7 @@
 import { Archive, ArchiveRestore, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useState } from "react";
 import { IconButton, Switch } from "../ui";
-import { type EntryTotal, type Project, type Rule, type RuleField, timeApi } from "./api";
+import { type Project, type ProjectTime, type Rule, type RuleField, timeApi } from "./api";
 import { PALETTE, formatLength, presetRange } from "./logic";
 import { ConfirmDialog, Dot, type ViewProps, errorText, useRefresh } from "./parts";
 import { useTagManagement } from "./TagsSection";
@@ -13,7 +13,7 @@ const COLOR_NAMES = ["Blue", "Green", "Amber", "Red", "Violet", "Cyan", "Pink", 
 interface Data {
   projects: Project[];
   rules: Rule[];
-  totals: EntryTotal[];
+  totals: ProjectTime[];
 }
 
 interface RuleRowProps {
@@ -103,7 +103,7 @@ export function ProjectsView(_props: ViewProps) {
       const [projects, rules, totals] = await Promise.all([
         timeApi.projects(true),
         timeApi.rules(),
-        timeApi.entrySummary(from, to),
+        timeApi.projectTotals(from, to),
       ]);
       setData({ projects, rules, totals });
       setSelectedId((id) => (id !== null && projects.some((p) => p.id === id) ? id : (projects[0]?.id ?? null)));
@@ -115,7 +115,9 @@ export function ProjectsView(_props: ViewProps) {
 
   const projects = data ? [...data.projects].sort((a, b) => Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name)) : [];
   const selected = projects.find((p) => p.id === selectedId) ?? null;
-  const tracked = (id: number) => (data?.totals ?? []).filter((t) => t.project_id === id).reduce((n, t) => n + t.ms, 0);
+  const totalOf = (id: number) => data?.totals.find((t) => t.project_id === id);
+  /** The user's own time; agents' time is never added to it. */
+  const tracked = (id: number) => totalOf(id)?.user_ms ?? 0;
   const rules = (data?.rules ?? []).filter((r) => r.project_id === selectedId);
 
   useEffect(() => setName(selected?.name ?? ""), [selected?.id, selected?.name]);
@@ -204,7 +206,7 @@ export function ProjectsView(_props: ViewProps) {
               ))}
             </ul>
           </nav>
-          <p className="side-hint">Times are entries of the last {TOTAL_DAYS} days.</p>
+          <p className="side-hint">Times are your own entries of the last {TOTAL_DAYS} days.</p>
         </section>
         {tagManagement.section}
       </aside>
@@ -239,6 +241,9 @@ export function ProjectsView(_props: ViewProps) {
                       ? `${formatLength(tracked(selected.id))} tracked in the last ${TOTAL_DAYS} days`
                       : `Nothing tracked in the last ${TOTAL_DAYS} days`}
                   </span>
+                  {(totalOf(selected.id)?.agent_ms ?? 0) > 0 && (
+                    <span>Agents: {formatLength(totalOf(selected.id)!.agent_ms)}</span>
+                  )}
                   {selected.archived && <span>Archived: hidden from the project pickers</span>}
                 </p>
               </div>

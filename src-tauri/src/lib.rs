@@ -211,6 +211,7 @@ pub fn run() {
             commands::time::time_assignment_delete,
             commands::reports::time_activity_summary,
             commands::reports::time_entry_summary,
+            commands::reports::time_project_totals,
             commands::reports::time_entry_summary_by_day,
             commands::reports::time_daily_totals,
             commands::reports::time_range_totals,

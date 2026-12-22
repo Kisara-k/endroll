@@ -14,6 +14,7 @@ import type {
   NewRule,
   Project,
   ProjectPatch,
+  ProjectTime,
   RangeTotals,
   Rule,
   RulePatch,
@@ -557,6 +558,16 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
       return activitySummary(range, args.by as ActivityGroup);
     case "time_entry_summary":
       return entrySummary(range, args.tag as string | null);
+    case "time_project_totals": {
+      const totals = new Map<number | null, ProjectTime>();
+      for (const t of entrySummary(range)) {
+        const p = totals.get(t.project_id) ?? { project_id: t.project_id, user_ms: 0, agent_ms: 0 };
+        if (t.owner === USER) p.user_ms += t.ms;
+        else p.agent_ms += t.ms;
+        totals.set(t.project_id, p);
+      }
+      return [...totals.values()];
+    }
     case "time_entry_summary_by_day":
       return entrySummaryByDay(range, args.tag as string | null);
     case "time_daily_totals":

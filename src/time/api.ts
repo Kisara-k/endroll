@@ -144,6 +144,13 @@ export interface EntryTotal {
   count: number;
 }
 
+/** Entry time of one project, the user's apart from all agents'; `null` is without a project. */
+export interface ProjectTime {
+  project_id: number | null;
+  user_ms: number;
+  agent_ms: number;
+}
+
 export interface DayTotal {
   /** Local day as YYYYMMDD. */
   day: number;
@@ -202,6 +209,7 @@ export const timeApi = {
     call<ActivityTotal[]>("time_activity_summary", { from, to, by }),
   entrySummary: (from: number, to: number, tag?: string | null) =>
     call<EntryTotal[]>("time_entry_summary", { from, to, tag: tag || null }),
+  projectTotals: (from: number, to: number) => call<ProjectTime[]>("time_project_totals", { from, to }),
   entrySummaryByDay: (from: number, to: number, tag?: string | null) =>
     call<DayProjectTotal[]>("time_entry_summary_by_day", { from, to, tag: tag || null }),
   /** With `tag`, `user_ms` and `agent_ms` count only entries that carry it. */

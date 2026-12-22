@@ -32,6 +32,7 @@ pub use archive::ArchiveInfo;
 pub use countdowns::{Preview, PreviewVisual, Theme};
 pub use guard::{DELETE_LIMIT, Guard, Target, Verdict, mentions};
 pub use history::{ChangeView, HistoryPage, Side, UndoResult};
+pub use reports::ProjectTime;
 pub use time::{Caller, SpanView};
 
 /// A readable sentence on failure.
