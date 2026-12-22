@@ -4,10 +4,12 @@ A lightweight Windows time tracker, countdown timer and record of what you did. 
 recorder takes a screenshot when something happens (a click, a drag, scrolling, typing, a window
 change) and notes which application and window was in front for how long. Its tray icon doubles
 as a countdown indicator: a ring (or pie, bar or tile) drains as a countdown runs. The viewer
-shows the day, runs timers against projects with tags, and reports totals. A command-line program
-lets agents you trust, such as Franziska Studio, read and manage the time record and the
-countdowns. It is not a video recorder and not a keylogger: the characters you type are never
-stored, and nothing leaves the computer.
+shows the day, runs timers against projects with tags, reports totals, carries out instructions
+with its own AI and can undo every change. A command-line program lets agents you trust read and
+manage the time record and the countdowns, and Franziska has her own connection to the viewer. It
+is not a video recorder and not a keylogger: the characters you type are never stored. Nothing
+leaves the computer unless you use an AI task with a model that runs elsewhere (see "AI, history
+and Franziska").
 
 ## Quick start
 Needs Rust (stable), Node.js with pnpm, and the WebView2 runtime that ships with Windows 11.
@@ -33,6 +35,14 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   indicator (style, content, colors, warning, blink, themes, with a live preview), the click
   action, notification and sound, and two optional global shortcuts: start or pause the
   countdown, and start or stop the time-entry timer.
+- **Assistant**: type what to do or ask about your time ("What did I do on Tuesday?", "Fix last
+  week's timesheet"). The answer shows the application's own totals, each change has Undo, "Let me
+  check first" shows changes before they are made, and it asks before deleting more than five
+  things you did not name.
+- **Sort**: sorts activity that no rule matched into your projects; what is not clear waits for
+  your choice. Needs "window titles for Endroll's AI".
+- **History**: every change to entries, projects, tags, rules, assignments, countdowns and
+  settings, whoever made it, with undo of one change, several or a whole request.
 - **Time**: start a timer for a project and stop it later, or add and correct entries by hand.
   Entries carry tags, and Continue restarts an earlier entry with its project, description and
   tags. If you were away while the timer ran, Endroll asks whether to keep or discard that time. The
@@ -57,6 +67,28 @@ The first start shows a tray icon and opens the viewer. Development run with hot
 - **Command line**: `endroll.exe --background` starts without opening the viewer; `--pause`,
   `--resume` and `--exit` control the running recorder.
 
+## AI, history and Franziska
+Models are chosen on the Models page in the settings: presets over Claude (the Claude Code program
+with your subscription), OpenRouter (your key, stored by Windows) or Ollama (on this computer).
+Without a model everything else works.
+
+- **What Endroll's AI can read**: entries, projects, tags, rules, assignments, totals and
+  suggestions. Window titles and application names only while you switch on "window titles for
+  Endroll's AI" (off by default). Never an excluded application, never a screenshot. What it reads
+  goes to the provider of the preset the task uses.
+- **What it can do**: change the time record and the timer, and put Sort activity in line. It has
+  no tool for settings, screenshots or erasing history.
+- **What Franziska can read**, while "Franziska can use Endroll" is on: everything the window shows,
+  including window titles whatever the two title switches say, the screenshot list with each image
+  by the path of its file, and the excluded applications list. What she reads goes to her own model
+  by her own settings.
+- **What she can do**: what you can do by hand, start Sort activity and hand requests to Endroll's
+  AI. Deleting screenshots, deleting more than five records at once and lowering how long things
+  are kept wait for your yes in Endroll's window. The excluded applications, both title switches
+  and her own access are changed by you only.
+- The connection listens on this computer only and needs a token, which any program running as
+  your Windows user can read from the registration file.
+
 ## Agents
 `endroll-cli.exe` gives agents the time record (timers, entries with tags, projects, rules,
 reports, activity summaries and suggestions) and the countdowns (list, add, control, remove; these
@@ -77,7 +109,8 @@ results, not protection against an agent that can read your files directly.
   never mixed with yours.
 
 Data: settings, log, the time record (`time.db`) and the countdowns (`countdowns.json`) in
-`%APPDATA%\Endroll`; the screenshot
+`%APPDATA%\Endroll` (with the history of changes in `history.db` and the Assistant's requests in
+`state.db`); the screenshot
 archive (SQLite database and WebP images) in `%LOCALAPPDATA%\Endroll\archive` unless changed in
 settings.
 

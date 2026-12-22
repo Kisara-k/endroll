@@ -9,11 +9,13 @@ Status: implemented (hardware confirmation of touchpad, lock and sleep is open, 
 
 ## Context and scope
 Three executables for one Windows user session, built from one Cargo workspace:
-`endroll.exe` (recorder, always running, no UI toolkit), `endroll-viewer.exe` (Tauri viewer,
-running only while its window is open) and `endroll-cli.exe` (agent access: an MCP server over
-standard input and output, and one-shot JSON commands; runs only while an agent uses it). Outside:
-the Windows input, window, session and GDI APIs, the file system, the user, and agents that start
-the command-line program.
+`endroll.exe` (recorder, always running, no UI toolkit), `endroll-viewer.exe` (Tauri viewer and
+the home of Endroll's AI and of the connection for Franziska; runs while its window is open, while
+a request is working or while it was started for her) and `endroll-cli.exe` (agent access: an MCP
+server over standard input and output, and one-shot JSON commands; runs only while an agent uses
+it). Outside: the Windows input, window, session and GDI APIs, the file system, the user, agents
+that start the command-line program, Franziska over the local connection, and the model providers
+of the user's presets (the Claude Code program, OpenRouter, Ollama).
 
 ## Overview
 The recorder is a plain Win32 process whose threads all block on events:
@@ -75,8 +77,55 @@ Two stores, deliberately apart:
 The viewer reads both stores, loads thumbnails and images by id through its own `shot` URI scheme,
 writes `settings.json`, and talks to the recorder over the named pipe. The recorder starts the
 viewer by spawning the sibling executable; the Tauri single-instance plugin focuses an existing
-window. Closing the window ends the viewer process and its WebView2 processes. When the recorder is
-not running the viewer still browses both stores and offers to start it.
+window. When the recorder is not running the viewer still browses both stores and offers to start
+it.
+
+The window is created in code, not in `tauri.conf.json`. A normal start creates it; `--background`
+creates none, and `open` on the connection or a second normal start creates it. Closing destroys it,
+with its WebView2 processes. The process then ends, unless a request is working or it was started
+with `--background`; then it ends after ten minutes without a window, a call or a running request.
+The connection's registration is cleared on exit.
+
+Inside the viewer, everything goes through one `engine` (settings, the two stores, the history, the
+models, the recorder pipe), which knows nothing of Tauri. The window's commands, the Assistant's
+tools and the connection's functions are three callers of its methods. It announces changes with
+the events `data-changed` (which kinds of record changed), `settings-changed`, `history-changed`
+and `requests-changed`.
+
+### Requests, the Assistant and Sort activity
+`requests` is a saved queue in `state.db`, written by the viewer program only. One request runs at
+a time, in the order handed over; states are `waiting`, `working`, `needs_answer`,
+`needs_approval`, `needs_review`, `done`, `stopped` and `failed`, and a request that waits for the
+user does not hold up the next. A request found `working` when the queue opens was cut off and
+becomes `stopped`. Every tool call is saved before it runs, so a continued request is told what was
+done and does not repeat it. A request is either an instruction to the Assistant
+(`ai::assistant`) or a sort job (`ai::sort`).
+
+The Assistant is a tool loop over `engine`. Its changes join one request in the history. Tool
+results are marked as content; window titles and application names are in them only while the user
+allows it, and excluded applications never. The guard in `engine::guard`, not the prompt, holds a
+deletion of more than five things the user's words did not name until the window's yes. "Let me
+check first" notes changes down and makes them after the review. Its `sort_activity` tool puts a
+sort job in the queue instead of assigning activity itself.
+
+Sort activity sends the unmatched activity of a range, grouped by application and title, to a model
+once with a fixed answer form and no tools. Sure groups become assignments marked as made by AI,
+the rest wait in a saved review; `state.db` remembers what it made, what was dismissed and which
+days are sorted, so an undone sorting is not made again, and the same sorting on three days adds a
+rule. It runs when asked (Sort view, the Assistant's tool, the connection's workflow) and, for
+finished days not yet sorted, at the start of the viewer program.
+
+### The connection for Franziska
+`link` serves the nine functions of `agent-kit`'s `connect` on 127.0.0.1 with a token, and writes
+the registration `<shared folder>/apps/endroll.json` (`endroll.dev` in `<ENDROLL_HOME>/shared` when
+`ENDROLL_HOME` is set and no shared folder is named). It runs while the switch "Franziska can use
+Endroll" is on (kept in `viewer.json`); switched off, the server stops and the registration file is
+removed. It is split by function: `functions` (the nine, progress, `open`, the `sort_activity`
+workflow), `read` (the kinds of `read`), `actions` (what she does directly), `settings`
+(`settings` and `history`) and `approval`. What needs the owner's yes (deleting a screenshot,
+deleting more than five records, lowering a retention limit) is saved as a request in
+`needs_approval` holding the one call; only the window's approval command reaches it, and the call
+is then made without any model. `progress` refuses an answer to an approval.
 
 The command-line program exposes one tool registry two ways: `endroll-cli mcp` serves it as MCP
 tools, `endroll-cli call <tool> [json]` runs one tool and prints its JSON result. It reads
@@ -89,16 +138,21 @@ so when the recorder is not running.
 |---|---|---|
 | `end-core` | Settings (file format, defaults, clamping), screenshot archive storage (schema, insert, queries, retention, consistency), scheduler state machine, IPC protocol and client, paths. No Win32 input or capture code, no time record. | `crates/core/` |
 | `end-countdown` | Countdown engine (deadlines on a monotonic clock, saved as wall-clock times), tray indicator renderer (tiny-skia, ab_glyph), their settings, wake-up scheduling. Pure: no Win32, no files except reading the system font. Lifted from the tray-timer application. | `crates/countdown/` |
-| `end-time` | The time record: schema and versioned upgrades, activity periods, projects, entries and timers, tags, rules, reports, suggestions, CSV export and import, and the redaction applied to what agents see. No Win32, no screenshots, no settings file access (callers pass switches in). | `crates/time/` |
+| `end-time` | The time record: schema and versioned upgrades, activity periods, projects, entries and timers, tags, rules, assignments, the sorter that decides a period's project, the journal of changes, reports, suggestions, CSV export and import, and the redaction applied to what agents see. No Win32, no screenshots, no settings file access (callers pass switches in). | `crates/time/` |
+| `agent-kit` | Copied shared library (never edited here): model presets and providers, the history journal, the connection protocol and server, the Models page. | `crates/agent-kit/`, `src/agent-kit/` |
 | `end-recorder` | Process lifecycle, tray (icon, menu, notifications, shortcuts), countdown host, input hooks and key classification, touchpad Raw Input, capture, encode pipeline, activity tracker and time away, the tray's timer controls, IPC server. | `crates/recorder/` |
 | `end-cli` | Tool registry over `end-time` and, for countdowns, the control pipe; MCP server (stdio), one-shot JSON commands, agent identity. No direct SQL. | `crates/cli/` |
-| viewer backend | Tauri commands that wrap `end-core` and `end-time` queries, settings and the IPC client; `shot` URI scheme; autostart registry entry. No capture logic, no SQL of its own. | `src-tauri/` |
-| viewer frontend | React UI: Time, Timers (countdowns and the tray icon), Screenshots, Reports and Projects views, lightbox, settings. | `src/` |
+| viewer backend | `engine` (every operation, over `end-core` and `end-time`), `requests` (queue and its `state.db`), `ai` (model seam, Assistant, Sort activity), `link` (connection for Franziska), thin Tauri `commands`, `shot` URI scheme, window lifecycle, autostart. No capture logic; its only SQL is `state.db`. | `src-tauri/` |
+| viewer frontend | React UI: Assistant, Sort, Time, Timers (countdowns and the tray icon), Screenshots, Reports, Projects and History views, lightbox, settings with the Models page. | `src/` |
 
 ## Dependencies
-- `end-core -> end-countdown` (settings section and pipe types), `end-time -> end-core` (paths and time helpers only), `end-recorder -> end-core, end-time`,
-  `end-cli -> end-core, end-time`, `src-tauri -> end-core, end-time`, `src -> src-tauri` (commands
-  only). The recorder, the viewer and the command-line program never depend on each other's code.
+- `end-core -> end-countdown` (settings section and pipe types), `end-time -> end-core` (paths and time helpers only), `end-time -> agent-kit` (feature `history` only),
+  `end-recorder -> end-core, end-time`, `end-cli -> end-core, end-time`,
+  `src-tauri -> end-core, end-time, agent-kit` (all features), `src -> src-tauri` (commands and
+  events only). The recorder, the viewer and the command-line program never depend on each other's
+  code. The recorder links no async runtime, HTTP or MCP code.
+- Inside the viewer: `commands`, `link`, `ai` -> `engine` -> `requests`, `ai::model`. Only
+  `commands`, `lib.rs` and the event sink touch Tauri (`link` has two commands of its own).
 - Win32 input and GDI only in `end-recorder`; the archive database only through
   `end-core::storage`; the time database only through `end-time`; the named pipe only through
   `end-core::ipc` (client) and `end-recorder::ipc_server`; libwebp only in `end-recorder::encode`; the
@@ -114,12 +168,15 @@ so when the recorder is not running.
 | Control pipe `\\.\pipe\Endroll.<instance>` | recorder | viewer, command-line program (status, countdowns), second recorder start, CLI flags | one JSON request line, one JSON response line; `Request`/`Response` in `end-core::ipc` | draft |
 | Recorder command line | `crates/recorder/src/main.rs` | user, scripts, autostart | no flag: start or open the viewer; `--background`: start without the viewer; `--pause`, `--resume`, `--exit`: control the running recorder | draft |
 | Agent tools | `end-cli` | MCP clients, scripts, other applications | tool names, input schemas and result shapes in `crates/cli/src/tools.rs`; `endroll-cli tools` prints them | draft |
-| Tauri commands | `src-tauri/src/` | `src/api.ts`, `src/time/api.ts` | mirrored TypeScript types | draft |
+| Tauri commands and events | `src-tauri/src/commands/` | the `api.ts` file of each view folder, `src/api.ts` | mirrored TypeScript types | draft |
+| History `history.db` | `end-time` (with `agent-kit` history) | recorder (tray, pipe), viewer, command-line program | targets `entry`, `project`, `tag`, `rule`, `assignment`, `countdown`, `setting`; `crates/time/src/changes.rs` | draft |
+| Connection for Franziska | `src-tauri/src/link/` | Franziska | `agent-kit` `connect::protocol`; `describe` lists reads, the workflow, actions and settings | draft |
 | `shot` URI scheme | `src-tauri/src/lib.rs` | `src/api.ts` | `/thumb/<id>` and `/image/<id>`; ids only, no file paths | draft |
 
 ## Data and state
-- App home: `%APPDATA%\Endroll\` holds `settings.json`, `recorder.log`, `time.db` and
-  `countdowns.json`. The
+- App home: `%APPDATA%\Endroll\` holds `settings.json`, `recorder.log`, `time.db`,
+  `countdowns.json`, `history.db`, `state.db` (requests, reviews, Sort activity's memory),
+  `viewer.json` (the Franziska switch) and `countdown-ids.json`. The
   `ENDROLL_HOME` environment variable overrides it and also gives the recorder a separate
   instance name (mutex and pipe), so tests never touch a real recorder or the real time record.
 - Archive directory (setting; default `%LOCALAPPDATA%\Endroll\archive`): `archive.db`
@@ -129,7 +186,20 @@ so when the recorder is not running.
   duration).
 - Time record tables: `spans` (activity periods: start, end, application, display name, title),
   `projects`, `entries` (start, end or none while running, project, description, owner, creator),
-  `tags` with `entry_tags`, `rules`. Schema version 2. All times are Unix milliseconds in UTC; local days are computed by the reader.
+  `tags` with `entry_tags`, `rules` (with a start time and who made them), `assignments`
+  (a time range, an application, optionally a text in the title, a project). Schema version 3; an
+  older build refuses a newer file, so all three programs are rebuilt together. All times are Unix
+  milliseconds in UTC; local days are computed by the reader.
+- History: `history.db` beside `time.db`. Every write of the time record records the row before and
+  after inside its own transaction, before the commit; a change that cannot be recorded is not
+  made. Each program names who it is once; a scope groups several writes into one request. Undo
+  runs in the viewer program. Activity periods and screenshots are not recorded. Screenshot
+  retention never touches it.
+- Journal modes: `time.db` and `archive.db` use WAL; `history.db` uses TRUNCATE with
+  `secure_delete` (set by the library) so an erased change does not linger; `state.db` uses
+  SQLite's default rollback journal.
+- `countdown-ids.json`: the recorder never reuses a countdown id, so an undo that brings a removed
+  countdown back gets a new one; this file maps the history's id to the current one.
 - Owners: `user` is the person; any other owner is an agent's name and marks that agent's own
   work. `created_by` says who wrote the entry (`viewer`, `tray`, or an agent's name), whoever owns it.
 - Write order for screenshots: image to `*.tmp`, rename, then insert the row with its thumbnail in
@@ -149,7 +219,10 @@ so when the recorder is not running.
 - Privacy: a key code is classified inside the hook callback into typing, action, shortcut or
   ignored and then discarded; only the class crosses the channel. Excluded applications are skipped
   at capture time and stored as unnamed periods. What agents see passes one redaction function in
-  `end-time`: titles removed unless the `agent_window_titles` setting is on.
+  `end-time`: titles removed unless the `agent_window_titles` setting is on. Endroll's AI gets
+  titles and application names only while `ai_window_titles` is on, and no screenshot ever.
+  Franziska reads everything the window shows, titles and screenshot file paths included; the two
+  title switches do not limit her. She cannot change them, the excluded list or her own access.
 - Configuration: the viewer writes `settings.json` atomically and sends `reload`.
 - Suspension: session lock, sleep, display off and pausing everything clear the scheduler, stop
   capture and close the open period. Pausing screenshots alone keeps the hooks and the tracker;
@@ -173,8 +246,11 @@ so when the recorder is not running.
   `end-countdown`; the countdown host, menu model, icon conversion and time away in the recorder;
   the scripts in `scripts/` exercise the release build (`countdown-check.ps1` for countdowns). Hardware-only behavior
   (touchpad, lock, sleep) is checked by hand.
+- The AI parts are tested with a scripted model on a temporary home; the connection with the
+  library's client against the real server on a free port.
 - UI verification: `scripts/viewer-check.ps1` drives the built viewer through WebView2's remote
-  debugging port and asserts on DOM text.
+  debugging port and asserts on DOM text. `scripts/lifecycle-check.ps1` also covers the background
+  start, `open` and the idle exit.
 
 ## Runtime and deployment
 `pnpm build:all` builds the three executables into `target/release/`. The user starts
@@ -191,6 +267,12 @@ Current outcome only; reasoning, alternatives and superseded decisions are in th
 | D4 | Lossy WebP quality 80 as the only codec; sharp chroma conversion optional | accepted | 2026-12-10-image-codec |
 | D6 | Countdowns owned by the recorder, reached over the control pipe; one tray icon; tracker features built in with CSV exchange instead of an online tracker's API | accepted | 2026-12-15-endroll-countdowns-and-tracker-features |
 | D5 | Time tracking lives in this application, in its own database, written by the existing recorder; agents reach it through a separate command-line program; no online tracker | accepted | 2026-12-10-time-tracking-in-one-app |
+| D7 | The viewer program hosts the AI, the requests and the connection; the recorder gets no network code | accepted | 2026-12-22-viewer-hosts-the-assistant |
+| D8 | The change journal sits below `TimeDb`; schema 3 adds assignments and rule start times | accepted | 2026-12-22-journal-below-the-time-record |
+| D9 | Every change is recorded and can be undone | accepted | 2026-12-22-track-and-undo |
+| D10 | Two AI tasks; titles only when allowed, never excluded applications or screenshots | accepted | 2026-12-22-ai-tasks-and-what-a-model-sees |
+| D11 | Models are user presets over three providers | accepted | 2026-12-22-models-are-settings |
+| D12 | An interface for Franziska with everything the user can read | accepted | 2026-12-22-franziska-full-access |
 
 ## Risks and open questions
 - The countdown notification, its sound, the indicator at the real tray size and the global
