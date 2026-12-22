@@ -142,7 +142,7 @@ try {
     Check 'a call without the token is refused' ($refused.status -eq 401) "status=$($refused.status)"
     $described = Invoke-Function $registration $registration.token 'describe' @{}
     $app = if ($described.result) { ($described.result.content[0].text | ConvertFrom-Json).app }
-    Check 'describe answers with the token' ($app -eq 'Endroll') "status=$($described.status)"
+    Check 'describe answers with the token' ($app -like 'Endroll: *') "status=$($described.status)"
 
     Start-Process $viewerExe -ArgumentList '--background'
     Start-Sleep -Seconds 3
