@@ -4,6 +4,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::EXCLUDED_APP;
+use crate::changes::Kind;
 use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 use crate::model::{Assignment, NewAssignment};
@@ -72,7 +73,7 @@ impl TimeDb {
             return invalid("an assignment must end after it starts");
         }
         let source = clean_source(&a.source)?;
-        self.write(|c| {
+        self.journaled(|c, changes| {
             projects::must_exist(c, Some(a.project_id))?;
             c.prepare_cached(
                 "INSERT INTO assignments
@@ -88,17 +89,21 @@ impl TimeDb {
                 source,
                 now
             ])?;
-            get(c, c.last_insert_rowid())?.ok_or(Error::NotFound)
+            let id = c.last_insert_rowid();
+            changes.created(Kind::Assignment, id);
+            get(c, id)?.ok_or(Error::NotFound)
         })
     }
 
     /// Delete an assignment. Returns false when the id is unknown.
     pub fn assignment_delete(&self, id: i64) -> Result<bool> {
-        let removed = self
-            .conn
-            .prepare_cached("DELETE FROM assignments WHERE id = ?1")?
-            .execute(params![id])?;
-        Ok(removed > 0)
+        self.journaled(|c, changes| {
+            changes.touch(c, Kind::Assignment, id)?;
+            let removed = c
+                .prepare_cached("DELETE FROM assignments WHERE id = ?1")?
+                .execute(params![id])?;
+            Ok(removed > 0)
+        })
     }
 }
 

@@ -2,11 +2,14 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+#[cfg(test)]
+use crate::USER;
+use crate::changes::Kind;
 use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 use crate::model::{NewRule, Rule, RuleField, RulePatch};
 use crate::projects;
-use crate::{EXCLUDED_APP, MAX_NAME_CHARS, USER};
+use crate::{EXCLUDED_APP, MAX_NAME_CHARS};
 
 /// Longest rule pattern, in characters.
 const MAX_PATTERN_CHARS: usize = 200;
@@ -80,10 +83,10 @@ impl TimeDb {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Create a rule of the user for all activity. Its project must exist and its pattern must
-    /// not be empty.
+    /// Create a rule for all activity, made by the current actor. Its project must exist and its
+    /// pattern must not be empty.
     pub fn rule_create(&self, r: &NewRule) -> Result<Rule> {
-        self.rule_create_from(r, None, USER)
+        self.rule_create_from(r, None, self.source())
     }
 
     /// [`TimeDb::rule_create`] with a start time (`None` means always) and the name of who
@@ -96,7 +99,7 @@ impl TimeDb {
     ) -> Result<Rule> {
         let source = clean_source(source)?;
         let pattern = clean_pattern(&r.pattern)?;
-        self.write(|c| {
+        self.journaled(|c, changes| {
             projects::must_exist(c, Some(r.project_id))?;
             c.prepare_cached(
                 "INSERT INTO rules (project_id, field, pattern, priority, enabled, from_ts, source)
@@ -111,15 +114,18 @@ impl TimeDb {
                 from_ts,
                 source
             ])?;
-            get(c, c.last_insert_rowid())?.ok_or(Error::NotFound)
+            let id = c.last_insert_rowid();
+            changes.created(Kind::Rule, id);
+            get(c, id)?.ok_or(Error::NotFound)
         })
     }
 
     /// Change a rule. [`Error::NotFound`] for an unknown id.
     pub fn rule_update(&self, id: i64, patch: &RulePatch) -> Result<Rule> {
         let pattern = patch.pattern.as_deref().map(clean_pattern).transpose()?;
-        self.write(|c| {
+        self.journaled(|c, changes| {
             let mut r = get(c, id)?.ok_or(Error::NotFound)?;
+            changes.touch(c, Kind::Rule, id)?;
             if let Some(project_id) = patch.project_id {
                 projects::must_exist(c, Some(project_id))?;
                 r.project_id = project_id;
@@ -160,11 +166,13 @@ impl TimeDb {
 
     /// Delete a rule. Returns false when the id is unknown.
     pub fn rule_delete(&self, id: i64) -> Result<bool> {
-        let removed = self
-            .conn
-            .prepare_cached("DELETE FROM rules WHERE id = ?1")?
-            .execute(params![id])?;
-        Ok(removed > 0)
+        self.journaled(|c, changes| {
+            changes.touch(c, Kind::Rule, id)?;
+            let removed = c
+                .prepare_cached("DELETE FROM rules WHERE id = ?1")?
+                .execute(params![id])?;
+            Ok(removed > 0)
+        })
     }
 }
 

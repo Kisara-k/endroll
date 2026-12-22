@@ -2,6 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::changes::{Changes, Kind};
 use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 use crate::model::{Project, ProjectPatch};
@@ -109,6 +110,24 @@ pub(crate) fn find_or_create(conn: &Connection, name: &str, now: i64) -> Result<
     Ok((conn.last_insert_rowid(), true))
 }
 
+/// Name what deleting a project changes, and then the project.
+fn touch_dependants(conn: &Connection, changes: &mut Changes, project: i64) -> Result<()> {
+    for (kind, table) in [
+        (Kind::Entry, "entries"),
+        (Kind::Assignment, "assignments"),
+        (Kind::Rule, "rules"),
+    ] {
+        let mut stmt = conn.prepare(&format!(
+            "SELECT id FROM {table} WHERE project_id = ?1 ORDER BY id"
+        ))?;
+        let ids = stmt.query_map(params![project], |r| r.get(0))?;
+        for id in ids.collect::<rusqlite::Result<Vec<i64>>>()? {
+            changes.touch(conn, kind, id)?;
+        }
+    }
+    changes.touch(conn, Kind::Project, project)
+}
+
 impl TimeDb {
     /// Projects by name; archived ones only when asked for.
     pub fn projects(&self, include_archived: bool) -> Result<Vec<Project>> {
@@ -125,7 +144,7 @@ impl TimeDb {
         let name = clean_name(name)?;
         let key = name.to_lowercase();
         let color = color.map(clean_color).transpose()?;
-        self.write(|c| {
+        self.journaled(|c, changes| {
             name_must_be_free(c, &name, &key, None)?;
             let color = match color {
                 Some(color) => color,
@@ -143,7 +162,9 @@ impl TimeDb {
                  VALUES (?1, ?2, ?3, 0, ?4)",
             )?
             .execute(params![name, key, color, now])?;
-            get(c, c.last_insert_rowid())?.ok_or(Error::NotFound)
+            let id = c.last_insert_rowid();
+            changes.created(Kind::Project, id);
+            get(c, id)?.ok_or(Error::NotFound)
         })
     }
 
@@ -151,8 +172,9 @@ impl TimeDb {
     pub fn project_update(&self, id: i64, patch: &ProjectPatch) -> Result<Project> {
         let name = patch.name.as_deref().map(clean_name).transpose()?;
         let color = patch.color.as_deref().map(clean_color).transpose()?;
-        self.write(|c| {
+        self.journaled(|c, changes| {
             let mut p = get(c, id)?.ok_or(Error::NotFound)?;
+            changes.touch(c, Kind::Project, id)?;
             if let Some(name) = name {
                 name_must_be_free(c, &name, &name.to_lowercase(), Some(id))?;
                 p.name = name;
@@ -178,17 +200,20 @@ impl TimeDb {
         })
     }
 
-    /// Delete a project. Its entries stay, without a project; its rules go. Returns false when
-    /// the id is unknown.
+    /// Delete a project. Its entries stay, without a project; its rules and assignments go.
+    /// Returns false when the id is unknown.
     pub fn project_delete(&self, id: i64) -> Result<bool> {
-        self.write(|c| {
-            // Stated here as well as in the schema, so it holds for a connection that was opened
-            // without foreign key enforcement.
+        self.journaled(|c, changes| {
+            // The rows that point at the project are changed here rather than by the foreign
+            // keys, so that each is recorded and undo brings it back. They are named before the
+            // project.
+            touch_dependants(c, changes, id)?;
             c.execute(
                 "UPDATE entries SET project_id = NULL WHERE project_id = ?1",
                 params![id],
             )?;
             c.execute("DELETE FROM rules WHERE project_id = ?1", params![id])?;
+            c.execute("DELETE FROM assignments WHERE project_id = ?1", params![id])?;
             let removed = c.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
             Ok(removed > 0)
         })

@@ -41,6 +41,7 @@ use chrono::{LocalResult, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeDelta
 use rusqlite::params;
 
 use crate::USER;
+use crate::changes::Kind;
 use crate::db::TimeDb;
 use crate::entries;
 use crate::error::{Error, Result, invalid};
@@ -358,7 +359,8 @@ pub(crate) fn import_in<Tz: TimeZone>(
     }
 
     let created_by = entries::clean_name(created_by, "creator")?;
-    let added = db.write(|c| {
+    let added = db.journaled(|c, changes| {
+        changes.title("Imported entries from CSV");
         let mut seen: HashSet<(i64, i64, String, Option<String>)> = HashSet::new();
         let mut out = ImportReport::default();
         for row in &rows {
@@ -375,7 +377,10 @@ pub(crate) fn import_in<Tz: TimeZone>(
             let project_id = match &row.project {
                 Some(name) => {
                     let (id, created) = projects::find_or_create(c, name, now)?;
-                    out.projects_created += u64::from(created);
+                    if created {
+                        changes.created(Kind::Project, id);
+                        out.projects_created += 1;
+                    }
                     Some(id)
                 }
                 None => None,
@@ -392,7 +397,7 @@ pub(crate) fn import_in<Tz: TimeZone>(
                 updated_ts: now,
                 tags: row.tags.clone(),
             };
-            let (_, new_tags) = entries::insert_counting(c, &entry)?;
+            let (_, new_tags) = entries::insert_counting(c, changes, &entry)?;
             out.tags_created += new_tags;
             out.added += 1;
         }

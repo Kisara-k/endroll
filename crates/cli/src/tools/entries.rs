@@ -8,10 +8,10 @@ use serde_json::{Map, Value, json};
 
 use super::countdown::countdown_json;
 use super::{
-    Args, Ctx, Projects, Recorder, Tool, ToolResult, agent_prop, boolean, created_by, entry_json,
-    explicit_agent, fail, integer, keep_last, limit_arg, limit_prop, obj, owner_arg, owner_filter,
-    project, project_arg, put_duration, put_time, range_arg, range_json, range_props, req_int,
-    schema, str_arg, tags_arg, tags_prop, text, time, time_arg,
+    Args, Ctx, Projects, Recorder, Tool, ToolError, ToolResult, agent_prop, boolean, created_by,
+    entry_json, explicit_agent, fail, integer, keep_last, limit_arg, limit_prop, obj, owner_arg,
+    owner_filter, project, project_arg, put_duration, put_time, range_arg, range_json, range_props,
+    req_int, schema, str_arg, tags_arg, tags_prop, text, time, time_arg,
 };
 use crate::timefmt;
 
@@ -144,20 +144,23 @@ fn timer_start(ctx: &Ctx, args: &Args) -> ToolResult {
     let start_ts = time_arg(ctx, args, "start")?;
     let description = str_arg(args, "description")?.unwrap_or("").to_string();
     let tags = tags_arg(args, "tags")?.unwrap_or_default();
-    let db = ctx.db()?;
-    let project_id = project_arg(ctx, &db, args, true)?;
+    let db = ctx.db_for(args)?;
     let before = db.running()?.into_iter().find(|e| e.owner == owner);
-    let entry = db.timer_start(
-        &NewTimer {
-            start_ts,
-            project_id,
-            description,
-            owner,
-            created_by,
-            tags,
-        },
-        ctx.now,
-    )?;
+    // One request: a project made for the timer and the timer itself.
+    let entry = db.in_request("Started timer", |db| {
+        let project_id = project_arg(ctx, db, args, true)?;
+        Ok::<_, ToolError>(db.timer_start(
+            &NewTimer {
+                start_ts,
+                project_id,
+                description,
+                owner,
+                created_by,
+                tags,
+            },
+            ctx.now,
+        )?)
+    })?;
     let projects = Projects::load(&db)?;
     let stopped = match before {
         Some(e) => db.entry(e.id)?,
@@ -190,7 +193,7 @@ pub(super) const TIMER_STOP: Tool = Tool {
 
 fn timer_stop(ctx: &Ctx, args: &Args) -> ToolResult {
     let owner = owner_arg(ctx, args, Some(USER))?;
-    let db = ctx.db()?;
+    let db = ctx.db_for(args)?;
     match db.timer_stop(&owner, ctx.now)? {
         Some(e) => {
             let projects = Projects::load(&db)?;
@@ -297,20 +300,22 @@ fn entry_add(ctx: &Ctx, args: &Args) -> ToolResult {
     };
     let description = str_arg(args, "description")?.unwrap_or("").to_string();
     let tags = tags_arg(args, "tags")?.unwrap_or_default();
-    let db = ctx.db()?;
-    let project_id = project_arg(ctx, &db, args, true)?;
-    let entry = db.entry_add(
-        &NewEntry {
-            start_ts,
-            end_ts: Some(end_ts),
-            project_id,
-            description,
-            owner,
-            created_by,
-            tags,
-        },
-        ctx.now,
-    )?;
+    let db = ctx.db_for(args)?;
+    let entry = db.in_request("Added entry", |db| {
+        let project_id = project_arg(ctx, db, args, true)?;
+        Ok::<_, ToolError>(db.entry_add(
+            &NewEntry {
+                start_ts,
+                end_ts: Some(end_ts),
+                project_id,
+                description,
+                owner,
+                created_by,
+                tags,
+            },
+            ctx.now,
+        )?)
+    })?;
     let projects = Projects::load(&db)?;
     Ok(json!({ "entry": entry_json(&entry, &projects, ctx.now) }))
 }
@@ -417,7 +422,7 @@ pub(super) const ENTRY_CONTINUE: Tool = Tool {
 fn entry_continue(ctx: &Ctx, args: &Args) -> ToolResult {
     let id = req_int(args, "id")?;
     let created_by = created_by(ctx, args)?;
-    let db = ctx.db()?;
+    let db = ctx.db_for(args)?;
     let Some(source) = db.entry(id)? else {
         return fail(format!("no entry with id {id}"));
     };

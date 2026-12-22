@@ -2,8 +2,12 @@
 //! and discard time away. The time record is opened only for the moment of a menu, a shortcut
 //! or an answer to the away prompt; nothing here runs on a schedule.
 
+use std::path::Path;
+
 use end_core::ipc::Away;
-use end_time::{Entry, NewTimer, Project, TimeDb, USER};
+use end_core::paths;
+use end_time::history::Origin;
+use end_time::{Actor, Entry, NewTimer, Project, TimeDb, USER};
 
 /// Entries started from the tray or its shortcut carry this creator.
 pub const CREATED_BY: &str = "tray";
@@ -30,7 +34,14 @@ pub struct TimerInfo {
 }
 
 pub fn open() -> Result<TimeDb, String> {
-    TimeDb::open_default().map_err(|e| format!("The time record could not be opened: {e}"))
+    open_at(&paths::time_db_path())
+}
+
+/// The time record at `path`; its changes are recorded as the user's, made from the tray.
+pub fn open_at(path: &Path) -> Result<TimeDb, String> {
+    let db = TimeDb::open(path).map_err(|e| format!("The time record could not be opened: {e}"))?;
+    db.set_actor(Actor::new(Origin::User, "tray"));
+    Ok(db)
 }
 
 /// "Project: description", either part alone, or "No description".

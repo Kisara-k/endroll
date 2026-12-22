@@ -1,10 +1,13 @@
 //! Opening the time database: connection settings, the schema and its versioned upgrade.
 
-use std::path::Path;
+use std::cell::OnceCell;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use agent_kit::history::Journal;
 use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
+use crate::changes::Recording;
 use crate::error::{Error, Result, invalid};
 
 /// Schema version this build reads and writes (`PRAGMA user_version`).
@@ -94,11 +97,16 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE rules ADD COLUMN source TEXT NOT NULL DEFAULT 'user' CHECK (length(source) > 0);",
 ];
 
-/// The time record: one connection to `time.db`.
+/// The time record: one connection to `time.db`, and the journal of its changes in `history.db`
+/// in the same folder.
 ///
 /// Open one per thread; several processes may have the file open at once.
 pub struct TimeDb {
     pub(crate) conn: Connection,
+    pub(crate) journal_path: PathBuf,
+    /// Opened by [`TimeDb::journal`].
+    pub(crate) journal: OnceCell<Journal>,
+    pub(crate) recording: Recording,
 }
 
 impl TimeDb {
@@ -126,7 +134,12 @@ impl TimeDb {
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         retry_busy(|| upgrade(&conn, migrations))?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            journal_path: path.with_file_name(end_core::paths::HISTORY_DB),
+            journal: OnceCell::new(),
+            recording: Recording::default(),
+        })
     }
 
     /// Run `f` in a `BEGIN IMMEDIATE` transaction: the write lock is taken before the first

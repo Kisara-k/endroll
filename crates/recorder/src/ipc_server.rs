@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use end_core::ipc::{Request, Response};
 use end_core::{Settings, paths};
+use end_time::Actor;
+use end_time::history::Origin;
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
 };
@@ -85,6 +87,8 @@ fn discard_away(
         return Ok(());
     };
     let db = open_time()?;
+    // The answer comes from the viewer's question, not from the tray.
+    db.set_actor(Actor::new(Origin::User, "viewer"));
     crate::timer::discard_away(&db, &away, "viewer", end_core::now_ms())
 }
 
@@ -361,6 +365,50 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].end_ts, Some(1_000));
         assert_eq!((entries[1].start_ts, entries[1].end_ts), (9_000, None));
+    }
+
+    #[test]
+    fn history_tray_writes_and_the_away_answer_are_recorded_with_their_maker() {
+        use end_core::ipc::Away;
+        use end_time::history::{Filter, Journal};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("time.db");
+        let open = || crate::timer::open_at(&path);
+        let tray = open().unwrap();
+        crate::timer::start_empty(&tray, 0).unwrap();
+        // A second start stops the first: one request.
+        crate::timer::start_empty(&tray, 1_000).unwrap();
+        let journal = Journal::open(&dir.path().join("history.db")).unwrap();
+        let requests = journal.requests(10).unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].changes, 2);
+        assert_eq!(requests[0].text, "Tray: Started timer");
+        assert!(
+            journal
+                .list(Filter::default())
+                .unwrap()
+                .iter()
+                .all(|c| c.origin == Origin::User && c.label.starts_with("Tray: "))
+        );
+
+        let running = tray.running().unwrap().remove(0);
+        let (shared, _rx, _track) = testutil::shared(Settings::default());
+        shared.set_away(Some(Away {
+            entry_id: running.id,
+            from_ts: 5_000,
+            to_ts: 9_000,
+        }));
+        let request = Request::ResolveAway {
+            from_ts: 5_000,
+            discard: true,
+        };
+        assert!(matches!(
+            handle_with(request, &shared, open),
+            Response::Ok { .. }
+        ));
+        let cut = journal.requests(1).unwrap().remove(0);
+        assert_eq!(cut.changes, 2);
+        assert_eq!(cut.text, "Cut time away from the timer");
     }
 
     #[test]

@@ -11,6 +11,7 @@
 //! All times are Unix milliseconds in UTC. Ranges are half-open: `[from, to)`.
 
 mod assignments;
+mod changes;
 mod csv;
 mod days;
 mod db;
@@ -27,6 +28,9 @@ mod spans;
 mod suggest;
 mod tags;
 
+/// The journal's types, for callers that list and undo changes.
+pub use agent_kit::history;
+pub use changes::{Actor, TARGET_KINDS, TimeApplier};
 pub use days::local_day_range;
 pub use db::{SCHEMA_VERSION, TimeDb};
 pub use error::{Error, Result};

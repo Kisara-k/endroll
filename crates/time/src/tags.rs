@@ -4,6 +4,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::changes::{Changes, Kind};
 use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 use crate::model::Tag;
@@ -82,17 +83,36 @@ pub(crate) fn ensure(conn: &Connection, name: &str) -> Result<(i64, bool)> {
 }
 
 /// Make `names` (already clean) the tags of an entry. Returns how many tags were new.
-pub(crate) fn set_for_entry(conn: &Connection, entry_id: i64, names: &[String]) -> Result<u64> {
+pub(crate) fn set_for_entry(
+    conn: &Connection,
+    changes: &mut Changes,
+    entry_id: i64,
+    names: &[String],
+) -> Result<u64> {
     conn.prepare_cached("DELETE FROM entry_tags WHERE entry_id = ?1")?
         .execute(params![entry_id])?;
     let mut created = 0;
     for name in names {
         let (tag_id, new) = ensure(conn, name)?;
-        created += u64::from(new);
+        if new {
+            changes.created(Kind::Tag, tag_id);
+            created += 1;
+        }
         conn.prepare_cached("INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) VALUES (?1, ?2)")?
             .execute(params![entry_id, tag_id])?;
     }
     Ok(created)
+}
+
+/// Name every entry that carries the tag, before its tags change.
+fn touch_entries(conn: &Connection, changes: &mut Changes, tag_id: i64) -> Result<()> {
+    let mut stmt =
+        conn.prepare_cached("SELECT entry_id FROM entry_tags WHERE tag_id = ?1 ORDER BY entry_id")?;
+    let ids = stmt.query_map(params![tag_id], |r| r.get(0))?;
+    for id in ids.collect::<rusqlite::Result<Vec<i64>>>()? {
+        changes.touch(conn, Kind::Entry, id)?;
+    }
+    Ok(())
 }
 
 /// The tag names of an entry, sorted by name without regard to case.
@@ -120,14 +140,18 @@ impl TimeDb {
     pub fn tag_rename(&self, id: i64, name: &str) -> Result<Tag> {
         let name = clean_tag(name)?;
         let key = key(&name);
-        self.write(|c| {
-            get(c, id)?.ok_or(Error::NotFound)?;
+        self.journaled(|c, changes| {
+            let tag = get(c, id)?.ok_or(Error::NotFound)?;
             let other: Option<i64> = c
                 .prepare_cached("SELECT id FROM tags WHERE name_key = ?1 AND id <> ?2")?
                 .query_row(params![key, id], |r| r.get(0))
                 .optional()?;
             let kept = match other {
                 Some(target) => {
+                    let into = get(c, target)?.ok_or(Error::NotFound)?;
+                    changes.title(format!("Merged tag {} into {}", tag.name, into.name));
+                    touch_entries(c, changes, id)?;
+                    changes.touch(c, Kind::Tag, id)?;
                     c.execute(
                         "INSERT OR IGNORE INTO entry_tags (entry_id, tag_id)
                          SELECT entry_id, ?2 FROM entry_tags WHERE tag_id = ?1",
@@ -138,6 +162,7 @@ impl TimeDb {
                     target
                 }
                 None => {
+                    changes.touch(c, Kind::Tag, id)?;
                     c.execute(
                         "UPDATE tags SET name = ?2, name_key = ?3 WHERE id = ?1",
                         params![id, name, key],
@@ -151,7 +176,9 @@ impl TimeDb {
 
     /// Delete a tag; its entries stay, without it. Returns false when the id is unknown.
     pub fn tag_delete(&self, id: i64) -> Result<bool> {
-        self.write(|c| {
+        self.journaled(|c, changes| {
+            touch_entries(c, changes, id)?;
+            changes.touch(c, Kind::Tag, id)?;
             c.execute("DELETE FROM entry_tags WHERE tag_id = ?1", params![id])?;
             Ok(c.execute("DELETE FROM tags WHERE id = ?1", params![id])? > 0)
         })

@@ -2,6 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::changes::{Changes, Kind};
 use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 use crate::model::{Entry, EntryFilter, EntryPatch, NewEntry, NewTimer, OwnerFilter};
@@ -61,12 +62,12 @@ pub(crate) fn get(conn: &Connection, id: i64) -> Result<Option<Entry>> {
     })
 }
 
-fn insert(conn: &Connection, e: &Entry) -> Result<Entry> {
-    Ok(insert_counting(conn, e)?.0)
-}
-
 /// Insert an entry with its (clean) tags; also says how many tags were new.
-pub(crate) fn insert_counting(conn: &Connection, e: &Entry) -> Result<(Entry, u64)> {
+pub(crate) fn insert_counting(
+    conn: &Connection,
+    changes: &mut Changes,
+    e: &Entry,
+) -> Result<(Entry, u64)> {
     conn.prepare_cached(
         "INSERT INTO entries
             (start_ts, end_ts, project_id, description, owner, created_by, created_ts, updated_ts)
@@ -83,24 +84,38 @@ pub(crate) fn insert_counting(conn: &Connection, e: &Entry) -> Result<(Entry, u6
         e.updated_ts
     ])?;
     let id = conn.last_insert_rowid();
-    let created = tags::set_for_entry(conn, id, &e.tags)?;
+    let created = tags::set_for_entry(conn, changes, id, &e.tags)?;
+    changes.created(Kind::Entry, id);
     Ok((get(conn, id)?.ok_or(Error::NotFound)?, created))
 }
 
+fn insert(conn: &Connection, changes: &mut Changes, e: &Entry) -> Result<Entry> {
+    Ok(insert_counting(conn, changes, e)?.0)
+}
+
 /// End the owner's running entry at `now`, or at its start when that lies after `now`.
-pub(crate) fn stop_running(conn: &Connection, owner: &str, now: i64) -> Result<Option<Entry>> {
-    let id: Option<i64> = conn
-        .prepare_cached(
-            "UPDATE entries SET end_ts = MAX(?2, start_ts), updated_ts = ?2
-             WHERE owner = ?1 AND end_ts IS NULL
-             RETURNING id",
-        )?
-        .query_row(params![owner, now], |r| r.get(0))
-        .optional()?;
-    match id {
-        Some(id) => get(conn, id),
-        None => Ok(None),
-    }
+fn stop_running(
+    conn: &Connection,
+    changes: &mut Changes,
+    owner: &str,
+    now: i64,
+) -> Result<Option<Entry>> {
+    let Some(id) = running_id(conn, owner)? else {
+        return Ok(None);
+    };
+    changes.touch(conn, Kind::Entry, id)?;
+    conn.prepare_cached(
+        "UPDATE entries SET end_ts = MAX(?2, start_ts), updated_ts = ?2 WHERE id = ?1",
+    )?
+    .execute(params![id, now])?;
+    get(conn, id)
+}
+
+fn running_id(conn: &Connection, owner: &str) -> Result<Option<i64>> {
+    Ok(conn
+        .prepare_cached("SELECT id FROM entries WHERE owner = ?1 AND end_ts IS NULL")?
+        .query_row(params![owner], |r| r.get(0))
+        .optional()?)
 }
 
 impl TimeDb {
@@ -110,11 +125,12 @@ impl TimeDb {
         let owner = clean_name(&t.owner, "owner")?;
         let created_by = clean_name(&t.created_by, "creator")?;
         let tag_names = tags::clean_tags(&t.tags)?;
-        self.write(|c| {
+        self.journaled(|c, changes| {
             projects::must_exist(c, t.project_id)?;
-            stop_running(c, &owner, now)?;
+            stop_running(c, changes, &owner, now)?;
             insert(
                 c,
+                changes,
                 &Entry {
                     id: 0,
                     start_ts: t.start_ts.unwrap_or(now),
@@ -137,14 +153,15 @@ impl TimeDb {
     /// cannot be continued.
     pub fn entry_continue(&self, id: i64, created_by: &str, now: i64) -> Result<Entry> {
         let created_by = clean_name(created_by, "creator")?;
-        self.write(|c| {
+        self.journaled(|c, changes| {
             let e = get(c, id)?.ok_or(Error::NotFound)?;
             if e.end_ts.is_none() {
                 return invalid("that entry is still running; there is nothing to continue");
             }
-            stop_running(c, &e.owner, now)?;
+            stop_running(c, changes, &e.owner, now)?;
             insert(
                 c,
+                changes,
                 &Entry {
                     id: 0,
                     start_ts: now,
@@ -175,23 +192,22 @@ impl TimeDb {
         if to < from {
             return invalid("the time cut out cannot end before it starts");
         }
-        self.write(|c| {
-            let running: Option<i64> = c
-                .prepare_cached("SELECT id FROM entries WHERE owner = ?1 AND end_ts IS NULL")?
-                .query_row(params![owner], |r| r.get(0))
-                .optional()?;
-            let Some(id) = running else {
+        self.journaled(|c, changes| {
+            let Some(id) = running_id(c, owner)? else {
                 return Ok(None);
             };
             let e = get(c, id)?.ok_or(Error::NotFound)?;
             if e.start_ts >= from {
                 return Ok(None);
             }
+            changes.title("Cut time away from the timer");
+            changes.touch(c, Kind::Entry, id)?;
             c.prepare_cached("UPDATE entries SET end_ts = ?2, updated_ts = ?3 WHERE id = ?1")?
                 .execute(params![id, from, now])?;
             let ended = get(c, id)?.ok_or(Error::NotFound)?;
             let next = insert(
                 c,
+                changes,
                 &Entry {
                     id: 0,
                     start_ts: to,
@@ -237,7 +253,7 @@ impl TimeDb {
     /// nothing was running.
     pub fn timer_stop(&self, owner: &str, now: i64) -> Result<Option<Entry>> {
         let owner = owner.trim();
-        self.write(|c| stop_running(c, owner, now))
+        self.journaled(|c, changes| stop_running(c, changes, owner, now))
     }
 
     /// The running entries: at most one per owner, the user's first, then by owner.
@@ -263,10 +279,11 @@ impl TimeDb {
             return invalid("an entry cannot end before it starts");
         }
         let tag_names = tags::clean_tags(&e.tags)?;
-        self.write(|c| {
+        self.journaled(|c, changes| {
             projects::must_exist(c, e.project_id)?;
             insert(
                 c,
+                changes,
                 &Entry {
                     id: 0,
                     start_ts: e.start_ts,
@@ -287,8 +304,9 @@ impl TimeDb {
     /// [`Error::NotFound`] for an unknown id.
     pub fn entry_update(&self, id: i64, patch: &EntryPatch, now: i64) -> Result<Entry> {
         let new_tags = patch.tags.as_deref().map(tags::clean_tags).transpose()?;
-        self.write(|c| {
+        self.journaled(|c, changes| {
             let mut e = get(c, id)?.ok_or(Error::NotFound)?;
+            changes.touch(c, Kind::Entry, id)?;
             if let Some(start_ts) = patch.start_ts {
                 e.start_ts = start_ts;
             }
@@ -320,7 +338,7 @@ impl TimeDb {
                 e.updated_ts
             ])?;
             if let Some(names) = &new_tags {
-                tags::set_for_entry(c, id, names)?;
+                tags::set_for_entry(c, changes, id, names)?;
                 e.tags = tags::of_entry(c, id)?;
             }
             Ok(e)
@@ -329,11 +347,13 @@ impl TimeDb {
 
     /// Delete an entry. Returns false when the id is unknown.
     pub fn entry_delete(&self, id: i64) -> Result<bool> {
-        let removed = self
-            .conn
-            .prepare_cached("DELETE FROM entries WHERE id = ?1")?
-            .execute(params![id])?;
-        Ok(removed > 0)
+        self.journaled(|c, changes| {
+            changes.touch(c, Kind::Entry, id)?;
+            let removed = c
+                .prepare_cached("DELETE FROM entries WHERE id = ?1")?
+                .execute(params![id])?;
+            Ok(removed > 0)
+        })
     }
 
     /// One entry by id.

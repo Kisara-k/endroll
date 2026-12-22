@@ -42,6 +42,19 @@ pub fn time_db_path() -> PathBuf {
     home_dir().join("time.db")
 }
 
+/// File name of the journal of changes, beside the time record.
+pub const HISTORY_DB: &str = "history.db";
+
+/// What was changed in the time record and by whom, for undo.
+pub fn history_db_path() -> PathBuf {
+    home_dir().join(HISTORY_DB)
+}
+
+/// Requests, questions and reviews of the viewer's AI, written by the viewer only.
+pub fn state_db_path() -> PathBuf {
+    home_dir().join("state.db")
+}
+
 /// The countdown timers and their state, written by the recorder only.
 pub fn countdowns_path() -> PathBuf {
     home_dir().join("countdowns.json")

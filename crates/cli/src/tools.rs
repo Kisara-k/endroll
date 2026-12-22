@@ -22,7 +22,8 @@ use std::path::PathBuf;
 
 use end_core::settings::Settings;
 use end_core::{ipc, paths};
-use end_time::{Entry, MAX_NAME_CHARS, OwnerFilter, Project, TimeDb, USER};
+use end_time::history::Origin;
+use end_time::{Actor, Entry, MAX_NAME_CHARS, OwnerFilter, Project, TimeDb, USER};
 use serde_json::{Map, Value, json};
 
 use crate::timefmt::{self, Range};
@@ -187,7 +188,17 @@ impl Ctx {
     }
 
     pub(crate) fn db(&self) -> Result<TimeDb, ToolError> {
-        Ok(TimeDb::open(&self.db_path)?)
+        self.db_for(&Args::new())
+    }
+
+    /// [`Ctx::db`] for a tool with an `agent` argument: its changes are recorded under the name
+    /// that `created_by` gives.
+    pub(crate) fn db_for(&self, args: &Args) -> Result<TimeDb, ToolError> {
+        // A name that cannot be used stops the tools that need one; reading goes on.
+        let actor = actor(&created_by(self, args).unwrap_or_else(|_| "agent".to_string()));
+        let db = TimeDb::open(&self.db_path)?;
+        db.set_actor(actor);
+        Ok(db)
     }
 
     /// Send one request to the recorder and sort the answer.
@@ -513,6 +524,15 @@ pub(crate) fn created_by(ctx: &Ctx, args: &Args) -> Result<String, ToolError> {
     })
 }
 
+/// Who the changes of this program are recorded as: the agent of this name, or Franziska.
+fn actor(name: &str) -> Actor {
+    if name.eq_ignore_ascii_case("franziska") {
+        Actor::new(Origin::Franziska, "Franziska")
+    } else {
+        Actor::new(Origin::Agent, name)
+    }
+}
+
 /// The owner a writing tool acts for: `user`, or `self` (the explicit agent name).
 /// `default` applies when the argument is missing; `None` makes it required.
 pub(crate) fn owner_arg(
@@ -704,7 +724,7 @@ pub(crate) fn entry_json(e: &Entry, projects: &Projects, now: i64) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::testkit::Home;
+    use super::testkit::{HOUR, Home};
     use super::*;
 
     #[test]
@@ -829,6 +849,99 @@ mod tests {
             "{err}"
         );
         assert!(projects.find(&json!(999)).is_err());
+    }
+
+    fn history(home: &Home) -> Vec<end_time::history::ChangeRow> {
+        let mut rows = home
+            .db()
+            .journal()
+            .unwrap()
+            .list(Default::default())
+            .unwrap();
+        rows.reverse();
+        rows
+    }
+
+    #[test]
+    fn history_an_agents_writes_are_recorded_under_its_name() {
+        let home = Home::new();
+        let ctx = home.ctx_as("codex");
+        let run = |tool: &str, args: Value| call(&ctx, tool, &args).unwrap();
+        run(
+            "timer_start",
+            json!({ "project": "Site", "create_project": true, "owner": "self" }),
+        );
+        run("timer_stop", json!({ "owner": "self" }));
+        run(
+            "rule_create",
+            json!({ "project": "Site", "pattern": "code" }),
+        );
+        let rows = history(&home);
+        assert!(rows.iter().all(|r| r.origin == Origin::Agent));
+        let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "codex: Added project Site",
+                "codex: Started timer",
+                "codex: Stopped timer",
+                "codex: Added rule for \"code\"",
+            ]
+        );
+        assert_eq!(rows[0].request, rows[1].request, "made for the timer");
+        assert_ne!(rows[1].request, rows[2].request);
+
+        let rules = run("rules_list", json!({}));
+        assert_eq!(rules["rules"][0]["source"], "agent");
+        assert_eq!(rules["rules"][0]["from_ts"], Value::Null);
+        assert_eq!(rules["rules"][0]["from"], Value::Null);
+    }
+
+    #[test]
+    fn history_the_agent_argument_the_client_and_franziska_say_who() {
+        let home = Home::new();
+        let add = |args: Value| {
+            home.call("entry_add", args).unwrap();
+            history(&home).pop().unwrap()
+        };
+        let named = add(json!({ "owner": "user", "start": "09:00", "end": "10:00",
+                                "agent": "reviewer" }));
+        assert_eq!(named.label, "reviewer: Added entry");
+        let franziska = add(json!({ "owner": "user", "start": "10:00", "end": "11:00",
+                                    "agent": "Franziska" }));
+        assert_eq!(franziska.origin, Origin::Franziska);
+        assert_eq!(franziska.label, "Franziska: Added entry");
+        let unnamed = add(json!({ "owner": "user", "start": "11:00", "end": "12:00" }));
+        assert_eq!(
+            (unnamed.origin, unnamed.label.as_str()),
+            (Origin::Agent, "agent: Added entry")
+        );
+
+        // A name nobody may use does not stop reading.
+        assert!(call(&home.ctx_as("user"), "projects_list", &Value::Null).is_ok());
+
+        let mut ctx = home.ctx();
+        ctx.client = Some("claude-desktop".into());
+        call(&ctx, "project_create", &json!({ "name": "P" })).unwrap();
+        assert_eq!(
+            history(&home).pop().unwrap().label,
+            "claude-desktop: Added project P"
+        );
+    }
+
+    #[test]
+    fn history_an_agents_delete_can_be_undone() {
+        let home = Home::new();
+        let id = home.entry(0, HOUR, "user", None);
+        home.call("entry_delete", json!({ "id": id })).unwrap();
+        let db = home.db();
+        let row = history(&home).pop().unwrap();
+        assert!(row.deleted);
+        db.journal()
+            .unwrap()
+            .undo_change(row.id, Origin::User, &end_time::TimeApplier::new(&db))
+            .unwrap();
+        assert!(db.entry(id).unwrap().is_some());
     }
 
     #[test]

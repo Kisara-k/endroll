@@ -8,6 +8,7 @@ use super::{
     Args, Ctx, Projects, Tool, ToolResult, arg, bool_arg, boolean, fail, int_arg, integer, obj,
     project, put_time, req_int, req_str, schema, str_arg, text,
 };
+use crate::timefmt;
 
 fn project_json(p: &Project) -> Value {
     let mut out = obj(json!({
@@ -161,12 +162,15 @@ fn rule_json(r: &Rule, projects: &Projects) -> Value {
         "pattern": r.pattern,
         "priority": r.priority,
         "enabled": r.enabled,
+        "from_ts": r.from_ts,
+        "from": r.from_ts.map(timefmt::local_rfc3339),
+        "source": r.source,
     })
 }
 
 pub(super) const RULES_LIST: Tool = Tool {
     name: "rules_list",
-    description: "List the rules that assign recorded activity to projects, in the order they are tried. A rule matches when its pattern is part of the application's name (field \"app\") or of the window title (field \"title\"), ignoring case; the first enabled match decides. Rules drive activity_summary by project and suggest_entries. Rules on window titles are listed only when the user shares window titles with agents. Example: {}",
+    description: "List the rules that assign recorded activity to projects, in the order they are tried. A rule matches when its pattern is part of the application's name (field \"app\") or of the window title (field \"title\"), ignoring case; the first enabled match decides. A rule with a \"from\" time applies only to activity from then on, and \"source\" says who made it (user, app_ai, franziska or agent). Rules drive activity_summary by project and suggest_entries. Rules on window titles are listed only when the user shares window titles with agents. Example: {}",
     read_only: true,
     schema: || schema(vec![], &[]),
     run: rules_list,
