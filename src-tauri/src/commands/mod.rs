@@ -10,4 +10,5 @@ pub mod recorder;
 pub mod reports;
 pub mod requests;
 pub mod settings;
+pub mod sort;
 pub mod time;

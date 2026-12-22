@@ -126,6 +126,10 @@ pub fn run() {
                 Arc::new(end_core::ipc::send),
             );
             app.manage(engine.clone());
+            // Finished days not sorted yet are put in line (R47).
+            if let Err(e) = engine.sort_catch_up() {
+                eprintln!("Sort activity could not be started: {e}");
+            }
             tauri::async_runtime::spawn(engine.clone().run_requests());
             let handle = app.handle().clone();
             let link = Arc::new(Link::new(
@@ -234,6 +238,9 @@ pub fn run() {
             commands::requests::requests_review,
             commands::requests::requests_stop,
             commands::requests::requests_continue,
+            commands::sort::sort_activity,
+            commands::sort::sort_status,
+            commands::sort::sort_decide,
         ])
         .build(tauri::generate_context!())
         .expect("error while running the viewer")

@@ -1,5 +1,7 @@
 //! Reports and suggestions: every total comes from `end-time`.
 
+use std::collections::HashMap;
+
 use end_core::now_ms;
 use end_time::{
     ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, EntryTotal, RangeTotals,
@@ -19,7 +21,71 @@ pub struct ProjectTime {
     pub agent_ms: i64,
 }
 
+/// One activity period as Sort activity sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Period {
+    /// The recorded start, by which assignments and rules decide.
+    pub start_ts: i64,
+    /// Time of the period inside the asked range.
+    pub ms: i64,
+    pub app: String,
+    pub app_name: String,
+    pub title: String,
+    /// An assignment or a rule already gives it a project.
+    pub sorted: bool,
+}
+
+/// Periods without a project that share application and window title, ignoring case.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnsortedGroup {
+    pub app: String,
+    pub app_name: String,
+    pub title: String,
+    pub ms: i64,
+}
+
+/// The groups of the periods without a project, longest first.
+pub fn unsorted_groups(periods: &[Period]) -> Vec<UnsortedGroup> {
+    let mut at: HashMap<(String, String), usize> = HashMap::new();
+    let mut groups: Vec<UnsortedGroup> = Vec::new();
+    for p in periods.iter().filter(|p| !p.sorted) {
+        let key = (p.app.to_lowercase(), p.title.trim().to_lowercase());
+        let i = *at.entry(key).or_insert_with(|| {
+            groups.push(UnsortedGroup {
+                app: p.app.clone(),
+                app_name: p.app_name.clone(),
+                title: p.title.trim().to_string(),
+                ms: 0,
+            });
+            groups.len() - 1
+        });
+        groups[i].ms += p.ms;
+    }
+    // Stable: equal times keep the order in which they were first seen.
+    groups.sort_by_key(|g| std::cmp::Reverse(g.ms));
+    groups
+}
+
 impl Engine {
+    /// The activity periods overlapping `[from, to)`, by start.
+    pub fn periods(&self, from: i64, to: i64) -> Result<Vec<Period>> {
+        self.time(|db| {
+            let sorter = db.sorter()?;
+            Ok(db
+                .spans_between(from, to)?
+                .into_iter()
+                .map(|s| Period {
+                    sorted: sorter.project_of(&s).is_some(),
+                    ms: (s.end_ts.min(to) - s.start_ts.max(from)).max(0),
+                    start_ts: s.start_ts,
+                    app: s.app,
+                    app_name: s.app_name,
+                    title: s.title,
+                })
+                .collect())
+        })
+    }
+
     /// Entry time in `[from, to)` per project.
     pub fn project_totals(&self, from: i64, to: i64) -> Result<Vec<ProjectTime>> {
         let mut totals: Vec<ProjectTime> = Vec::new();
@@ -95,7 +161,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use crate::engine::testutil::engine;
-    use crate::engine::Caller;
+    use crate::engine::{Caller, Period, unsorted_groups};
 
     #[test]
     fn reports_range_totals_count_overlaps_once_and_each_entry_in_full() {
@@ -158,6 +224,26 @@ mod tests {
             (120_000, 45_000)
         );
         assert_eq!((of(None).user_ms, of(None).agent_ms), (60_000, 0));
+    }
+
+    #[test]
+    fn reports_unsorted_groups_add_up_the_periods_without_a_project() {
+        let period = |start_ts, ms, app: &str, title: &str, sorted| Period {
+            start_ts,
+            ms,
+            app: app.into(),
+            app_name: String::new(),
+            title: title.into(),
+            sorted,
+        };
+        let groups = unsorted_groups(&[
+            period(0, 10, "a.exe", "One", false),
+            period(10, 30, "b.exe", "Two", false),
+            period(40, 25, "A.exe", " one ", false),
+            period(70, 99, "a.exe", "One", true),
+        ]);
+        let brief: Vec<_> = groups.iter().map(|g| (g.title.as_str(), g.ms)).collect();
+        assert_eq!(brief, [("One", 35), ("Two", 30)]);
     }
 
     #[test]

@@ -8,6 +8,7 @@ import { THEMES, defaultCountdownSettings, mockCountdownAction, mockCountdowns, 
 import { mockCutRunning, mockRunningUserEntry, mockTime } from "./time/mock";
 import { mockHistory, mockNote } from "./history/mock";
 import { mockRequests } from "./assistant/mock";
+import { mockSort } from "./review/mock";
 
 const APPS: [string, string, string][] = [
   ["code.exe", "Visual Studio Code", "scheduler.rs - endroll - Visual Studio Code"],
@@ -141,6 +142,7 @@ function currentStatus(): Status | null {
 export function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
   if (command.startsWith("history_")) return mockHistory(command, args);
   if (command.startsWith("requests_")) return mockRequests(command, args);
+  if (command.startsWith("sort_")) return mockSort(command, args);
   mockNote(command);
   const all = [...data.values()].flat();
   switch (command) {

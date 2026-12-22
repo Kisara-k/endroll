@@ -34,6 +34,8 @@ import { HistoryView } from "./history/HistoryView";
 import { UndoNotice } from "./history/UndoNotice";
 import { onBackend } from "./history/api";
 import { AssistantView } from "./assistant/AssistantView";
+import { SortNotice } from "./review/SortNotice";
+import { SortView } from "./review/SortView";
 
 const STATUS_INTERVAL = 2000;
 const VIEW_KEY = "endroll.view";
@@ -292,6 +294,9 @@ export default function App() {
       )}
 
       {status?.away && view !== "time" && <AwayNotice away={status.away} onReview={() => changeView("time")} />}
+
+      {view !== "sort" && <SortNotice onReview={() => changeView("sort")} />}
+      {view === "sort" && <SortView />}
 
       {view === "assistant" && (
         <AssistantView

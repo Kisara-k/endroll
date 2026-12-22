@@ -1,0 +1,19 @@
+/* The Sort view. Tokens come from .workspace in ../styles.css. */
+.sort .day-head p { color: var(--muted); }
+.sort-run { display: flex; gap: 8px; align-items: center; }
+.sort-column { display: grid; gap: 12px; width: 100%; max-width: 920px; margin: 0 auto; }
+.sort-last { color: var(--muted); user-select: text; overflow-wrap: anywhere; }
+.sort-last strong { color: var(--text); font-weight: 600; }
+.sort-last[data-state='failed'] { color: var(--danger); }
+.sort-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 8px 8px 14px; border: 1px solid var(--selected-line); border-radius: 12px; background: var(--card); overflow-wrap: anywhere; }
+.sort-review { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.sort-review > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.sort-review h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 650; }
+.sort-review ul { margin: 0; padding: 0; list-style: none; }
+.sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.sort-what { display: grid; flex: 1 1 240px; min-width: 0; user-select: text; }
+.sort-title { overflow-wrap: anywhere; }
+.sort-app { color: var(--muted); font-size: 12px; }
+.sort-time { flex: none; min-width: 72px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sort-choice { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.sort-choice select { width: 190px; }

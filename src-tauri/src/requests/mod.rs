@@ -16,14 +16,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::Notify;
 
-use crate::ai::assistant;
 use crate::ai::model::ASSISTANT;
+use crate::ai::{assistant, sort};
 use crate::engine::{Engine, Guard, Result};
 
 pub const REQUESTS_CHANGED: &str = "requests-changed";
 const STATE_FILE: &str = "state.db";
 const CLOSED: &str = "Endroll was closed while it was working.";
-const STOPPED: &str = "You stopped it.";
+pub(crate) const STOPPED: &str = "You stopped it.";
 
 /// Stops the run that is going on.
 pub type Stopper = Arc<dyn Fn() + Send + Sync>;
@@ -94,6 +94,14 @@ pub struct Options {
     pub check_first: bool,
     /// A preset named for this one request.
     pub preset: Option<String>,
+}
+
+/// Work the queue carries out that is not an instruction to the Assistant.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Job {
+    /// Sort activity for the days `from` to `to`, both `YYYY-MM-DD` and included.
+    Sort { from: String, to: String },
 }
 
 /// What a caller hands over.
@@ -206,6 +214,9 @@ pub struct Request {
     pub options: Options,
     #[serde(default)]
     pub follows: Option<i64>,
+    /// None for an instruction to the Assistant.
+    #[serde(default)]
+    pub job: Option<Job>,
     pub state: State,
     /// Short lines saying what was done, oldest first.
     #[serde(default)]
@@ -322,8 +333,9 @@ impl Engine {
 
     fn view(&self, store: &Store, request: Request) -> Result<RequestView> {
         let question = request.open_question().cloned();
+        // A job has its own review screen; only the Assistant's plan is shown with the request.
         let review = match request.state {
-            State::NeedsReview => store.review(request.id)?,
+            State::NeedsReview if request.job.is_none() => store.review(request.id)?,
             _ => None,
         };
         Ok(RequestView {
@@ -363,6 +375,15 @@ impl Engine {
 
     /// Put a request in line.
     pub fn request_submit(&self, new: NewRequest) -> Result<RequestView> {
+        self.request_submit_job(new, None)
+    }
+
+    /// [`Engine::request_submit`] for work that is not the Assistant's.
+    pub(crate) fn request_submit_job(
+        &self,
+        new: NewRequest,
+        job: Option<Job>,
+    ) -> Result<RequestView> {
         let text = new.text.trim().to_string();
         if text.is_empty() {
             return Err("Write what Endroll should do.".to_string());
@@ -381,6 +402,7 @@ impl Engine {
             origin: new.origin,
             options: new.options,
             follows: new.follows,
+            job,
             state: State::Waiting,
             progress: Vec::new(),
             answer: None,
@@ -551,7 +573,11 @@ impl Engine {
             return Ok(None);
         };
         let _work = self.begin_work();
-        if let Err(message) = assistant::carry_out(self, id).await {
+        let outcome = match self.request_store()?.get(id)?.job {
+            Some(Job::Sort { .. }) => sort::carry_out(self, id).await,
+            None => assistant::carry_out(self, id).await,
+        };
+        if let Err(message) = outcome {
             if let Some(journal) = self.request_store()?.get(id)?.history_id {
                 let _ = self.journal_state(journal, RequestState::Stopped(message.clone()));
             }
