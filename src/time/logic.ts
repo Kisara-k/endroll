@@ -1,7 +1,7 @@
 // Pure logic of the Time, Reports and Projects views: durations, local days and ranges, the
 // layout of the day axis and colors. No React and no backend calls, so everything is unit tested.
 import { dateToDay, dayToDate, formatDuration } from "../format";
-import { EXCLUDED_APP } from "./api";
+import { EXCLUDED_APP, type RangeTotals } from "./api";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const HOUR = 3_600_000;
@@ -45,6 +45,12 @@ export function daysIn(range: Range): number[] {
   const last = dateToDay(new Date(range.to - 1));
   for (let day = dateToDay(new Date(range.from)); day <= last; day = shiftDay(day, 1)) days.push(day);
   return days;
+}
+
+/** The counted figures of every day of `range`, oldest first; zeros for the days the backend left out. */
+export function dayFigures(range: Range, counted: RangeTotals["days"]): RangeTotals["days"] {
+  const byDay = new Map(counted.map((d) => [d.day, d]));
+  return daysIn(range).map((day) => byDay.get(day) ?? { day, active_ms: 0, user_ms: 0, agent_ms: 0, entered_ms: 0 });
 }
 
 /** The part of `[start, end)` inside `range`, in milliseconds. */

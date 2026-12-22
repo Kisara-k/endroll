@@ -1,12 +1,13 @@
 import { Download, Upload, X } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDayShort } from "../format";
+import { onBackend } from "../history/api";
 import {
   type ActivityTotal,
   type DayProjectTotal,
-  type DayTotal,
   type EntryTotal,
   type Project,
+  type RangeTotals,
   type Tag,
   USER,
   timeApi,
@@ -20,7 +21,7 @@ import {
   barShare,
   customRange,
   dateInputValue,
-  daysIn,
+  dayFigures,
   formatLength,
   formatRange,
   presetRange,
@@ -40,7 +41,7 @@ interface ReportData {
   tags: Tag[];
   entryTotals: EntryTotal[];
   byDay: DayProjectTotal[];
-  days: DayTotal[];
+  totals: RangeTotals;
   apps: ActivityTotal[];
   ruleProjects: ActivityTotal[];
   windows: ActivityTotal[];
@@ -67,8 +68,6 @@ function projectBars(totals: EntryTotal[], projects: Project[]): Bar[] {
     });
 }
 
-const sum = (list: { ms: number }[]) => list.reduce((n, t) => n + t.ms, 0);
-
 export function ReportsView(_props: ViewProps) {
   const [choice, setChoice] = useState<Choice>({ kind: "preset", id: "this_week" });
   const [from, setFrom] = useState(() => dateInputValue(presetRange("last_7_days").from));
@@ -89,24 +88,25 @@ export function ReportsView(_props: ViewProps) {
     const range = choice.kind === "preset" ? presetRange(choice.id) : customRange(from, to);
     if (!range) return;
     try {
-      const [projects, tags, entryTotals, byDay, days, apps, ruleProjects, windows] = await Promise.all([
+      const [projects, tags, entryTotals, byDay, totals, apps, ruleProjects, windows] = await Promise.all([
         timeApi.projects(true),
         timeApi.tags(),
         timeApi.entrySummary(range.from, range.to, tagFilter),
         timeApi.entrySummaryByDay(range.from, range.to, tagFilter),
-        timeApi.dailyTotals(range.from, range.to, tagFilter),
+        timeApi.rangeTotals(range.from, range.to, tagFilter),
         timeApi.activitySummary(range.from, range.to, "app"),
         timeApi.activitySummary(range.from, range.to, "project"),
         timeApi.activitySummary(range.from, range.to, "title"),
       ]);
       if (keyRef.current !== key) return;
-      setData({ key, range, projects, tags, entryTotals, byDay, days, apps, ruleProjects, windows });
+      setData({ key, range, projects, tags, entryTotals, byDay, totals, apps, ruleProjects, windows });
       setError("");
     } catch (e) {
       if (keyRef.current === key) setError(errorText(e));
     }
   }, [choice, from, to, key, tagFilter]);
   useRefresh(load, REFRESH_MS);
+  useEffect(() => onBackend("data-changed", load), [load]);
 
   /** The range shown, for the export. */
   const shownRange = choice.kind === "preset" ? presetRange(choice.id) : custom;
@@ -145,31 +145,28 @@ export function ReportsView(_props: ViewProps) {
 
   const report = useMemo(() => {
     if (!current) return null;
-    const { projects } = current;
+    const { projects, totals } = current;
     const mine = current.entryTotals.filter((t) => t.owner === USER);
-    const agentNames = [...new Set(current.entryTotals.filter((t) => t.owner !== USER).map((t) => t.owner))].sort();
-    const agents = agentNames.map((name) => {
-      const totals = current.entryTotals.filter((t) => t.owner === name);
-      return { name, ms: sum(totals), bars: projectBars(totals, projects) };
-    });
-    const totals = new Map(current.days.map((d) => [d.day, d]));
-    const days = daysIn(current.range).map((day) => {
+    const agents = totals.owners
+      .filter((o) => o.owner !== USER)
+      .sort((a, b) => a.owner.localeCompare(b.owner))
+      .map((o) => ({ name: o.owner, ms: o.ms, bars: projectBars(current.entryTotals.filter((t) => t.owner === o.owner), projects) }));
+    const days = dayFigures(current.range, totals.days).map((figures) => {
       const parts = current.byDay
-        .filter((t) => t.day === day && t.owner === USER && t.ms > 0)
+        .filter((t) => t.day === figures.day && t.owner === USER && t.ms > 0)
         .map((t) => ({ ...projectInfo(projects, t.project_id), ms: t.ms, key: String(t.project_id ?? "none") }))
         .sort((a, b) => b.ms - a.ms);
-      const total = totals.get(day);
-      return { day, parts, entered: sum(parts), active: total?.active_ms ?? 0, tracked: total?.user_ms ?? 0, agents: total?.agent_ms ?? 0 };
+      return { ...figures, parts };
     });
     return {
       mine: projectBars(mine, projects),
-      entered: sum(mine),
-      tracked: current.days.reduce((n, d) => n + d.user_ms, 0),
-      active: current.days.reduce((n, d) => n + d.active_ms, 0),
-      agentMs: current.days.reduce((n, d) => n + d.agent_ms, 0),
+      entered: totals.entered_ms,
+      tracked: totals.user_ms,
+      active: totals.active_ms,
+      agentMs: totals.agent_ms,
       agents,
       days: days.reverse(),
-      longestDay: Math.max(0, ...days.map((d) => Math.max(d.entered, d.active))),
+      longestDay: Math.max(0, ...days.map((d) => Math.max(d.entered_ms, d.active_ms))),
       apps: current.apps.slice(0, TOP).map((a): Bar => ({ key: a.key, label: a.label, ms: a.ms, color: appColor(a.app) })),
       ruleProjects: current.ruleProjects.map((p): Bar => ({
         key: p.key || "none",
@@ -195,7 +192,7 @@ export function ReportsView(_props: ViewProps) {
         <div className="day-title">
           <h2>Reports</h2>
           <p>
-            <span>{current ? formatRange(current.range) : custom || choice.kind === "preset" ? "Loading" : "Pick a range"}</span>
+            <span>{current ? formatRange(current.range) : custom || choice.kind === "preset" ? (error ? "Not loaded" : "Loading") : "Pick a range"}</span>
           </p>
         </div>
         <div className="report-range">
@@ -298,7 +295,11 @@ export function ReportsView(_props: ViewProps) {
             <p>Choose a first and a last day. The last day cannot be before the first.</p>
           </div>
         ) : !report || !current ? (
-          !error && <div className="empty" aria-busy="true" />
+          !error && (
+            <div className="empty" data-report="loading" aria-busy="true" role="status">
+              <p>Reading the report.</p>
+            </div>
+          )
         ) : nothing ? (
           <div className="empty" data-report="empty">
             <h2>Nothing in this range</h2>
@@ -362,16 +363,16 @@ export function ReportsView(_props: ViewProps) {
                           <th scope="row">{formatDayShort(d.day)}</th>
                           <td className="day-bar-cell">
                             <span className="day-bar" role="img" aria-label={d.parts.length === 0 ? "No entries" : d.parts.map((p) => `${p.name} ${formatLength(p.ms)}`).join(", ")}>
-                              <span className="day-bar-active" style={{ width: `${barShare(d.active, report.longestDay)}%` }} />
-                              <span className="day-bar-parts" style={{ width: `${barShare(d.entered, report.longestDay)}%` }}>
+                              <span className="day-bar-active" style={{ width: `${barShare(d.active_ms, report.longestDay)}%` }} />
+                              <span className="day-bar-parts" style={{ width: `${barShare(d.entered_ms, report.longestDay)}%` }}>
                                 {d.parts.map((p) => (
                                   <span key={p.key} style={{ flexGrow: p.ms, background: p.color }} />
                                 ))}
                               </span>
                             </span>
                           </td>
-                          <td className="num">{d.tracked > 0 ? formatLength(d.tracked) : <span className="muted">None</span>}</td>
-                          <td className="num muted">{d.active > 0 ? formatLength(d.active) : "None"}</td>
+                          <td className="num">{d.user_ms > 0 ? formatLength(d.user_ms) : <span className="muted">None</span>}</td>
+                          <td className="num muted">{d.active_ms > 0 ? formatLength(d.active_ms) : "None"}</td>
                         </tr>
                       ))}
                     </tbody>

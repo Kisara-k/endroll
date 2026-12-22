@@ -64,7 +64,33 @@ mod tests {
     use crate::engine::testutil::engine;
 
     #[test]
-    fn range_totals_take_the_tag_filter() {
+    fn reports_range_totals_count_overlaps_once_and_each_entry_in_full() {
+        let t = engine();
+        for start in [0, 30_000] {
+            t.engine
+                .entry_add(
+                    Caller::VIEWER,
+                    start,
+                    start + 60_000,
+                    None,
+                    "Work".into(),
+                    vec![],
+                )
+                .unwrap();
+        }
+        let totals = t.engine.range_totals(0, 1_000_000, None).unwrap();
+        assert_eq!(totals.user_ms, 90_000);
+        assert_eq!(totals.entered_ms, 120_000);
+        assert_eq!(totals.owners.len(), 1);
+        assert_eq!((totals.owners[0].ms, totals.owners[0].count), (120_000, 2));
+        // The days add up to the range, whatever the local time zone.
+        let days = &totals.days;
+        assert_eq!(days.iter().map(|d| d.user_ms).sum::<i64>(), 90_000);
+        assert_eq!(days.iter().map(|d| d.entered_ms).sum::<i64>(), 120_000);
+    }
+
+    #[test]
+    fn reports_range_totals_take_the_tag_filter() {
         let t = engine();
         for (start, tags) in [(0, vec!["Client".to_string()]), (100_000, vec![])] {
             t.engine

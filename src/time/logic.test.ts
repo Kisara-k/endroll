@@ -8,6 +8,7 @@ import {
   clippedMs,
   customRange,
   dateInputValue,
+  dayFigures,
   dayRange,
   daysIn,
   formatElapsed,
@@ -60,6 +61,16 @@ describe("days and ranges", () => {
     expect(daysIn({ from: at(0, 0, 8), to: at(0, 0, 11) })).toEqual([20261208, 20261209, 20261210]);
     expect(daysIn({ from: at(23, 0, 9), to: at(1, 0, 10) })).toEqual([20261209, 20261210]);
     expect(daysIn({ from: at(5), to: at(5) })).toEqual([]);
+  });
+
+  it("shows the counted figures of each day and zeros for the others", () => {
+    const counted = { day: 20261209, active_ms: 5 * MIN, user_ms: 3 * MIN, agent_ms: MIN, entered_ms: 4 * MIN };
+    const empty = { active_ms: 0, user_ms: 0, agent_ms: 0, entered_ms: 0 };
+    expect(dayFigures({ from: at(0, 0, 8), to: at(0, 0, 11) }, [counted])).toEqual([
+      { day: 20261208, ...empty },
+      counted,
+      { day: 20261210, ...empty },
+    ]);
   });
 
   it("clips a period to a range", () => {

@@ -14,6 +14,7 @@ import type {
   NewRule,
   Project,
   ProjectPatch,
+  RangeTotals,
   Rule,
   RulePatch,
   Span,
@@ -270,6 +271,27 @@ function dailyTotals(r: Range, tag?: string | null): DayTotal[] {
       agent_ms: sum(inDay.filter((e) => e.owner !== USER)),
     };
     if (total.active_ms + total.user_ms + total.agent_ms > 0) out.push(total);
+  }
+  return out;
+}
+
+function rangeTotals(r: Range, tag?: string | null): RangeTotals {
+  const out: RangeTotals = { active_ms: 0, user_ms: 0, agent_ms: 0, entered_ms: 0, owners: [], days: [] };
+  for (const t of entrySummary(r, tag)) {
+    const owner = out.owners.find((o) => o.owner === t.owner);
+    if (owner) {
+      owner.ms += t.ms;
+      owner.count += t.count;
+    } else out.owners.push({ owner: t.owner, ms: t.ms, count: t.count });
+    if (t.owner === USER) out.entered_ms += t.ms;
+  }
+  out.owners.sort((a, b) => b.ms - a.ms);
+  const byDay = entrySummaryByDay(r, tag).filter((t) => t.owner === USER);
+  for (const d of dailyTotals(r, tag)) {
+    out.active_ms += d.active_ms;
+    out.user_ms += d.user_ms;
+    out.agent_ms += d.agent_ms;
+    out.days.push({ ...d, entered_ms: byDay.filter((t) => t.day === d.day).reduce((n, t) => n + t.ms, 0) });
   }
   return out;
 }
@@ -539,6 +561,8 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
       return entrySummaryByDay(range, args.tag as string | null);
     case "time_daily_totals":
       return dailyTotals(range, args.tag as string | null);
+    case "time_range_totals":
+      return rangeTotals(range, args.tag as string | null);
     case "time_suggestions":
       return suggestions(range);
     default:
