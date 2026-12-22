@@ -6,7 +6,7 @@ use super::{ChangeId, ChangeRow, Error, Origin, RequestId, Result, Target};
 pub(super) const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 const SCHEMA: &str = "
-PRAGMA journal_mode=DELETE;
+PRAGMA journal_mode=TRUNCATE;
 PRAGMA secure_delete=ON;
 CREATE TABLE IF NOT EXISTS requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

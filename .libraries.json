@@ -1,6 +1,6 @@
 {
   "agent-kit": {
-    "version": "0.1.5",
+    "version": "0.1.6",
     "parts": {
       "rust": "crates/agent-kit",
       "web": "src/agent-kit/models"
