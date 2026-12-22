@@ -10,12 +10,12 @@ use crate::error::Result;
 use crate::intervals::{Interval, clip, union};
 use crate::model::{
     ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, Entry, EntryFilter, EntryTotal,
-    OwnerFilter,
+    OwnerFilter, OwnerTotal, RangeDay, RangeTotals,
 };
-use crate::rules::match_activity;
+use crate::sorter::Sorter;
 use crate::{EXCLUDED_APP, USER};
 
-/// Label of activity that no rule assigns to a project.
+/// Label of activity that no assignment or rule gives a project.
 pub(crate) const NO_PROJECT_LABEL: &str = "No project";
 
 /// Key of a group of the `Title` grouping. Unnamed periods have no title to tell apart.
@@ -41,7 +41,7 @@ pub(crate) fn clip_entry(e: &Entry, from: i64, to: i64, now: i64) -> Option<Inte
 
 impl TimeDb {
     /// Time of the activity periods in `[from, to)` per application, per window or per project
-    /// the rules assign, longest first. See [`ActivityTotal`] for what each grouping fills in.
+    /// (as the [`crate::Sorter`] decides), longest first. See [`ActivityTotal`] for what each grouping fills in.
     pub fn activity_summary(
         &self,
         from: i64,
@@ -49,15 +49,15 @@ impl TimeDb {
         by: ActivityGroup,
     ) -> Result<Vec<ActivityTotal>> {
         let spans = self.spans_between(from, to)?;
-        let (rules, names) = if by == ActivityGroup::Project {
+        let (sorter, names) = if by == ActivityGroup::Project {
             let names: HashMap<i64, String> = self
                 .projects(true)?
                 .into_iter()
                 .map(|p| (p.id, p.name))
                 .collect();
-            (self.rules()?, names)
+            (self.sorter()?, names)
         } else {
-            (Vec::new(), HashMap::new())
+            (Sorter::default(), HashMap::new())
         };
         let mut groups: HashMap<String, ActivityTotal> = HashMap::new();
         for s in &spans {
@@ -99,8 +99,7 @@ impl TimeDb {
                     t
                 }
                 ActivityGroup::Project => {
-                    let project_id =
-                        match_activity(&rules, &s.app, &s.app_name, &s.title).map(|r| r.project_id);
+                    let project_id = sorter.project_of(s);
                     let key = project_id.map(|id| id.to_string()).unwrap_or_default();
                     groups.entry(key.clone()).or_insert_with(|| ActivityTotal {
                         key,
@@ -225,6 +224,64 @@ impl TimeDb {
                 ms,
             })
             .collect())
+    }
+
+    /// The totals of the whole range and of each of its local days. `tag` narrows everything that
+    /// is about entries, as in [`TimeDb::daily_totals_filtered`]; a running entry ends at `now`.
+    pub fn range_totals(
+        &self,
+        from: i64,
+        to: i64,
+        now: i64,
+        tag: Option<&str>,
+    ) -> Result<RangeTotals> {
+        self.range_totals_with(from, to, now, tag, &local_day)
+    }
+
+    pub(crate) fn range_totals_with(
+        &self,
+        from: i64,
+        to: i64,
+        now: i64,
+        tag: Option<&str>,
+        day_of: DayOf,
+    ) -> Result<RangeTotals> {
+        let filter = EntryFilter {
+            owner: OwnerFilter::All,
+            tag: tag.map(str::to_string),
+        };
+        let mut out = RangeTotals::default();
+        let mut entered: BTreeMap<u32, i64> = BTreeMap::new();
+        for t in self.entry_summary_by_day_with(from, to, &filter, now, day_of)? {
+            if t.owner == USER {
+                *entered.entry(t.day).or_default() += t.ms;
+                out.entered_ms += t.ms;
+            }
+        }
+        let mut owners: BTreeMap<String, (i64, u64)> = BTreeMap::new();
+        for t in self.entry_summary_filtered(from, to, &filter, now)? {
+            let o = owners.entry(t.owner).or_default();
+            o.0 += t.ms;
+            o.1 += t.count;
+        }
+        out.owners = owners
+            .into_iter()
+            .map(|(owner, (ms, count))| OwnerTotal { owner, ms, count })
+            .collect();
+        out.owners.sort_by_key(|o| std::cmp::Reverse(o.ms));
+        for d in self.daily_totals_with(from, to, now, tag, day_of)? {
+            out.active_ms += d.active_ms;
+            out.user_ms += d.user_ms;
+            out.agent_ms += d.agent_ms;
+            out.days.push(RangeDay {
+                day: d.day,
+                active_ms: d.active_ms,
+                user_ms: d.user_ms,
+                agent_ms: d.agent_ms,
+                entered_ms: entered.get(&d.day).copied().unwrap_or(0),
+            });
+        }
+        Ok(out)
     }
 
     /// Totals per local day in `[from, to)`, oldest first; days without any time are left out.
@@ -644,6 +701,52 @@ mod tests {
                 row(20260616, Some(p.id), "codex", 30 * MIN),
             ]
         );
+    }
+
+    #[test]
+    fn range_totals_add_up_the_days_and_the_owners() {
+        let (_d, db) = open();
+        let utc = fixed_day(0);
+        let midnight = T0 + 12 * HOUR;
+        span(&db, midnight - HOUR, midnight + HOUR, "code.exe", "a");
+        entry(&db, midnight - HOUR, midnight + HOUR, USER, None);
+        entry(&db, midnight - HOUR, midnight, USER, None); // overlaps
+        entry(&db, T0, T0 + 3 * HOUR, "codex", None);
+        let got = db
+            .range_totals_with(T0, T0 + DAY, T0 + DAY, None, &utc)
+            .unwrap();
+        let owner = |owner: &str, ms: i64, count: u64| OwnerTotal {
+            owner: owner.into(),
+            ms,
+            count,
+        };
+        let day = |day: u32, active_ms, user_ms, agent_ms, entered_ms| RangeDay {
+            day,
+            active_ms,
+            user_ms,
+            agent_ms,
+            entered_ms,
+        };
+        assert_eq!(
+            got,
+            RangeTotals {
+                active_ms: 2 * HOUR,
+                user_ms: 2 * HOUR,
+                agent_ms: 3 * HOUR,
+                entered_ms: 3 * HOUR,
+                owners: vec![owner("codex", 3 * HOUR, 1), owner(USER, 3 * HOUR, 2)],
+                days: vec![
+                    day(20260615, HOUR, HOUR, 3 * HOUR, 2 * HOUR),
+                    day(20260616, HOUR, HOUR, 0, HOUR),
+                ],
+            }
+        );
+        // A tag narrows the entry figures and leaves the activity.
+        let tagged = db
+            .range_totals_with(T0, T0 + DAY, T0 + DAY, Some("none"), &utc)
+            .unwrap();
+        assert_eq!((tagged.active_ms, tagged.entered_ms), (2 * HOUR, 0));
+        assert!(tagged.owners.is_empty());
     }
 
     #[test]

@@ -258,6 +258,54 @@ pub struct Rule {
     pub priority: i64,
     /// Disabled rules never match.
     pub enabled: bool,
+    /// The rule applies only to periods that start at this time or later, Unix milliseconds;
+    /// `None` means to all activity.
+    #[serde(default)]
+    pub from_ts: Option<i64>,
+    /// Who made it: [`crate::USER`], or the name of the AI or agent that did.
+    #[serde(default)]
+    pub source: String,
+}
+
+/// Assigns the activity of one application in a time range to a project. It decides before any
+/// rule.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Assignment {
+    /// Row id; never reused.
+    pub id: i64,
+    /// A period belongs to it when the period starts in `[start_ts, end_ts)`.
+    pub start_ts: i64,
+    /// End of the range, exclusive.
+    pub end_ts: i64,
+    /// Executable name or display name, compared whole and ignoring case.
+    pub app: String,
+    /// Text the window title must contain, ignoring case; `None` means any title.
+    pub title: Option<String>,
+    /// Project the activity belongs to.
+    pub project_id: i64,
+    /// Who made it: [`crate::USER`], or the name of the AI or agent that did.
+    pub source: String,
+    /// Creation time, Unix milliseconds. Where several assignments cover a period, the newest
+    /// decides.
+    pub created_ts: i64,
+}
+
+/// An assignment to create; see [`Assignment`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NewAssignment {
+    /// Start of the range.
+    pub start_ts: i64,
+    /// End of the range, exclusive; after the start.
+    pub end_ts: i64,
+    /// Executable name or display name of the application.
+    pub app: String,
+    /// Text the window title must contain; `None` or blank means any title.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Project the activity belongs to.
+    pub project_id: i64,
+    /// Who makes it.
+    pub source: String,
 }
 
 /// A rule to create.
@@ -295,6 +343,13 @@ pub struct RulePatch {
     pub priority: Option<i64>,
     /// Enable or disable.
     pub enabled: Option<bool>,
+    /// `Some(Some(ts))` sets the start time, `Some(None)` clears it. In JSON: a number sets,
+    /// `null` clears, a missing key leaves it.
+    #[serde(
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub from_ts: Option<Option<i64>>,
 }
 
 /// How [`crate::TimeDb::activity_summary`] groups activity periods.
@@ -305,7 +360,7 @@ pub enum ActivityGroup {
     App,
     /// Per application and window title.
     Title,
-    /// Per project the rules assign; unmatched time under no project.
+    /// Per project that assignments and rules give; unmatched time under no project.
     Project,
 }
 
@@ -327,7 +382,7 @@ pub struct ActivityTotal {
     /// Display name of the application; empty when grouped by project.
     #[serde(default)]
     pub app_name: String,
-    /// Project, when grouped by project and a rule matched.
+    /// Project, when grouped by project and an assignment or rule matched.
     pub project_id: Option<i64>,
     /// Time inside the asked range, milliseconds.
     pub ms: i64,
@@ -371,6 +426,51 @@ pub struct DayProjectTotal {
     pub owner: String,
     /// Time inside the day and the asked range; overlapping entries each count in full.
     pub ms: i64,
+}
+
+/// Totals of a whole range, as [`crate::TimeDb::range_totals`] counts them, so that no caller
+/// adds durations up itself. All in milliseconds.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RangeTotals {
+    /// Time of activity periods.
+    pub active_ms: i64,
+    /// Time covered by the user's entries; overlapping entries count once.
+    pub user_ms: i64,
+    /// Time covered by agents' own entries, as in [`DayTotal::agent_ms`].
+    pub agent_ms: i64,
+    /// The user's entry time with each entry in full, so overlaps count again: the sum of the
+    /// user's per-project totals.
+    pub entered_ms: i64,
+    /// Entry time per owner, each entry in full, longest first.
+    pub owners: Vec<OwnerTotal>,
+    /// The days with any time, oldest first.
+    pub days: Vec<RangeDay>,
+}
+
+/// Entry time of one owner in a range.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OwnerTotal {
+    /// Whose time.
+    pub owner: String,
+    /// Time inside the range; overlapping entries each count in full.
+    pub ms: i64,
+    /// Number of entries that touch the range.
+    pub count: u64,
+}
+
+/// One local day of [`RangeTotals`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RangeDay {
+    /// Local calendar day as YYYYMMDD.
+    pub day: u32,
+    /// As [`DayTotal::active_ms`].
+    pub active_ms: i64,
+    /// As [`DayTotal::user_ms`].
+    pub user_ms: i64,
+    /// As [`DayTotal::agent_ms`].
+    pub agent_ms: i64,
+    /// The user's entry time of the day with each entry in full.
+    pub entered_ms: i64,
 }
 
 /// Switches of [`crate::TimeDb::suggest`].

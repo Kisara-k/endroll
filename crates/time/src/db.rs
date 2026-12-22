@@ -75,6 +75,23 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (entry_id, tag_id)
     );
     CREATE INDEX entry_tags_tag ON entry_tags(tag_id);",
+    // Version 3: explicit assignments of activity to a project, and on rules the time from which
+    // they apply (null means always) and who made them. Rules of an older file were made by hand
+    // or through the command-line program, which did not say who; they count as the user's.
+    "CREATE TABLE assignments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        start_ts INTEGER NOT NULL,
+        end_ts INTEGER NOT NULL,
+        app TEXT NOT NULL CHECK (length(app) > 0),
+        title TEXT CHECK (title IS NULL OR length(title) > 0),
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        source TEXT NOT NULL CHECK (length(source) > 0),
+        created_ts INTEGER NOT NULL,
+        CHECK (end_ts > start_ts)
+    );
+    CREATE INDEX assignments_project ON assignments(project_id);
+    ALTER TABLE rules ADD COLUMN from_ts INTEGER;
+    ALTER TABLE rules ADD COLUMN source TEXT NOT NULL DEFAULT 'user' CHECK (length(source) > 0);",
 ];
 
 /// The time record: one connection to `time.db`.
@@ -318,7 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn a_version_1_file_is_upgraded_to_version_2_and_keeps_its_rows() {
+    fn a_version_1_file_is_upgraded_and_keeps_its_rows() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("time.db");
         // A file as the previous release left it: only the first step applied.
@@ -336,7 +353,7 @@ mod tests {
         drop(old);
 
         let db = TimeDb::open(&path).unwrap();
-        assert_eq!(version(&db), 2);
+        assert_eq!(version(&db), SCHEMA_VERSION);
         let all = db
             .entries_between(T0 - 1, T0 + 2 * HOUR, &crate::OwnerFilter::All)
             .unwrap();
@@ -356,6 +373,54 @@ mod tests {
             )
             .unwrap();
         assert_eq!(tagged.tags, vec!["deep".to_string()]);
+    }
+
+    #[test]
+    fn a_version_2_file_is_upgraded_to_version_3_and_keeps_its_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("time.db");
+        let old = TimeDb::open_with(&path, &MIGRATIONS[..2]).unwrap();
+        assert_eq!(version(&old), 2);
+        let p = old.project_create("Endroll", None, T0).unwrap();
+        old.conn
+            .execute(
+                "INSERT INTO rules (project_id, field, pattern, priority, enabled)
+                 VALUES (?1, 'app', 'code', 4, 1)",
+                [p.id],
+            )
+            .unwrap();
+        drop(old);
+
+        let db = TimeDb::open(&path).unwrap();
+        assert_eq!(version(&db), 3);
+        assert_eq!(db.projects(true).unwrap(), vec![p.clone()]);
+        let rules = db.rules().unwrap();
+        assert_eq!(rules.len(), 1);
+        assert_eq!((rules[0].pattern.as_str(), rules[0].priority), ("code", 4));
+        assert_eq!(rules[0].from_ts, None);
+        assert_eq!(rules[0].source, USER);
+        assert!(db.assignments().unwrap().is_empty());
+        // The old rule still sorts past activity, and the new table takes rows.
+        let sorter = db.sorter().unwrap();
+        assert_eq!(
+            sorter
+                .sort(0, "code.exe", "Code", "x")
+                .map(|s| s.project_id),
+            Some(p.id)
+        );
+        db.assignment_create(
+            &crate::NewAssignment {
+                start_ts: T0,
+                end_ts: T0 + HOUR,
+                app: "code.exe".into(),
+                title: None,
+                project_id: p.id,
+                source: USER.into(),
+            },
+            T0,
+        )
+        .unwrap();
+        assert_eq!(db.assignments().unwrap().len(), 1);
     }
 
     #[test]

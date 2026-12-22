@@ -14,8 +14,7 @@ use end_core::now_ms;
 use end_time::{
     ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, Entry, EntryFilter, EntryPatch,
     EntryTotal, Error, ImportReport, NewEntry, NewRule, NewTimer, OwnerFilter, Project,
-    ProjectPatch, Rule, RulePatch, Span, SuggestOptions, Suggestion, Tag, TimeDb, USER,
-    match_activity,
+    ProjectPatch, Rule, RulePatch, Sorter, Span, SuggestOptions, Suggestion, Tag, TimeDb, USER,
 };
 use serde::Serialize;
 use tauri::State;
@@ -74,7 +73,7 @@ fn readable(e: Error) -> String {
     }
 }
 
-/// An activity period with the project its rule assigns, if any.
+/// An activity period with the project an assignment or rule gives it, if any.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct SpanView {
     #[serde(flatten)]
@@ -82,21 +81,20 @@ pub struct SpanView {
     project_id: Option<i64>,
 }
 
-fn with_projects(spans: Vec<Span>, rules: &[Rule]) -> Vec<SpanView> {
+fn with_projects(spans: Vec<Span>, sorter: &Sorter) -> Vec<SpanView> {
     spans
         .into_iter()
         .map(|span| {
-            let project_id = match_activity(rules, &span.app, &span.app_name, &span.title)
-                .map(|rule| rule.project_id);
+            let project_id = sorter.project_of(&span);
             SpanView { span, project_id }
         })
         .collect()
 }
 
-/// Activity periods overlapping `[from, to)`, by start, each with its rule project.
+/// Activity periods overlapping `[from, to)`, by start, each with its project.
 #[tauri::command]
 pub fn time_spans(state: State<TimeState>, from: i64, to: i64) -> Result<Vec<SpanView>, String> {
-    state.with(|db| Ok(with_projects(db.spans_between(from, to)?, &db.rules()?)))
+    state.with(|db| Ok(with_projects(db.spans_between(from, to)?, &db.sorter()?)))
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -569,7 +567,7 @@ mod tests {
                 }
                 Ok((
                     code.id,
-                    with_projects(db.spans_between(0, 60_000)?, &db.rules()?),
+                    with_projects(db.spans_between(0, 60_000)?, &db.sorter()?),
                 ))
             })
             .unwrap();

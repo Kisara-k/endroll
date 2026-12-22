@@ -1,19 +1,19 @@
-//! Suggested entries: stretches of activity that the rules assign to a project and that no entry
-//! of the owner covers yet.
+//! Suggested entries: stretches of activity that assignments or rules give a project and that no
+//! entry of the owner covers yet.
 
 use std::collections::{BTreeMap, HashMap};
 
 use crate::db::TimeDb;
 use crate::error::Result;
 use crate::intervals::{Interval, clip, subtract, union};
-use crate::model::{OwnerFilter, Rule, Span, SuggestOptions, Suggestion};
+use crate::model::{OwnerFilter, Span, SuggestOptions, Suggestion};
 use crate::reports::clip_entry;
-use crate::rules::match_activity;
+use crate::sorter::Sorter;
 
 impl TimeDb {
     /// Suggestions for `[from, to)`, by start.
     ///
-    /// Periods that the rules give the same project are merged when the gap between them is at
+    /// Periods that the [`Sorter`] gives the same project are merged when the gap between them is at
     /// most `merge_gap_ms` (whatever fills the gap). Time that entries of `opts.owner` already
     /// cover, in any project, is taken out, which can cut a suggestion in two. What is left is
     /// dropped when it holds less than `min_ms` of activity. Nothing is written.
@@ -25,7 +25,7 @@ impl TimeDb {
         opts: &SuggestOptions,
     ) -> Result<Vec<Suggestion>> {
         let spans = self.spans_between(from, to)?;
-        let rules = self.rules()?;
+        let sorter = self.sorter()?;
         let owner = OwnerFilter::Owner(opts.owner.trim().to_string());
         let covered = union(
             self.entries_between(from, to, &owner)?
@@ -33,22 +33,22 @@ impl TimeDb {
                 .filter_map(|e| clip_entry(e, from, to, now))
                 .collect(),
         );
-        Ok(build(&spans, &rules, &covered, from, to, opts))
+        Ok(build(&spans, &sorter, &covered, from, to, opts))
     }
 }
 
-/// A rule-matched part of a period.
+/// A sorted part of a period.
 struct Piece<'a> {
     start: i64,
     end: i64,
     app: &'a str,
 }
 
-/// The suggestions for periods (by start), rules and the owner's covered time (sorted, not
+/// The suggestions for periods (by start), the sorter and the owner's covered time (sorted, not
 /// overlapping).
 pub(crate) fn build(
     spans: &[Span],
-    rules: &[Rule],
+    sorter: &Sorter,
     covered: &[Interval],
     from: i64,
     to: i64,
@@ -60,8 +60,8 @@ pub(crate) fn build(
         let Some((start, end)) = clip(s.start_ts, s.end_ts, from, to) else {
             continue;
         };
-        if let Some(rule) = match_activity(rules, &s.app, &s.app_name, &s.title) {
-            by_project.entry(rule.project_id).or_default().push(Piece {
+        if let Some(project_id) = sorter.project_of(s) {
+            by_project.entry(project_id).or_default().push(Piece {
                 start,
                 end,
                 app: &s.app,

@@ -10,6 +10,7 @@
 //!
 //! All times are Unix milliseconds in UTC. Ranges are half-open: `[from, to)`.
 
+mod assignments;
 mod csv;
 mod days;
 mod db;
@@ -21,6 +22,7 @@ mod projects;
 mod redact;
 mod reports;
 mod rules;
+mod sorter;
 mod spans;
 mod suggest;
 mod tags;
@@ -29,13 +31,14 @@ pub use days::local_day_range;
 pub use db::{SCHEMA_VERSION, TimeDb};
 pub use error::{Error, Result};
 pub use model::{
-    ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, Entry, EntryFilter, EntryPatch,
-    EntryTotal, ImportReport, NewEntry, NewRule, NewSpan, NewTimer, OwnerFilter, Project,
-    ProjectPatch, Rule, RuleField, RulePatch, Span, SuggestOptions, Suggestion, Tag,
+    ActivityGroup, ActivityTotal, Assignment, DayProjectTotal, DayTotal, Entry, EntryFilter,
+    EntryPatch, EntryTotal, ImportReport, NewAssignment, NewEntry, NewRule, NewSpan, NewTimer,
+    OwnerFilter, OwnerTotal, Project, ProjectPatch, RangeDay, RangeTotals, Rule, RuleField,
+    RulePatch, Span, SuggestOptions, Suggestion, Tag,
 };
 pub use projects::PALETTE;
 pub use redact::{REDACT_MERGE_GAP_MS, redact, redact_suggestions, redact_totals};
-pub use rules::{match_activity, match_rule};
+pub use sorter::{Sorted, SortedBy, Sorter};
 pub use tags::MAX_TAG_CHARS;
 
 /// Owner of the person's own time. Every other owner is the name of an agent.

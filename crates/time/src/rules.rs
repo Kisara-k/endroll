@@ -2,16 +2,16 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::EXCLUDED_APP;
 use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 use crate::model::{NewRule, Rule, RuleField, RulePatch};
 use crate::projects;
+use crate::{EXCLUDED_APP, MAX_NAME_CHARS, USER};
 
 /// Longest rule pattern, in characters.
 const MAX_PATTERN_CHARS: usize = 200;
 
-const COLUMNS: &str = "id, project_id, field, pattern, priority, enabled";
+const COLUMNS: &str = "id, project_id, field, pattern, priority, enabled, from_ts, source";
 
 fn field_name(field: RuleField) -> &'static str {
     match field {
@@ -34,6 +34,8 @@ fn row_to_rule(r: &rusqlite::Row) -> rusqlite::Result<Rule> {
         pattern: r.get(3)?,
         priority: r.get(4)?,
         enabled: r.get(5)?,
+        from_ts: r.get(6)?,
+        source: r.get(7)?,
     })
 }
 
@@ -48,6 +50,17 @@ fn clean_pattern(pattern: &str) -> Result<String> {
         ));
     }
     Ok(pattern.to_string())
+}
+
+/// The name of who made a rule or an assignment, trimmed.
+pub(crate) fn clean_source(source: &str) -> Result<String> {
+    let source = source.trim();
+    if source.is_empty() || source.chars().count() > MAX_NAME_CHARS {
+        return invalid(format!(
+            "a name needs 1 to {MAX_NAME_CHARS} characters, to say who made this"
+        ));
+    }
+    Ok(source.to_string())
 }
 
 fn get(conn: &Connection, id: i64) -> Result<Option<Rule>> {
@@ -67,21 +80,36 @@ impl TimeDb {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Create a rule. Its project must exist and its pattern must not be empty.
+    /// Create a rule of the user for all activity. Its project must exist and its pattern must
+    /// not be empty.
     pub fn rule_create(&self, r: &NewRule) -> Result<Rule> {
+        self.rule_create_from(r, None, USER)
+    }
+
+    /// [`TimeDb::rule_create`] with a start time (`None` means always) and the name of who
+    /// makes the rule.
+    pub fn rule_create_from(
+        &self,
+        r: &NewRule,
+        from_ts: Option<i64>,
+        source: &str,
+    ) -> Result<Rule> {
+        let source = clean_source(source)?;
         let pattern = clean_pattern(&r.pattern)?;
         self.write(|c| {
             projects::must_exist(c, Some(r.project_id))?;
             c.prepare_cached(
-                "INSERT INTO rules (project_id, field, pattern, priority, enabled)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO rules (project_id, field, pattern, priority, enabled, from_ts, source)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             )?
             .execute(params![
                 r.project_id,
                 field_name(r.field),
                 pattern,
                 r.priority,
-                r.enabled
+                r.enabled,
+                from_ts,
+                source
             ])?;
             get(c, c.last_insert_rowid())?.ok_or(Error::NotFound)
         })
@@ -108,9 +136,13 @@ impl TimeDb {
             if let Some(enabled) = patch.enabled {
                 r.enabled = enabled;
             }
+            if let Some(from_ts) = patch.from_ts {
+                r.from_ts = from_ts;
+            }
             c.prepare_cached(
                 "UPDATE rules
-                 SET project_id = ?2, field = ?3, pattern = ?4, priority = ?5, enabled = ?6
+                 SET project_id = ?2, field = ?3, pattern = ?4, priority = ?5, enabled = ?6,
+                     from_ts = ?7
                  WHERE id = ?1",
             )?
             .execute(params![
@@ -119,7 +151,8 @@ impl TimeDb {
                 field_name(r.field),
                 r.pattern,
                 r.priority,
-                r.enabled
+                r.enabled,
+                r.from_ts
             ])?;
             Ok(r)
         })
@@ -135,20 +168,15 @@ impl TimeDb {
     }
 }
 
-/// The rule that decides for an activity: the first enabled rule, by priority and then id
-/// (whatever the order of the slice), whose pattern is a substring, ignoring case, of `app` (an
-/// `App` rule) or of `title` (a `Title` rule).
+/// The rule that decides for a period that starts at `start_ts`: the first enabled rule, by
+/// priority and then id (whatever the order of the slice), that applies from then or earlier and
+/// whose pattern is a substring, ignoring case, of the executable or display name (an `App` rule)
+/// or of the title (a `Title` rule). An unnamed period ([`EXCLUDED_APP`]) matches no rule.
 ///
-/// `app` is one name only. Use [`match_activity`] to have `App` rules look at both the
-/// executable name and the display name of a period.
-pub fn match_rule<'a>(rules: &'a [Rule], app: &str, title: &str) -> Option<&'a Rule> {
-    match_activity(rules, app, "", title)
-}
-
-/// Like [`match_rule`], with `App` rules matching the executable name or the display name.
-/// An unnamed period ([`EXCLUDED_APP`]) matches no rule.
-pub fn match_activity<'a>(
+/// Callers outside this crate ask the [`crate::Sorter`], which looks at assignments first.
+pub(crate) fn match_activity<'a>(
     rules: &'a [Rule],
+    start_ts: i64,
     app: &str,
     app_name: &str,
     title: &str,
@@ -164,6 +192,7 @@ pub fn match_activity<'a>(
     rules
         .iter()
         .filter(|r| r.enabled && !r.pattern.is_empty())
+        .filter(|r| r.from_ts.is_none_or(|from| from <= start_ts))
         .filter(|r| {
             let pattern = r.pattern.to_lowercase();
             match r.field {
@@ -172,6 +201,12 @@ pub fn match_activity<'a>(
             }
         })
         .min_by_key(|r| (r.priority, r.id))
+}
+
+/// [`match_activity`] with one application name, for rules without a start time.
+#[cfg(test)]
+fn match_rule<'a>(rules: &'a [Rule], app: &str, title: &str) -> Option<&'a Rule> {
+    match_activity(rules, 0, app, "", title)
 }
 
 #[cfg(test)]
@@ -204,6 +239,8 @@ mod tests {
             pattern: pattern.into(),
             priority,
             enabled,
+            from_ts: None,
+            source: USER.into(),
         }
     }
 
@@ -260,6 +297,7 @@ mod tests {
                     pattern: Some("Review".into()),
                     priority: Some(3),
                     enabled: Some(false),
+                    from_ts: Some(Some(T0)),
                 },
             )
             .unwrap();
@@ -272,6 +310,8 @@ mod tests {
                 pattern: "Review".into(),
                 priority: 3,
                 enabled: false,
+                from_ts: Some(T0),
+                source: USER.into(),
             }
         );
         assert_eq!(db.rules().unwrap(), vec![changed.clone()]);
@@ -294,6 +334,32 @@ mod tests {
         ));
         assert!(db.rule_delete(r.id).unwrap());
         assert!(!db.rule_delete(r.id).unwrap());
+    }
+
+    #[test]
+    fn a_start_time_and_a_maker_are_kept_and_the_start_time_can_be_cleared() {
+        let (_d, db) = open();
+        let p = db.project_create("P", None, T0).unwrap();
+        let new = NewRule {
+            project_id: p.id,
+            field: RuleField::App,
+            pattern: "blender".into(),
+            priority: 0,
+            enabled: true,
+        };
+        let r = db.rule_create_from(&new, Some(T0), " franziska ").unwrap();
+        assert_eq!((r.from_ts, r.source.as_str()), (Some(T0), "franziska"));
+        assert!(db.rule_create_from(&new, None, " ").is_err());
+        // A patch without the key leaves it; `null` clears it.
+        let leave: RulePatch = serde_json::from_str(r#"{"priority":1}"#).unwrap();
+        assert_eq!(db.rule_update(r.id, &leave).unwrap().from_ts, Some(T0));
+        let clear: RulePatch = serde_json::from_str(r#"{"from_ts":null}"#).unwrap();
+        let cleared = db.rule_update(r.id, &clear).unwrap();
+        assert_eq!(
+            (cleared.from_ts, cleared.source.as_str()),
+            (None, "franziska")
+        );
+        assert_eq!(db.rules().unwrap(), vec![cleared]);
     }
 
     #[test]
@@ -337,11 +403,11 @@ mod tests {
         ];
         // An application rule sees the executable name and the display name.
         assert_eq!(
-            match_activity(&rules, "code.exe", "Visual Studio Code", "x").map(|r| r.id),
+            match_activity(&rules, 0, "code.exe", "Visual Studio Code", "x").map(|r| r.id),
             Some(1)
         );
         assert_eq!(
-            match_activity(&rules, "firefox.exe", "Mozilla", "x").map(|r| r.id),
+            match_activity(&rules, 0, "firefox.exe", "Mozilla", "x").map(|r| r.id),
             Some(2)
         );
         // With match_rule there is only the one name.
@@ -356,7 +422,7 @@ mod tests {
         );
         // An application rule does not look at the title, nor a title rule at the application.
         assert_eq!(match_rule(&rules, "notepad.exe", "firefox tips"), None);
-        assert_eq!(match_activity(&rules, "code.exe", "Code", "x"), None);
+        assert_eq!(match_activity(&rules, 0, "code.exe", "Code", "x"), None);
         assert_eq!(
             match_rule(&rules, "notepad.exe", "code.exe crashed").map(|r| r.id),
             Some(4)
@@ -371,7 +437,7 @@ mod tests {
         ];
         assert_eq!(match_rule(&rules, "code.exe", ""), None);
         assert_eq!(
-            match_activity(&rules, EXCLUDED_APP, crate::EXCLUDED_NAME, ""),
+            match_activity(&rules, 0, EXCLUDED_APP, crate::EXCLUDED_NAME, ""),
             None
         );
         assert_eq!(

@@ -5,8 +5,7 @@
 use std::collections::BTreeMap;
 
 use end_time::{
-    ActivityGroup, EXCLUDED_APP, SuggestOptions, USER, match_activity, redact, redact_suggestions,
-    redact_totals,
+    ActivityGroup, EXCLUDED_APP, SuggestOptions, USER, redact, redact_suggestions, redact_totals,
 };
 use serde_json::{Map, Value, json};
 
@@ -39,9 +38,10 @@ pub(super) const ACTIVITY_SUMMARY: Tool = Tool {
     run: activity_summary,
 };
 
-/// Time per rule-assigned project, longest first.
+/// Time per project as the sorter decides, longest first.
 ///
-/// The periods are redacted before the rules are applied, so the time of an application that is
+/// Each period is redacted on its own (merging periods would move the start that assignments and
+/// rule start times look at) before it is sorted, so the time of an application that is
 /// excluded now counts under no project, like the unnamed periods the recorder writes itself.
 /// Titles stay in for the matching whatever the title switch says: the result names only
 /// projects, and without the titles the user's own title rules would silently stop counting.
@@ -51,14 +51,16 @@ fn project_totals(
     excluded: &[String],
 ) -> Result<Vec<(Option<i64>, i64)>, super::ToolError> {
     let db = ctx.db()?;
-    let rules = db.rules()?;
-    let spans = redact(db.spans_between(range.from, range.to)?, true, excluded);
+    let sorter = db.sorter()?;
+    let spans = db
+        .spans_between(range.from, range.to)?
+        .into_iter()
+        .flat_map(|s| redact(vec![s], true, excluded));
     let mut sums: BTreeMap<Option<i64>, i64> = BTreeMap::new();
-    for s in &spans {
+    for s in spans {
         let (start, end) = (s.start_ts.max(range.from), s.end_ts.min(range.to));
         if end > start {
-            let project =
-                match_activity(&rules, &s.app, &s.app_name, &s.title).map(|r| r.project_id);
+            let project = sorter.project_of(&s);
             *sums.entry(project).or_default() += end - start;
         }
     }

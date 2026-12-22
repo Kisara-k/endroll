@@ -86,10 +86,14 @@ export interface Rule {
   /** Lower comes first. */
   priority: number;
   enabled: boolean;
+  /** Applies to periods starting at this time or later; null or absent means always. */
+  from_ts?: number | null;
+  /** Who made it: "user", or the AI or agent that did. */
+  source?: string;
 }
 
-export type NewRule = Omit<Rule, "id">;
-export type RulePatch = Partial<NewRule>;
+export type NewRule = Omit<Rule, "id" | "from_ts" | "source">;
+export type RulePatch = Partial<NewRule> & { from_ts?: number | null };
 
 export type ActivityGroup = "app" | "title" | "project";
 
