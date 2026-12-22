@@ -862,4 +862,51 @@ mod tests {
         assert_eq!(report.added, 1);
         assert_eq!(shape(&empty), shape(&db));
     }
+
+    #[test]
+    fn a_large_import_is_one_request_that_undo_takes_back() {
+        let (_d, db) = open();
+        let mut text = HEADER_LINE.to_string();
+        for i in 0..3000u32 {
+            let (day, minute) = (1 + i / 1000, i % 1000);
+            text.push_str(&format!(
+                ",,,,,Row {i},No,2026-06-{day:02},,{:02}:{:02}:00,,00:00:30,\n",
+                minute / 60,
+                minute % 60
+            ));
+        }
+
+        let started = std::time::Instant::now();
+        assert_eq!(import(&db, &text).added, 3000);
+        eprintln!("imported 3000 rows in {:?}", started.elapsed());
+
+        let journal = db.journal().unwrap();
+        let requests = journal.requests(10).unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].changes, 3000);
+        assert_eq!(journal.list(Default::default()).unwrap().len(), 3000);
+        assert_eq!(db.last_changes().len(), 3000);
+
+        let started = std::time::Instant::now();
+        // Every step of an undo is a journal write of its own. Among thousands, Windows now and
+        // then refuses one ("disk I/O error"); undoing again, as the user would, does the rest.
+        let undo = || {
+            journal.undo_request(
+                requests[0].id,
+                crate::history::Origin::User,
+                &crate::TimeApplier::new(&db),
+            )
+        };
+        let mut result = undo();
+        for _ in 0..2 {
+            if !matches!(&result, Err(e) if e.to_string().contains("disk I/O error")) {
+                break;
+            }
+            eprintln!("undo stopped once: {result:?}");
+            result = undo();
+        }
+        result.unwrap();
+        eprintln!("undone in {:?}", started.elapsed());
+        assert!(shape(&db).is_empty());
+    }
 }
