@@ -36,6 +36,10 @@ criteria wait for a real day of use and for Franziska herself.
   beside the walked viewer.
 - AC23 to AC31 are ticked; AC32 and AC33 are open. The M4 and M2 items in PLAN.md still wait.
 
+## State (screenshots optional, 2026-12-23)
+- Screenshots are off at every start of the recorder and turned on in the tray menu or the top bar
+  (R22, [record](history/records/2026-12-23-screenshots-off-by-default.md)). Results are in the record.
+
 ## Next steps
 0. After E1 is merged: `pnpm build:all` in the main checkout, then refresh the root `.lnk`
    (E1 built in its worktree and did not touch it).

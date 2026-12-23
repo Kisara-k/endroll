@@ -1,5 +1,5 @@
-# Viewer check (AC7): starts the release recorder and viewer with a private home, lets the
-# recorder capture for a few seconds, then reads the real viewer window through the WebView2
+# Viewer check (AC7): starts the release recorder and viewer with a private home, turns
+# screenshots on in the viewer for a few seconds, then reads the real viewer window through the WebView2
 # debugging port. The captures are of whatever is on screen and are deleted afterwards.
 #   powershell -ExecutionPolicy Bypass -File scripts/viewer-check.ps1
 $ErrorActionPreference = 'Stop'
@@ -14,7 +14,7 @@ $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
 
 Start-Process $recorderExe
 try {
-    Start-Sleep -Seconds 14
+    Start-Sleep -Seconds 8
     node (Join-Path $PSScriptRoot 'viewer-probe.mjs') 9333
     $probeExit = $LASTEXITCODE
 }

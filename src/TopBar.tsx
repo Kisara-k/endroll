@@ -38,7 +38,7 @@ function recorderState(status: Status | null, known: boolean) {
     return { text: "Waiting", detail: "The screen is locked or off", kind: "paused", action: "Pause" };
   return {
     text: "Recording",
-    detail: `${formatCount(status.counters.stored)} saved since it started`,
+    detail: status.screenshots_paused ? "Time only" : `${formatCount(status.counters.stored)} saved since it started`,
     kind: "on",
     action: "Pause",
   };
@@ -51,6 +51,8 @@ interface Part {
   kind: string;
   state: string;
   paused: boolean;
+  /** What the button does. */
+  action: string;
 }
 
 /** What each of the two recordings is doing right now. */
@@ -60,13 +62,15 @@ export function recorderParts(status: Status): Part[] {
     {
       id: "screenshots",
       name: "Screenshots",
+      action: status.screenshots_paused ? "Turn on" : "Turn off",
       paused: status.screenshots_paused,
-      kind: status.screenshots_paused || status.suspended ? "paused" : "on",
-      state: status.screenshots_paused ? "paused" : waiting || "running",
+      kind: status.screenshots_paused ? "off" : status.suspended ? "paused" : "on",
+      state: status.screenshots_paused ? "off" : waiting || "running",
     },
     {
       id: "tracking",
       name: "Time tracking",
+      action: status.tracking_paused ? "Resume" : "Pause",
       paused: status.tracking_paused,
       kind: status.tracking_paused ? "paused" : status.tracking ? "on" : status.suspended ? "paused" : "off",
       state: status.tracking_paused ? "paused" : status.tracking ? "running" : waiting || "turned off in the settings",
@@ -108,7 +112,7 @@ export function TopBar(p: Props) {
         {p.status && (
           <div className="recorder-parts" role="group" aria-label="Screenshots and time tracking">
             {recorderParts(p.status).map((part) => {
-              const action = `${part.paused ? "Resume" : "Pause"} ${part.name.toLowerCase()}`;
+              const action = `${part.action} ${part.name.toLowerCase()}`;
               return (
                 <Tooltip key={part.id} label={`${part.name}: ${part.state}. ${action}.`}>
                   <button

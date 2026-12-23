@@ -12,9 +12,9 @@ Lasting behavior only; per-change visual detail belongs in design, plan or tests
 
 ## Objective
 One person wants to know what they did on their Windows computer and where their time went.
-Endroll keeps two connected records of a day: a chronological archive of screenshots taken when
-activity happens (input and window changes; not a video and not an input log), and a record of time
-(which application and window was in front for how long, plus time entries against projects, made
+Endroll keeps two connected records of a day: an optional chronological archive of screenshots
+taken when activity happens while the user has them turned on (input and window changes; not a video
+and not an input log), and a record of time (which application and window was in front for how long, plus time entries against projects, made
 by a timer, by hand or by an agent). Success: the screenshots show the result of each meaningful
 interaction, the time record answers "how long did I spend on what" without manual bookkeeping,
 agents the user trusts can read and manage the time record, the recorder is barely noticeable in
@@ -36,8 +36,9 @@ user, and an interface made for Franziska (records
 ## Users and scenarios
 
 ### S1 (P1): Record activity in the background
-The user starts the application once. A tray icon appears and screenshots are stored as they click,
-type, scroll and switch windows. Independent check: run the recorder, interact, and find matching
+The user starts the application once. A tray icon appears and the windows in front are recorded. For
+something important the user turns screenshots on, and they are stored as they click, type, scroll
+and switch windows. Independent check: turn screenshots on, interact, and find matching
 rows and image files in the archive.
 
 ### S2 (P1): Review a day
@@ -124,7 +125,7 @@ Endroll's AI tasks uses. No model is built in.
 | R19 | P3 | Optional periodic capture while the user is present but not giving input (default 60 s, can be turned off), stopping after 5 minutes without input. | S1 |
 | R20 | P1 | While time tracking is on and the user is present, the recorder records activity periods: which application and window title was in front, from when to when. A period ends when the window or its title changes (a title change inside one window is noticed at the next input), when the user goes idle (no input for the idle threshold, default 3 minutes; the period ends at the last input), on lock, sleep, pause and exit. Time away is never counted. | S4 |
 | R21 | P1 | While an excluded application is in front, its time is recorded as an unnamed "Excluded" period: neither its name nor its window title is stored. | S4 |
-| R22 | P2 | Screenshots and time tracking can each be paused and resumed on their own; Pause in the tray pauses both. | S3, S4 |
+| R22 | P1 | Screenshots are optional: off at every start of the recorder, turned on and off by the user in the tray menu or the viewer, and on only until then or until the recorder ends. Time tracking runs without them. Each can be switched on its own; Pause stops both, and Resume brings screenshots back only when that pause stopped them. R3 to R12 and R19 apply while screenshots are on. | S3, S4 |
 | R23 | P1 | The time record (periods, entries, projects, rules, assignments) is kept apart from the screenshot archive: screenshot retention, deleting screenshots and changing the archive location never remove or hide it. Its format carries a version and is upgraded in place. The history of changes (R48) is a separate file beside it and is equally untouched by screenshot retention. | S4, S5 |
 | R24 | P1 | Projects can be created, renamed, given a color, archived and deleted; deleting a project keeps its entries without a project. | S5 |
 | R25 | P1 | Time entries have a start, an end (none while running), an optional project and description, an owner (the user, or a named agent for the agent's own work) and the name of who created them. A timer is a running entry: starting one stops the same owner's running entry; it keeps running with every window closed and across restarts. Entries can be added for a past period, edited and deleted. An entry never ends before it starts. | S5 |

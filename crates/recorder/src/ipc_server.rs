@@ -208,7 +208,7 @@ mod tests {
         let st = status(Request::Pause, &shared);
         assert!(st.paused && st.screenshots_paused && st.tracking_paused && !st.tracking);
 
-        // Resume undoes whatever was paused, also a single one.
+        // Resume undoes that pause, and also a pause of time tracking alone.
         let st = status(Request::Resume, &shared);
         assert!(!st.paused && !st.screenshots_paused && !st.tracking_paused && st.tracking);
         status(Request::PauseTracking, &shared);

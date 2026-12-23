@@ -27,7 +27,7 @@ The first start shows a tray icon and opens the viewer. Development run with hot
 - **Tray icon**: click to open the viewer (configurable); middle-click starts or pauses the
   countdown; right-click for the menu: the countdown (start, pause, reset, add time, presets,
   which one the icon shows), the time-entry timer (start, stop, continue a recent entry), Open
-  viewer, Pause or Resume recording, Exit. The icon shows a red dot while recording and a pause
+  viewer, Pause or Resume recording, Take screenshots, Exit. The icon shows a red dot while recording and a pause
   mark while paused; while a countdown runs, is paused or has finished it shows that countdown.
 - **Timers**: any number of named countdowns with repeat and "keep counting after zero", quick-start
   presets, and a notification with sound at zero. A running countdown survives a restart; one that
@@ -49,7 +49,9 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   day's activity (applications and windows in front, gaps while you were away) and your entries
   share one time axis. Suggestions turn activity that your rules assign to a project into entries
   when you accept them. From any period you can jump to its screenshots.
-- **Screenshots**: pick a day on the left, scroll the timeline, click a screenshot for full
+- **Screenshots** are off at every start; Endroll then records only which window is in front. Turn
+  them on with Take screenshots in the tray menu or the Screenshots button in the top bar; they run
+  until you turn them off or the recorder restarts. To review them: pick a day on the left, scroll the timeline, click a screenshot for full
   resolution. In the full view: arrow keys step, `Home` and `End` jump, `Z` toggles 100%, `Delete`
   removes, `Esc` closes. Filter by application, text in the window title, or time of day.
 - **Reports**: totals per project and per day from your entries, and per application from

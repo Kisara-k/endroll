@@ -46,6 +46,8 @@ pub fn run(background: bool) {
     let (tx, rx) = channel();
     let (track_tx, track_rx) = channel();
     let shared = Arc::new(Shared::new(Settings::load(), tx, track_tx));
+    // Every start is time tracking only: screenshots run when the user turns them on.
+    shared.set_screenshots_paused(true);
     let queue = Arc::new(Queue::new(QUEUE_CAPACITY));
 
     // The countdowns are loaded before the pipe thread exists, so no request ever sees them

@@ -41,7 +41,7 @@ tracker thread   owns the Tracker (pure state machine) and the time database con
                    foreground window itself only on a foreground change and, while screenshots
                    are paused, shortly after input; sleeps on its channel, with a timeout only
                    while a period is open (the idle deadline or that delayed read)
-ipc thread       blocking named-pipe server: status, pause and resume (both, screenshots only,
+ipc thread       blocking named-pipe server: status, pause and resume (all, screenshots only,
                    tracking only), reload, open viewer, exit, countdown changes, the answer to
                    time away
 ```

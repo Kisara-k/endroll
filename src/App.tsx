@@ -467,7 +467,9 @@ export default function App() {
               <div className="empty">
                 <h2>Nothing recorded yet</h2>
                 <p>
-                  {status
+                  {status?.screenshots_paused
+                    ? "Screenshots are off. Turn them on in the top bar or the tray menu when you want a visual record; they stay on until you turn them off or Endroll restarts."
+                    : status
                     ? "Screenshots appear here as you click, type, scroll and switch windows."
                     : "Start recording, then use your computer as usual. Screenshots appear here."}
                 </p>

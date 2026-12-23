@@ -287,6 +287,12 @@ fn main() {
         let _ = child.kill();
         std::process::exit(1);
     }
+    c.check(
+        "screenshots are off at the start, time tracking is not",
+        status().is_some_and(|s| s.screenshots_paused && !s.tracking_paused),
+        "",
+    );
+    let _ = ipc::send(Request::ResumeScreenshots);
 
     let mut saved = POINT { x: 0, y: 0 };
     unsafe { GetCursorPos(&mut saved) };

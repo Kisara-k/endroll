@@ -87,6 +87,8 @@ pub fn bump(counter: &AtomicU64) {
 #[derive(Clone, Copy)]
 struct Flags {
     screenshots_paused: bool,
+    /// Screenshots were on when everything was paused, so Resume turns them on again.
+    screenshots_return: bool,
     tracking_paused: bool,
     suspended: u32,
 }
@@ -162,6 +164,7 @@ impl Shared {
         Self {
             flags: Mutex::new(Flags {
                 screenshots_paused: false,
+                screenshots_return: false,
                 tracking_paused: false,
                 suspended: 0,
             }),
@@ -290,20 +293,32 @@ impl Shared {
         self.suspended.load(Ordering::Relaxed)
     }
 
-    /// Pause or resume screenshots and time tracking together.
+    /// Pause everything, or resume time tracking. Resuming brings screenshots back only when
+    /// this pause stopped them: screenshots that were off stay off.
     pub fn set_paused(&self, paused: bool) {
         self.change(|f| {
-            f.screenshots_paused = paused;
+            if paused {
+                f.screenshots_return |= !f.screenshots_paused;
+                f.screenshots_paused = true;
+            } else if std::mem::take(&mut f.screenshots_return) {
+                f.screenshots_paused = false;
+            }
             f.tracking_paused = paused;
         });
     }
 
     pub fn set_screenshots_paused(&self, paused: bool) {
-        self.change(|f| f.screenshots_paused = paused);
+        self.change(|f| {
+            f.screenshots_paused = paused;
+            f.screenshots_return = false;
+        });
     }
 
     pub fn set_tracking_paused(&self, paused: bool) {
-        self.change(|f| f.tracking_paused = paused);
+        self.change(|f| {
+            f.tracking_paused = paused;
+            f.screenshots_return = false;
+        });
     }
 
     pub fn set_suspended(&self, reason: u32, on: bool) {
@@ -634,13 +649,45 @@ mod tests {
         let st = s.status();
         assert!(!st.screenshots_paused && st.tracking_paused && !st.paused && !st.tracking);
 
-        // Pausing the other one too makes it "paused"; Resume undoes both.
+        // Turning the other one off too makes it "paused"; Resume leaves screenshots off.
         s.set_screenshots_paused(true);
         assert!(s.is_paused() && s.status().paused && !s.is_recording());
         s.set_paused(false);
-        assert!(s.is_active() && s.tracking_active() && !s.status().paused);
+        assert!(!s.is_active() && s.tracking_active() && !s.status().paused);
         let sent: Vec<TrackMsg> = track.try_iter().collect();
         assert!(matches!(sent.last(), Some(TrackMsg::Activated(_))));
+    }
+
+    #[test]
+    fn resume_brings_screenshots_back_only_when_the_pause_stopped_them() {
+        let (s, _rx, _track) = testutil::shared(Settings::default());
+        // On, paused (twice), resumed: on again.
+        s.set_paused(true);
+        s.set_paused(true);
+        s.set_paused(false);
+        assert!(s.is_active() && s.tracking_active());
+
+        // Off, paused, resumed: still off. Unlocking does not turn them on either.
+        s.set_screenshots_paused(true);
+        s.set_paused(true);
+        s.set_paused(false);
+        s.set_suspended(SUSPEND_LOCKED, true);
+        s.set_suspended(SUSPEND_LOCKED, false);
+        assert!(!s.is_active() && s.tracking_active());
+
+        // Turned off during the pause: Resume respects that.
+        s.set_screenshots_paused(false);
+        s.set_paused(true);
+        s.set_screenshots_paused(true);
+        s.set_paused(false);
+        assert!(!s.is_active() && s.tracking_active());
+
+        // Tracking resumed on its own ends the pause: a later Resume turns nothing on.
+        s.set_screenshots_paused(false);
+        s.set_paused(true);
+        s.set_tracking_paused(false);
+        s.set_paused(false);
+        assert!(!s.is_active() && s.tracking_active());
     }
 
     #[test]

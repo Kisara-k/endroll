@@ -636,7 +636,8 @@ pub(super) fn offered() -> Vec<protocol::Entry> {
         offer(
             "recorder",
             "Pauses or resumes recording: pause, resume, pause_screenshots, resume_screenshots, \
-             pause_tracking or resume_tracking.",
+             pause_tracking or resume_tracking. Screenshots are off at every start of the \
+             recorder: resume_screenshots turns them on, and resume alone does not.",
             json!({ "command": s() }),
             &["command"],
         ),

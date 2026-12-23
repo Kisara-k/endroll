@@ -1,6 +1,6 @@
 # Idle cost check (AC8): CPU time used over an interval, memory, and loaded graphics modules
-# of the release recorder. Uses a private home with periodic capture turned off. Input during
-# the interval causes captures, so leave the machine alone or read the capture count.
+# of the release recorder. Uses a private home. Measures the default state: time tracking on,
+# screenshots off, so the capture count should be 0.
 #   powershell -ExecutionPolicy Bypass -File scripts/idle-check.ps1 [-Seconds 60] [-Paused]
 param([int]$Seconds = 60, [switch]$Paused)
 $ErrorActionPreference = 'Stop'

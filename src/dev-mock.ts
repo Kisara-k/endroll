@@ -104,7 +104,7 @@ let status: Status | null = params.has("stopped")
       pid: 4242,
       version: "0.1.0",
       paused: false,
-      screenshots_paused: false,
+      screenshots_paused: true,
       tracking_paused: false,
       tracking: true,
       suspended: false,
@@ -159,7 +159,8 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
       if (status) {
         const [verb, part] = (args!.command as string).split("_");
         if (verb === "pause" || verb === "resume") {
-          if (part !== "tracking") status.screenshots_paused = verb === "pause";
+          // Resume without a part leaves screenshots as they are, close enough for sample data.
+          if (part === "screenshots" || (!part && verb === "pause")) status.screenshots_paused = verb === "pause";
           if (part !== "screenshots") status.tracking_paused = verb === "pause";
           status.paused = status.screenshots_paused && status.tracking_paused;
           status.tracking = settings.track_activity && !status.tracking_paused;
@@ -169,7 +170,7 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
       return currentStatus();
     case "start_recorder":
       status = {
-        pid: 1, version: "0.1.0", paused: false, screenshots_paused: false, tracking_paused: false,
+        pid: 1, version: "0.1.0", paused: false, screenshots_paused: true, tracking_paused: false,
         tracking: true, suspended: false, started_ts: Date.now(),
         archive_dir: "", counters: Object.fromEntries(
           ["captured","stored","duplicates","dropped","excluded","errors","clicks","drags","wheel","touchpad_scrolls","touchpad_reports","typing_keys","action_keys","shortcuts","window_changes","spans"].map((k) => [k, 0]),

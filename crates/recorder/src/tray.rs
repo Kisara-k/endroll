@@ -250,7 +250,7 @@ fn small_icon_size() -> u32 {
 // ----- text -----------------------------------------------------------------------------------
 
 /// The state in words, for the tooltip and the first menu line. When only one of screenshots
-/// and time tracking is paused, it says which.
+/// and time tracking runs, it says which.
 fn state_text(screenshots_paused: bool, tracking_paused: bool, suspended: u32) -> &'static str {
     if screenshots_paused && tracking_paused {
         "Endroll: paused"
@@ -259,7 +259,7 @@ fn state_text(screenshots_paused: bool, tracking_paused: bool, suspended: u32) -
     } else if suspended != 0 {
         "Endroll: waiting (display off)"
     } else if screenshots_paused {
-        "Endroll: tracking time, screenshots paused"
+        "Endroll: tracking time, screenshots off"
     } else if tracking_paused {
         "Endroll: taking screenshots, time tracking paused"
     } else {
@@ -365,6 +365,7 @@ fn away_text(away: &Away) -> (String, String) {
 enum MenuAction {
     Open,
     ToggleRecording,
+    ToggleScreenshots,
     Exit,
     Countdown(TimerCommand),
     Preset(usize),
@@ -388,6 +389,7 @@ impl MenuAction {
             MenuAction::ToggleRecording => 2,
             MenuAction::Exit => 3,
             MenuAction::TimerToggle => 4,
+            MenuAction::ToggleScreenshots => 5,
             MenuAction::Continue(i) => CONTINUE_BASE + i,
             MenuAction::Countdown(TimerCommand::Start) => 10,
             MenuAction::Countdown(TimerCommand::Pause) => 11,
@@ -413,6 +415,7 @@ impl MenuAction {
             2 => MenuAction::ToggleRecording,
             3 => MenuAction::Exit,
             4 => MenuAction::TimerToggle,
+            5 => MenuAction::ToggleScreenshots,
             i if (CONTINUE_BASE..CONTINUE_BASE + crate::timer::RECENT_LIMIT).contains(&i) => {
                 MenuAction::Continue(i - CONTINUE_BASE)
             }
@@ -470,8 +473,10 @@ struct MenuInput<'a> {
     shown: Option<&'a Shown>,
     views: &'a [CountdownView],
     presets: &'a [Preset],
-    /// Screenshots or time tracking are paused: the toggle offers Resume.
+    /// Time tracking is paused: the toggle offers Resume.
     paused: bool,
+    /// Screenshots are turned on.
+    screenshots: bool,
     /// The user's time-entry timer; `None` when the time record could not be read.
     timer: Option<&'a TimerInfo>,
     now_ts: i64,
@@ -597,6 +602,11 @@ fn menu_model(input: &MenuInput) -> Vec<Item> {
         },
         MenuAction::ToggleRecording,
     ));
+    m.push(Item::Action {
+        label: "Take screenshots".into(),
+        action: MenuAction::ToggleScreenshots,
+        checked: input.screenshots,
+    });
     m.push(Item::Separator);
     m.push(Item::action("Exit", MenuAction::Exit));
     m
@@ -641,12 +651,6 @@ unsafe fn realize(items: &[Item]) -> HMENU {
     }
 }
 
-fn anything_paused(shared: &Shared) -> bool {
-    // Pause and Resume in the tray act on screenshots and time tracking together: Resume is
-    // offered as soon as either is paused.
-    shared.is_screenshots_paused() || shared.is_tracking_paused()
-}
-
 fn show_menu(hwnd: HWND, tray: &Tray) {
     let shared = &tray.shared;
     let settings = shared.settings();
@@ -654,7 +658,9 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         let host = shared.host();
         (host.shown(), host.views())
     };
-    let paused = anything_paused(shared);
+    // Screenshots being off is the normal state, so time tracking alone decides what is offered.
+    let paused = shared.is_tracking_paused();
+    let screenshots = !shared.is_screenshots_paused();
     // The time record is read for this one menu; a failure only leaves the timer lines out.
     let db = crate::timer::open().map_err(|e| log(&e)).ok();
     let timer = db
@@ -666,6 +672,7 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         views: &views,
         presets: &settings.countdown.presets,
         paused,
+        screenshots,
         timer: timer.as_ref(),
         now_ts: end_core::now_ms(),
     });
@@ -696,6 +703,7 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
     match action {
         MenuAction::Open => open_viewer_or_tell(hwnd),
         MenuAction::ToggleRecording => shared.set_paused(!paused),
+        MenuAction::ToggleScreenshots => shared.set_screenshots_paused(screenshots),
         MenuAction::Exit => {
             // SAFETY: destroying our own window ends the message loop and the recorder.
             unsafe { DestroyWindow(hwnd) };
@@ -1287,7 +1295,7 @@ mod tests {
         assert_eq!(state_text(true, true, 0), "Endroll: paused");
         assert_eq!(
             state_text(true, false, 0),
-            "Endroll: tracking time, screenshots paused"
+            "Endroll: tracking time, screenshots off"
         );
         assert_eq!(
             state_text(false, true, 0),
@@ -1510,6 +1518,7 @@ mod tests {
             views,
             presets: &presets,
             paused,
+            screenshots: false,
             timer: None,
             now_ts: 0,
         })
@@ -1533,6 +1542,7 @@ mod tests {
             views: &[],
             presets: &[],
             paused: false,
+            screenshots: false,
             timer: Some(&timer),
             now_ts: 2_520_000,
         });
@@ -1548,6 +1558,7 @@ mod tests {
             views: &[],
             presets: &[],
             paused: false,
+            screenshots: false,
             timer: Some(&idle),
             now_ts: 0,
         });
@@ -1572,6 +1583,7 @@ mod tests {
                 "-",
                 "Open viewer",
                 "Pause recording",
+                "Take screenshots",
                 "-",
                 "Exit"
             ]
@@ -1631,6 +1643,7 @@ mod tests {
             views: &[],
             presets: &[],
             paused: false,
+            screenshots: false,
             timer: None,
             now_ts: 0,
         });
@@ -1724,14 +1737,25 @@ mod tests {
     }
 
     #[test]
-    fn tray_toggle_resumes_both_as_soon_as_either_is_paused() {
-        let (shared, _rx, _track) = crate::shared::testutil::shared(end_core::Settings::default());
-        assert!(!anything_paused(&shared));
-        shared.set_tracking_paused(true);
-        assert!(anything_paused(&shared));
-        shared.set_paused(!anything_paused(&shared));
-        assert!(!shared.is_screenshots_paused() && !shared.is_tracking_paused());
-        shared.set_paused(!anything_paused(&shared));
-        assert!(shared.is_paused());
+    fn tray_menu_ticks_take_screenshots_only_while_they_are_on() {
+        for screenshots in [false, true] {
+            let menu = menu_model(&MenuInput {
+                state: "Endroll: recording",
+                shown: None,
+                views: &[],
+                presets: &[],
+                paused: false,
+                screenshots,
+                timer: None,
+                now_ts: 0,
+            });
+            assert!(menu.contains(&Item::Action {
+                label: "Take screenshots".into(),
+                action: MenuAction::ToggleScreenshots,
+                checked: screenshots,
+            }));
+        }
+        let action = MenuAction::ToggleScreenshots;
+        assert_eq!(MenuAction::from_id(action.id()), Some(action));
     }
 }

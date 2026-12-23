@@ -37,6 +37,12 @@ const result = await evaluate(`(async () => {
   const text = (sel) => document.querySelector(sel)?.textContent?.trim() ?? null;
   const out = {};
   await sleep(1500);
+  // Screenshots are off at the start; turn them on here so there are some to look at.
+  const shots = () => document.querySelector('.recorder [data-part="screenshots"]');
+  out.screenshotsAtStart = shots()?.dataset.state ?? null;
+  shots()?.click();
+  await sleep(6000);
+  out.screenshotsTurnedOn = shots()?.dataset.state ?? null;
   // The viewer opens on Time: read that screen first, then switch to Screenshots.
   const view = (name) => document.querySelector('.segmented button[data-view="' + name + '"]');
   view("time")?.click();
@@ -141,6 +147,9 @@ ws.close();
 // The countdown and tag steps are checked here; the rest of the output is read by a person.
 const failures = [];
 const expect = (ok, what) => ok || failures.push(what);
+expect(result.screenshotsAtStart === "off", "screenshots are not off at the start");
+expect(result.screenshotsTurnedOn === "on", "the top bar did not turn screenshots on");
+expect(result.thumbs > 0, "no screenshot appeared after turning them on");
 expect(result.time.timerTags?.includes("probe"), "the timer's tag field did not take a tag");
 expect(result.time.taggedRows === 1, "the stopped entry does not show its tag");
 expect(result.time.continuedRunning === "true", "Continue did not start a running entry");
