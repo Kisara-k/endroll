@@ -57,7 +57,7 @@ export function NumberField({ value, onChange, optional, placeholder, min, max, 
   return (
     <span className={`stepper${buttons ? '' : ' no-buttons'}${unit ? ' has-unit' : ''} ${className}`.trimEnd()}
       style={{ '--stepper-unit': unit ? `${unit.length}ch` : undefined, ...style } as CSSProperties}>
-      <input {...aria} id={id} className="input" type="text" inputMode="numeric" autoComplete="off" role="spinbutton"
+      <input {...aria} id={id} className="input" type="text" inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" role="spinbutton"
         disabled={disabled} value={draft ?? (value === null ? '' : String(value))} placeholder={placeholder} aria-valuenow={value ?? undefined} aria-valuemin={min} aria-valuemax={max}
         onChange={(event) => {
           const text = event.target.value.replace(decimals ? /[^\d.,-]/g : /[^\d-]/g, '')

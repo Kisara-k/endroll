@@ -67,7 +67,7 @@ export interface AppearanceSnapshot {
   error: string | null
   /** The mode shown now, with "system" resolved. */
   mode: 'light' | 'dark'
-  /** Version of the stylesheet on the page. A canvas or 3D view reads its colors again when this changes. */
+  /** Which stylesheet is on the page, under which system settings. A canvas or 3D view reads its colors again when this changes. */
   applied: string | null
 }
 
@@ -104,6 +104,9 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
   const listeners = new Set<() => void>()
   const previewed = new Set<string>()
 
+  const queries = ['(prefers-color-scheme: dark)', '(prefers-contrast: more)', '(prefers-reduced-transparency: reduce)', '(forced-colors: active)']
+    .map((query) => window.matchMedia(query))
+
   const publish = (next: Partial<AppearanceSnapshot>) => {
     snapshot = { ...snapshot, ...next }
     listeners.forEach((listener) => listener())
@@ -115,6 +118,12 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
     const mode = getComputedStyle(root).getPropertyValue('--t-mode').trim() === 'light' ? 'light' : 'dark'
     if (root.dataset.theme !== mode) root.dataset.theme = mode
     if (snapshot.mode !== mode) publish({ mode })
+  }
+
+  /** The stylesheet answers to the system's settings too, so its version alone does not say what is shown. */
+  const publishApplied = () => {
+    const applied = shown && [shown, ...queries.map((query) => Number(query.matches))].join(' ')
+    if (snapshot.applied !== applied) publish({ applied })
   }
 
   const styleElement = () => document.getElementById(scope ? `${LINK_ID}-${scope}` : LINK_ID)
@@ -144,7 +153,7 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
       }
       clearPreview()
       syncMode()
-      if (snapshot.applied !== next.version) publish({ applied: next.version })
+      publishApplied()
     } catch { /* server restarting: the next version event or focus retries */ }
   }
 
@@ -174,9 +183,11 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
     }
   }
 
-  const queries = ['(prefers-color-scheme: dark)', '(prefers-contrast: more)', '(prefers-reduced-transparency: reduce)', '(forced-colors: active)']
-    .map((query) => window.matchMedia(query))
-  queries.forEach((query) => query.addEventListener('change', syncMode))
+  const onSystem = () => {
+    syncMode()
+    publishApplied()
+  }
+  queries.forEach((query) => query.addEventListener('change', onSystem))
   const onFocus = () => void refresh()
   window.addEventListener('focus', onFocus)
   const stopEvents = backend.onVersion?.((version) => {
@@ -219,7 +230,7 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
       }
     },
     stop() {
-      queries.forEach((query) => query.removeEventListener('change', syncMode))
+      queries.forEach((query) => query.removeEventListener('change', onSystem))
       window.removeEventListener('focus', onFocus)
       stopEvents?.()
       if (scope) styleElement()?.remove()

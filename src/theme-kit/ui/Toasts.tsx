@@ -8,7 +8,7 @@ const ICONS = { success: Check, info: Info, error: AlertTriangle }
 export function Toasts() {
   const shown = useSyncExternalStore(subscribeToasts, currentToasts)
   const stack = useRef<HTMLDivElement>(null)
-  const newest = shown.at(-1)?.id
+  const newest = shown[shown.length - 1]?.id
   // The top layer, above an open modal dialog. What opened last is on top, so under a dialog that opened
   // after the stack, the stack opens again; otherwise it stays, as opening replays every toast's entrance.
   useLayoutEffect(() => {

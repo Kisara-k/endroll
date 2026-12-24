@@ -7,7 +7,7 @@
     }
   },
   "theme-kit": {
-    "version": "5.0.0",
+    "version": "5.0.1",
     "parts": {
       "rust": "crates/theme-kit",
       "web": "src/theme-kit"
