@@ -51,3 +51,5 @@ tmp/
 # Rust build output and the local shortcut to the release build
 target/
 *.lnk
+# Demo pictures and videos, made by `pnpm demo`
+/demo/

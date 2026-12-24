@@ -21,7 +21,8 @@ target\release\endroll.exe
 ```
 
 The first start shows a tray icon and opens the viewer. Development run with hot reload:
-`pnpm app:dev`.
+`pnpm app:dev`. Pictures and videos of how it works, on made-up data: `pnpm demo`, then open
+`demo/index.html`.
 
 ## Using it
 - **Tray icon**: click to open the viewer (configurable); middle-click starts or pauses the

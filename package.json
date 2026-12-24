@@ -9,6 +9,7 @@
     "tauri": "tauri",
     "app:dev": "cargo build -p end-recorder && tauri dev",
     "build:all": "tauri build --no-bundle && cargo build --release -p end-recorder -p end-cli",
+    "demo": "node scripts/demo.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "rust:test": "cargo test --workspace -q",
