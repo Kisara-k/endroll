@@ -84,6 +84,9 @@ The window is created in code, not in `tauri.conf.json`. A normal start creates 
 creates none, and `open` on the connection or a second normal start creates it. Closing destroys it,
 with its WebView2 processes. The process then ends, unless a request is working or it was started
 with `--background`; then it ends after ten minutes without a window, a call or a running request.
+`endroll-viewer.exe --quit` closes the window of a running viewer and ends it, after the running
+request if there is one; without a running viewer it ends at once, starting nothing. The recorder is
+not affected.
 The connection's registration is cleared on exit.
 
 Inside the viewer, everything goes through one `engine` (settings, the two stores, the history, the

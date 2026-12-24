@@ -9,6 +9,7 @@ mod lifecycle;
 mod link;
 mod requests;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -34,6 +35,14 @@ impl EventSink for WindowEvents {
 #[derive(Default)]
 struct WindowLock(Mutex<()>);
 
+/// Set by `--quit`: the process ends once no work is running. Showing a window takes it back.
+#[derive(Default)]
+struct Quitting(AtomicBool);
+
+fn is_quitting(app: &AppHandle) -> bool {
+    app.state::<Quitting>().0.load(Ordering::SeqCst)
+}
+
 fn create_window(app: &AppHandle) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title("Endroll")
@@ -47,6 +56,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<()> {
 /// handler deadlocks on Windows, so this runs on its own thread.
 fn show_window(app: &AppHandle) {
     let app = app.clone();
+    app.state::<Quitting>().0.store(false, Ordering::SeqCst);
     // A window is wanted: a process near its idle limit must not end now.
     if let Some(engine) = app.try_state::<Engine>() {
         engine.touch();
@@ -70,7 +80,19 @@ fn show_window(app: &AppHandle) {
     });
 }
 
-/// Ends a viewer that has had no window and no work for `limit`.
+/// Closes the window and ends the viewer, or leaves the end to `exit_when_idle` while work runs.
+fn quit(app: &AppHandle) {
+    app.state::<Quitting>().0.store(true, Ordering::SeqCst);
+    let working = app.try_state::<Engine>().is_some_and(|e| e.is_working());
+    match app.get_webview_window(MAIN) {
+        // The last window closing ends the process, see `ExitRequested`.
+        Some(window) if window.close().is_ok() => {}
+        _ if working => {}
+        _ => app.exit(0),
+    }
+}
+
+/// Ends a viewer that has had no window and no work for `limit`, or at once when it was told to quit.
 fn exit_when_idle(app: AppHandle, engine: Engine, limit: Duration) {
     let pause = (limit / 4).clamp(Duration::from_millis(100), Duration::from_secs(15));
     std::thread::spawn(move || {
@@ -80,6 +102,11 @@ fn exit_when_idle(app: AppHandle, engine: Engine, limit: Duration) {
             if window {
                 engine.touch();
             }
+            let limit = if is_quitting(&app) {
+                Duration::ZERO
+            } else {
+                limit
+            };
             if lifecycle::idle_expired(window, engine.is_working(), engine.idle_for(), limit) {
                 app.exit(0);
                 return;
@@ -110,16 +137,19 @@ pub fn run() {
     }
     let background = !lifecycle::shows_window(std::env::args_os());
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // A second start (tray "Open viewer") shows the window; one made for Franziska
             // does not.
-            if lifecycle::shows_window(&args) {
+            if lifecycle::asks_to_quit(&args) {
+                quit(app);
+            } else if lifecycle::shows_window(&args) {
                 show_window(app);
             }
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(WindowLock::default())
+        .manage(Quitting::default())
         .setup(move |app| {
             let events = Arc::new(WindowEvents(app.handle().clone()));
             let engine = Engine::new(
@@ -246,24 +276,29 @@ pub fn run() {
             commands::sort::sort_decide,
         ])
         .build(tauri::generate_context!())
-        .expect("error while running the viewer")
-        .run(move |app, event| match event {
-            // The last window closed; `code` is set when the program itself asks to end.
-            RunEvent::ExitRequested {
-                code: None, api, ..
-            } => {
-                let engine = app.state::<Engine>();
-                if lifecycle::stays_after_close(background, engine.is_working()) {
-                    engine.touch();
-                    api.prevent_exit();
-                }
+        .expect("error while running the viewer");
+    // A running viewer has taken the arguments and ended this process during `build`. Here there is
+    // none; the setup comes only with `run`.
+    if lifecycle::asks_to_quit(std::env::args_os()) {
+        return;
+    }
+    app.run(move |app, event| match event {
+        // The last window closed; `code` is set when the program itself asks to end.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => {
+            let engine = app.state::<Engine>();
+            if lifecycle::stays_after_close(background && !is_quitting(app), engine.is_working()) {
+                engine.touch();
+                api.prevent_exit();
             }
-            RunEvent::Exit => {
-                // Clears the registration, so Franziska knows Endroll is closed.
-                if let Some(link) = app.try_state::<Arc<Link>>() {
-                    tauri::async_runtime::block_on(link.close());
-                }
+        }
+        RunEvent::Exit => {
+            // Clears the registration, so Franziska knows Endroll is closed.
+            if let Some(link) = app.try_state::<Arc<Link>>() {
+                tauri::async_runtime::block_on(link.close());
             }
-            _ => {}
-        });
+        }
+        _ => {}
+    });
 }

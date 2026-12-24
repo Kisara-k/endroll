@@ -2,7 +2,8 @@
 //!
 //! A normal start shows a window; `--background` starts none, and no WebView with it. Closing the
 //! window destroys it. The process then ends, unless it was started for Franziska or work is
-//! running; in those cases it stays without a window and ends after [`IDLE_EXIT`] without one.
+//! running; in those cases it stays without a window and ends after [`IDLE_EXIT`] without one. `--quit` closes the
+//! window of a running viewer and ends it, as soon as no work is running.
 
 use std::ffi::OsStr;
 use std::time::Duration;
@@ -12,10 +13,16 @@ pub const IDLE_EXIT: Duration = Duration::from_secs(10 * 60);
 /// Shortens [`IDLE_EXIT`] for the check scripts; read only when `ENDROLL_HOME` is set.
 const IDLE_ENV: &str = "ENDROLL_IDLE_EXIT_MS";
 const BACKGROUND: &str = "--background";
+const QUIT: &str = "--quit";
 
 /// Whether a launch with these arguments shows a window.
 pub fn shows_window<S: AsRef<OsStr>>(args: impl IntoIterator<Item = S>) -> bool {
     !args.into_iter().any(|a| a.as_ref() == BACKGROUND)
+}
+
+/// Whether a launch with these arguments asks the running viewer to end.
+pub fn asks_to_quit<S: AsRef<OsStr>>(args: impl IntoIterator<Item = S>) -> bool {
+    args.into_iter().any(|a| a.as_ref() == QUIT)
 }
 
 /// Whether the process stays when its window closes.
@@ -52,6 +59,18 @@ mod tests {
         assert!(shows_window(["endroll-viewer.exe"]));
         assert!(shows_window(Vec::<&str>::new()));
         assert!(!shows_window(["endroll-viewer.exe", "--background"]));
+    }
+
+    #[test]
+    fn only_the_quit_flag_asks_to_quit() {
+        assert!(asks_to_quit(["endroll-viewer.exe", "--quit"]));
+        assert!(asks_to_quit([
+            "endroll-viewer.exe",
+            "--background",
+            "--quit"
+        ]));
+        assert!(!asks_to_quit(["endroll-viewer.exe", "--background"]));
+        assert!(!asks_to_quit(Vec::<&str>::new()));
     }
 
     #[test]

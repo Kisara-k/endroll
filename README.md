@@ -67,7 +67,8 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   read window titles), start with Windows. Changes apply immediately.
 - Closing the viewer does not stop recording, and a running timer keeps running.
 - **Command line**: `endroll.exe --background` starts without opening the viewer; `--pause`,
-  `--resume` and `--exit` control the running recorder.
+  `--resume` and `--exit` control the running recorder. `endroll-viewer.exe --quit` closes only the
+  viewer.
 
 ## AI, history and Franziska
 Models are chosen on the Models page in the settings: presets over Claude (the Claude Code program
