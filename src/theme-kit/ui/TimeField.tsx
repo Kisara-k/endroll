@@ -22,11 +22,18 @@ export function TimeField({ value, onChange, step = 5, id, disabled, ...aria }: 
   const commit = () => { if (draft === null) return; if (!draft.trim()) save(''); else if (time !== undefined) save(format(time)) }
   return (
     <input {...aria} id={id} className="input time" autoComplete="off" spellCheck={false} placeholder="HH:MM" disabled={disabled}
-      value={text} aria-invalid={!!text.trim() && time === undefined} onChange={(event) => setDraft(event.target.value)} onBlur={commit}
+      value={text} aria-invalid={!!text.trim() && time === undefined}
+      onChange={(event) => {
+        // A complete time counts at once, so a Save button beside it wakes up while typing.
+        const next = event.target.value
+        const complete = /^\s*(\d{1,2}:\d{2}|\d{4})\s*$/.test(next) ? parseTime(next) : undefined
+        setDraft(next)
+        if (complete !== undefined && format(complete) !== value) onChange(format(complete))
+      }} onBlur={commit}
       onKeyDown={(event) => {
         const by = { ArrowUp: step, ArrowDown: -step, PageUp: 60, PageDown: -60 }[event.key]
         if (by) { event.preventDefault(); save(format(((time ?? 0) + by + 1440) % 1440)) }
-        else if (event.key === 'Enter') commit()
+        else if (event.key === 'Enter') { if (draft !== null && draft !== value) event.preventDefault(); commit() } // first Enter takes the text, the next one submits
         else if (event.key === 'Escape' && draft !== null) { event.stopPropagation(); setDraft(null) }
       }} />
   )

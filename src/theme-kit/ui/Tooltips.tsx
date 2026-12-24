@@ -49,7 +49,10 @@ export function Tooltips() {
         active.removeAttribute('title')
       }
       if (!visible) return
-      const text = (active.getAttribute('data-tooltip') ?? title)?.trim()
+      // Not over the menu, list or calendar its own trigger has opened.
+      const open = active.getAttribute('aria-expanded') === 'true'
+        || (active instanceof HTMLButtonElement && !!active.popoverTargetElement?.matches(':popover-open'))
+      const text = open ? '' : (active.getAttribute('data-tooltip') ?? title)?.trim()
       setTarget(text ? { anchor: active, text, instant } : null)
     }
     const watcher = new MutationObserver(sync)
@@ -75,7 +78,7 @@ export function Tooltips() {
       release()
       if (!next || next === dismissed) return
       active = next
-      watcher.observe(next, { attributes: true, attributeFilter: ['data-tooltip', 'title'] })
+      watcher.observe(next, { attributes: true, attributeFilter: ['data-tooltip', 'title', 'aria-expanded'] })
       sync()
       instant = performance.now() - closedAt < warm
       timer = window.setTimeout(() => {
@@ -143,6 +146,7 @@ export function Tooltips() {
     document.addEventListener('pointerout', onPointerOut)
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
+    document.addEventListener('toggle', sync, true) // a popover opened or closed
     document.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('blur', onBlur)
     return () => {
@@ -150,6 +154,7 @@ export function Tooltips() {
       document.removeEventListener('pointerout', onPointerOut)
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('focusout', onFocusOut)
+      document.removeEventListener('toggle', sync, true)
       document.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('blur', onBlur)
       window.clearTimeout(timer)
@@ -161,6 +166,9 @@ export function Tooltips() {
   useLayoutEffect(() => {
     if (!target || !tooltip.current) return
     const element = tooltip.current
+    // The top layer, above an open modal dialog; opened again for each trigger, as the newest is on top.
+    if (element.matches(':popover-open')) element.hidePopover()
+    element.showPopover()
     const update = () => {
       if (!target.anchor.isConnected) {
         setTarget(null)
@@ -198,7 +206,7 @@ export function Tooltips() {
   const color = target.anchor.getAttribute('data-tooltip-color')
   const style = { left: placement?.left, top: placement?.top, '--tooltip-arrow': `${placement?.arrow ?? 0}px`, '--tooltip-color': color ?? undefined } as CSSProperties
   return createPortal(
-    <div id={id} ref={tooltip} role="tooltip" className="tooltip anchored-tooltip"
+    <div id={id} ref={tooltip} role="tooltip" popover="manual" className="tooltip anchored-tooltip"
       data-below={placement?.below || undefined} data-ready={!!placement} data-instant={target.instant || undefined} style={style}>
       {color && <span className="tooltip-color" aria-hidden="true" />}
       {target.text}

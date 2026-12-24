@@ -10,6 +10,8 @@ use serde_json::Value;
 const STEP: f64 = 0.005;
 const GLASS_MIN: f64 = 0.60;
 const GLASS_MAX: f64 = 0.97;
+/// Text is solved to pass on panels this opaque, so every background color can have glass.
+const GLASS_TEXT: f64 = 0.92;
 
 macro_rules! roles {
     ($($variant:ident = $name:literal,)*) => {
@@ -41,14 +43,6 @@ roles! {
     OnAccent = "on-accent",
     AccentText = "accent-text",
     AccentSubtle = "accent-subtle",
-    Danger = "danger",
-    DangerSubtle = "danger-subtle",
-    Warning = "warning",
-    WarningSubtle = "warning-subtle",
-    Success = "success",
-    SuccessSubtle = "success-subtle",
-    Info = "info",
-    InfoSubtle = "info-subtle",
     Line = "line",
     ControlBorder = "control-border",
     Focus = "focus",
@@ -61,14 +55,6 @@ impl Role {
 }
 
 const TEXT_ROLES: [Role; 3] = [Role::Text, Role::Text2, Role::Text3];
-/// Role, its subtle fill, hue.
-const STATUS: [(Role, Role, f64); 4] = [
-    (Role::Danger, Role::DangerSubtle, 25.0),
-    (Role::Warning, Role::WarningSubtle, 75.0),
-    (Role::Success, Role::SuccessSubtle, 150.0),
-    (Role::Info, Role::InfoSubtle, 245.0),
-];
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Light,
@@ -221,8 +207,13 @@ pub fn resolve(look: &Look, mode: Mode, level: Level, material: Material) -> Var
     let raised_hover = surface(tint_l, tint_c, by_mode(0.10, 0.095));
     let bar = surface(tint_l, tint_c, 0.05);
     let input = surface(by_mode(0.14, 0.995), by_mode(0.013, 0.006), by_mode(0.55, 0.8));
-    let mut on_panel = vec![panel_solid];
-    on_panel.extend([raised, raised_hover, bar, input].map(|f| over(f, panel_solid)));
+    // The solid panel, and the glass one over each glow case, bare and under every fill.
+    let glass = panel_solid.with_alpha(quantize(GLASS_TEXT));
+    let mut panels = vec![panel_solid];
+    panels.extend(backdrop.iter().map(|b| over(glass, *b)));
+    let mut on_panel = panels.clone();
+    on_panel.extend(panels.iter().flat_map(|p| [raised, raised_hover, bar, input].map(|f| over(f, *p))));
+    let on_panels = |fill: Rgba| panels.iter().map(|p| over(fill, *p)).collect::<Vec<_>>();
     let backdrop_and = |more: &[Rgba]| [&backdrop[..], more].concat();
 
     // 3. Text.
@@ -273,7 +264,7 @@ pub fn resolve(look: &Look, mode: Mode, level: Level, material: Material) -> Var
         }
     }
     let accent_subtle = accent.with_alpha(quantize(by_mode(0.14, 0.12)));
-    let text_accent_bgs = [&on_panel[..], &[over(accent_subtle, panel_solid), overlay_solid]].concat();
+    let text_accent_bgs = [&on_panel[..], &on_panels(accent_subtle), &[overlay_solid]].concat();
     let start = if dark { al.clamp(0.77, 0.86) } else { al.clamp(0.36, 0.46) };
     let accent_line = |l: f64| lch(l, ac.min(0.14), ah, 1.0);
     let (accent_text, met) = solve(accent_line, start, away, |c| min_ratio(c, &text_accent_bgs) >= t_text);
@@ -281,20 +272,7 @@ pub fn resolve(look: &Look, mode: Mode, level: Level, material: Material) -> Var
         warnings.push(format!("accent-text: could not reach {t_text:?}:1"));
     }
 
-    // 5. Status.
-    for (role, subtle_role, hue) in STATUS {
-        let subtle = lch(by_mode(0.7, 0.5), 0.15, hue, 0.13);
-        let bgs = [&on_panel[..], &[over(subtle, panel_solid)]].concat();
-        let make = |l| lch(l, 0.15, hue, 1.0);
-        let (color, met) = solve(make, by_mode(0.72, 0.5), away, |c| min_ratio(c, &bgs) >= t_text);
-        if !met {
-            warnings.push(format!("{}: could not reach {t_text:?}:1", role.name()));
-        }
-        v.set(role, color);
-        v.set(subtle_role, subtle);
-    }
-
-    // 6. Lines.
+    // 5. Lines.
     let (line_l, line_c) = (by_mode(0.9, 0.3), by_mode(0.04, 0.05));
     let line = surface(line_l, line_c, by_mode(0.09, 0.10));
     let border_bgs = backdrop_and(&[panel_solid, over(input, panel_solid), overlay_solid]);
@@ -453,9 +431,6 @@ pub fn audit(v: &Variant) -> Vec<Pair> {
         pair(role, t_text, &[&page, &panels, fills.as_flattened(), &overlays]);
     }
     pair(Role::AccentText, t_text, &[&panels, &raised, &on_panels(Role::AccentSubtle), &overlays]);
-    for (role, subtle, _) in STATUS {
-        pair(role, t_text, &[&panels, &on_panels(subtle)]);
-    }
     let accents = [Role::Accent, Role::AccentHover].map(|role| plain(role.name(), v.get(role)));
     pair(Role::OnAccent, t_text, &[&accents]);
     pair(Role::Accent, t_ui, &[&panels, &page]);

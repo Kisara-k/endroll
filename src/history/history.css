@@ -29,7 +29,7 @@
 .history-choices { flex-wrap: wrap; justify-content: flex-end; }
 
 .undo-host { position: fixed; z-index: var(--ui-layer-toast); left: 50%; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); }
-.undo-host [data-failed] { color: var(--t-danger); }
+.undo-host [data-failed] { color: var(--ui-danger); }
 .undo-text { max-width: 56ch; overflow-wrap: anywhere; }
 
 @media (max-width: 759px) {

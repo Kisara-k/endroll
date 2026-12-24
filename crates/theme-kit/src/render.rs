@@ -148,7 +148,11 @@ pub fn render(values: &Values, modes_extra: &Modes, transparency: bool) -> Rende
 fn block(v: &Variant, selector: &str) -> String {
     let mode = v.mode.name();
     let blur = if v.material == Material::Glass { BLUR } else { "none" };
-    let mut out = format!("{selector} {{\n  --t-mode: {mode}; color-scheme: {mode};\n  --t-blur: {blur};\n");
+    // How much text color the stylesheet mixes into the status colors, which are in web/ui/tokens.css.
+    let status_mix = if v.level == Level::More { "50%" } else { "0%" };
+    let mut out = format!(
+        "{selector} {{\n  --t-mode: {mode}; color-scheme: {mode};\n  --t-blur: {blur};\n  --t-status-mix: {status_mix};\n"
+    );
     for (name, color) in v.colors() {
         out += &format!("  --t-{name}: {};\n", color.hex());
     }

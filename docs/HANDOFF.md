@@ -1,7 +1,7 @@
 ---
 updated: 2026-12-24
 branch: main
-history: [2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
+history: [2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
 plan: docs/PLAN.md
 ---
 
@@ -41,8 +41,11 @@ criteria wait for a real day of use and for Franziska herself.
   (R22, [record](history/records/2026-12-23-screenshots-off-by-default.md)). Results are in the record.
 
 ## State (appearance, 2026-12-24)
-- The viewer uses `theme-kit` 4.0.0 for its look and every control, with an Appearance part in
+- The viewer uses `theme-kit` 5.0.0 for its look and every control, with an Appearance part in
   Settings (R57, AC34, [record](history/records/2026-12-24-appearance-from-theme-kit.md)).
+- Error, warning and recording colors follow the kit's `--ui-danger-color` and `--ui-warning-color`;
+  the tray icon and the program icon do not
+  ([record](history/records/2026-12-24-status-colors-from-the-kit.md)).
 - `src/dev-theme.css` is written by a test: after a change of `theme-kit.json` or an update of the
   kit, run `cargo test -p endroll-viewer theme` with `ENDROLL_WRITE_SAMPLE=1`.
 - `end-time`'s test `two_connections_racing_to_start_a_timer_leave_one_running_entry` failed once

@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 /**
- * Whole-number field with themed step buttons (ui-kit README, "Number field"). Replaces
+ * Number field with themed step buttons (ui-kit README, "Number field"). Replaces
  * <input type="number">, whose spin buttons the browser draws and CSS cannot restyle.
+ * Whole numbers, or with `decimals` that many places. With `optional` it can be empty, which is null.
  * A unit can sit inside the field. Keys: Up/Down one step, PageUp/PageDown ten steps, Home/End to the limits when set.
  */
-export function NumberField({ value, onChange, min, max, step = 1, unit, buttons = true, className = '', style, id, disabled, ...aria }: {
-  value: number; onChange: (value: number) => void; min?: number; max?: number; step?: number
+export function NumberField({ value, onChange, optional, placeholder, min, max, step = 1, decimals = 0, unit, buttons = true, className = '', style, id, disabled, ...aria }: {
+  min?: number; max?: number; step?: number; decimals?: number
+  /** Shown while the field is empty. */
+  placeholder?: string
   /** Shown inside the field after the number, such as "px" or "days". */
   unit?: string
   /** Step buttons; leave them out where another control (a slider) already steps the value. */
   buttons?: boolean
   className?: string; style?: CSSProperties; id?: string; disabled?: boolean
   'aria-label'?: string; 'aria-labelledby'?: string; 'aria-describedby'?: string
-}) {
+} & ({ optional?: false; value: number; onChange: (value: number) => void }
+  | { optional: true; value: number | null; onChange: (value: number | null) => void })) {
   const [draft, setDraft] = useState<string | null>(null)
   const [seen, setSeen] = useState(value)
   const latest = useRef(value)
@@ -21,17 +25,19 @@ export function NumberField({ value, onChange, min, max, step = 1, unit, buttons
   useEffect(() => { latest.current = value }, [value])
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
-  const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Math.round(n)))
+  const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Number(n.toFixed(decimals))))
+  const parse = (text: string) => /^-?\d+([.,]\d*)?$/.test(text) ? Number(text.replace(',', '.')) : undefined
   // A value that arrives from outside (a reset, another control) replaces what is being typed.
   if (value !== seen) {
     setSeen(value)
-    if (draft !== null && !(/^-?\d+$/.test(draft) && clamp(Number(draft)) === value)) setDraft(null)
+    const typed = draft === null ? undefined : parse(draft)
+    if (draft !== null && (typed === undefined ? !(value === null && !draft) : clamp(typed) !== value)) setDraft(null)
   }
   const set = (n: number) => {
     const next = clamp(n)
     if (next !== latest.current) { latest.current = next; onChange(next) }
   }
-  const nudge = (steps: number) => { setDraft(null); set(latest.current + steps * step) }
+  const nudge = (steps: number) => { setDraft(null); set((latest.current ?? min ?? 0) + (latest.current === null ? 0 : steps * step)) }
   const stop = () => window.clearTimeout(timer.current)
   // Press and hold repeats, as native spin buttons do.
   const hold = (steps: number) => {
@@ -52,11 +58,13 @@ export function NumberField({ value, onChange, min, max, step = 1, unit, buttons
     <span className={`stepper${buttons ? '' : ' no-buttons'}${unit ? ' has-unit' : ''} ${className}`.trimEnd()}
       style={{ '--stepper-unit': unit ? `${unit.length}ch` : undefined, ...style } as CSSProperties}>
       <input {...aria} id={id} className="input" type="text" inputMode="numeric" autoComplete="off" role="spinbutton"
-        disabled={disabled} value={draft ?? String(value)} aria-valuenow={value} aria-valuemin={min} aria-valuemax={max}
+        disabled={disabled} value={draft ?? (value === null ? '' : String(value))} placeholder={placeholder} aria-valuenow={value ?? undefined} aria-valuemin={min} aria-valuemax={max}
         onChange={(event) => {
-          const text = event.target.value.replace(/[^\d-]/g, '')
+          const text = event.target.value.replace(decimals ? /[^\d.,-]/g : /[^\d-]/g, '')
           setDraft(text)
-          if (/^-?\d+$/.test(text)) set(Number(text))
+          const typed = parse(text)
+          if (typed !== undefined) set(typed)
+          else if (optional && !text && latest.current !== null) { latest.current = null; onChange(null) }
         }}
         onBlur={() => setDraft(null)}
         onKeyDown={(event) => {
@@ -68,8 +76,8 @@ export function NumberField({ value, onChange, min, max, step = 1, unit, buttons
         }} />
       {unit && <span className="stepper-unit" aria-hidden="true">{unit}</span>}
       {buttons && <span className="stepper-buttons" aria-hidden="true">
-        {button(1, 'Increase', max !== undefined && value >= max)}
-        {button(-1, 'Decrease', min !== undefined && value <= min)}
+        {button(1, 'Increase', max !== undefined && value !== null && value >= max)}
+        {button(-1, 'Decrease', min !== undefined && value !== null && value <= min)}
       </span>}
     </span>
   )

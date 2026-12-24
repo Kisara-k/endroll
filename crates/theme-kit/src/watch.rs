@@ -5,7 +5,7 @@ use crate::store::{Error, Store};
 use crate::system;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher as _, event::RemoveKind};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -126,9 +126,11 @@ impl<F: Fn(usize, &str)> Worker<F> {
         }
     }
 
-    /// The stores with a changed file in one of their folders; all of them when that is not clear.
+    /// The stores with a changed `.toml` file in one of their folders (an app may keep a database there); all of them when that is not clear.
     fn touched(&self, events: &[notify::Result<notify::Event>]) -> Vec<usize> {
-        let paths: Vec<&Path> = events.iter().flatten().flat_map(|e| &e.paths).filter_map(|p| p.parent()).collect();
+        let paths = events.iter().flatten().flat_map(|e| &e.paths);
+        let paths: Vec<_> =
+            paths.filter(|p| p.extension().is_some_and(|e| e == "toml")).filter_map(|p| p.parent()).collect();
         let all = 0..self.stores.len();
         if events.iter().any(|e| !e.as_ref().is_ok_and(|e| !e.need_rescan() && !e.paths.is_empty())) {
             return all.collect();

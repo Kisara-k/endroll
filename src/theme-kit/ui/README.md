@@ -41,7 +41,7 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Text field | `<input class="input">` | `aria-invalid="true"` shows the error edge |
 | Dropdown | `<Select value onChange options={[{ value, label }]}>` | Opens on press. Up/Down, PageUp/PageDown, Home/End, Enter or Space, Escape, and typing jumps to an option. Never a `<select>` |
 | Searchable dropdown | `<Combobox value onChange options={[{ value, label }]}>` | For a list too long to scroll, such as time zones. Type to filter (spaces match `_` and `/`), Up/Down, PageUp/PageDown, Enter, Escape. ARIA combobox with a listbox popover |
-| Number field | `<NumberField value onChange min max unit="days">` | Up/Down, PageUp/PageDown, Home/End; hold a button to repeat. The unit sits inside the field, not in the label |
+| Number field | `<NumberField value onChange min max unit="days">` | `decimals` for places, `optional` for a field that can be empty (null). Up/Down, PageUp/PageDown, Home/End; hold a button to repeat. The unit sits inside the field, not in the label |
 | Slider | `<Slider value onChange onPreview min max unit="px">` | `onPreview` runs while dragging and saves nothing; `onChange` runs once on release or after typing |
 | Switch | `<input type="checkbox" role="switch" class="switch">` | For a setting that takes effect at once. A checkbox is for options sent with a button |
 | Checkbox, radio | plain `<input type="checkbox">`, `<input type="radio">` | Styled without a class; `<label class="check">` for the text |
@@ -51,7 +51,7 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Color circle | `<button class="swatch" aria-pressed>` in `.swatches` | The ring of the chosen one is inside the circle |
 | Row, tile or tag that is a link or label | add `.pressable` | Shrinks when pressed; buttons do without it |
 | Gliding highlight | `.glide` on any other group; the chosen item has `aria-pressed` or `aria-current="page"` | Color and corners: `--glide-bg`, `--glide-radius`. Without CSS anchor scopes the item keeps its own fill |
-| Chip, badge | `.chip`, `.badge` (`accent`, `good`, `warn`, `danger`, `mini`) | |
+| Chip, badge | `.chip`, `.badge` (`accent`, `good`, `warn`, `danger`, `info`, `mini`) | |
 | Popover | `<div popover="auto" class="popover">` anchored with `anchor-name` / `position-anchor` | The Popover API gives light dismiss, Escape and the top layer |
 | Menu | `.menu` of `.menu-item` inside a popover | |
 | Date field | `<DateField label value onChange>` | "YYYY-MM-DD" by typing or from the calendar. `<Calendar value onPick>` alone goes inside a popover |
@@ -73,6 +73,24 @@ documents as Foundations and Components.
 | 1 System | `--t-<role>` | theme-kit, from the app's appearance settings | `--t-accent`, `--t-control-border`, `--t-control-radius` |
 | 2 Token | `--ui-<part>-<property>[-<state>]` | `tokens.css`, from tier 1. Themes and snippets may set these | `--ui-menu-item-bg-hover`, `--ui-button-bg-hover` |
 | 3 Class | `.btn`, `.input`, `.select` ... | `ui-kit.css`, reading tiers 1 (colors) and 2 | |
+
+**Colors with a meaning** are the first lines of `tokens.css`: `--ui-danger-color`, `--ui-warning-color`,
+`--ui-success-color` and `--ui-info-color`, one value for dark and one for light mode. They are named by what
+they say, not by their hue, and everything is made from them, so changing the value changes every app that
+has the copy. Components use the results:
+
+| Token | For |
+|---|---|
+| `--ui-danger` | Errors, wrong input, deleting. Text, icons and borders |
+| `--ui-warning` | Needs attention, but nothing failed |
+| `--ui-success` | Done, healthy, added |
+| `--ui-info` | Neutral news, in progress |
+| `--ui-<one of these>-subtle` | A pale fill behind that text |
+| `--ui-danger-fill`, `--ui-on-danger-fill` | A strong fill and the text on it: a window's close button |
+
+Never write such a color in an app. A color that only tells things apart (chart series, projects, kinds of
+note) has no such meaning: it is an app token named by position or kind. A color in a terminal, a diff or a
+callout that means one of the four refers to it. Canvas, 3D and terminal views use `readColor(token)`.
 
 - **Names** follow `--<prefix>-<component>-<property>[-<state>]`, the pattern shared by Shoelace
   (`--sl-input-border-color-focus`) and Web Awesome (`--wa-form-control-border-radius`). Properties

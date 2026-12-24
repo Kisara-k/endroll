@@ -250,7 +250,7 @@ export function ReportsView(_props: ViewProps) {
           <div className="notice" data-notice={notice.kind} role={notice.kind === "error" ? "alert" : "status"}>
             <div className="notice-body">
               {notice.lines.map((l) => (
-                <p key={l} className={notice.kind === "error" ? "error" : "notice-text"}>
+                <p key={l} className={notice.kind === "error" ? "field-problem" : "notice-text"}>
                   {l}
                 </p>
               ))}

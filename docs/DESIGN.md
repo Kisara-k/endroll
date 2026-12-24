@@ -22,7 +22,9 @@ Three things ignore the appearance on purpose: the tray icon, the two taskbars i
 - **Surfaces**: `--t-panel` for panels, `--t-raised` for groups inside a panel, `--t-input` for
   fields, lanes and picture areas, `--t-overlay` for lists, tooltips and dialogs.
 - **State**: `--t-accent` for the main action; `--app-selected` with `--app-selected-line` for the
-  current item; `--t-danger` for errors and recording, `--t-warning` for paused.
+  current item; `--ui-danger` for errors and
+  deleting, `--app-recording` (the same color) for recording, `--ui-warning` for paused. Their values
+  are at the top of the kit's `tokens.css`, never in the app.
 - **Type**: 13 px base, 12 px captions, 17 px titles, tabular numbers for times and counts.
 - **Layers**: `@layer ui-kit, app, theme, user`. Every rule of the app is inside `@layer app`.
 

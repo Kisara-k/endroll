@@ -67,6 +67,8 @@ export interface AppearanceSnapshot {
   error: string | null
   /** The mode shown now, with "system" resolved. */
   mode: 'light' | 'dark'
+  /** Version of the stylesheet on the page. A canvas or 3D view reads its colors again when this changes. */
+  applied: string | null
 }
 
 const LINK_ID = 'theme-kit-css'
@@ -88,12 +90,14 @@ function settingVars(key: NumberSetting, value: number): Record<string, string> 
   }
 }
 
+const message = (err: unknown) => err instanceof Error ? err.message : String(err)
+
 export type Appearance = ReturnType<typeof createAppearance>
 
 export function createAppearance(backend: Backend, options: { scope?: string } = {}) {
   const { scope } = options
   let root: HTMLElement | null = scope ? null : document.documentElement
-  let snapshot: AppearanceSnapshot = { state: null, error: null, mode: 'dark' }
+  let snapshot: AppearanceSnapshot = { state: null, error: null, mode: 'dark', applied: null }
   let shown: string | null = null // version of the stylesheet on the page
   let loading = 0
   let sent = 0
@@ -134,19 +138,24 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
         const style = document.createElement('style')
         style.id = scope ? `${LINK_ID}-${scope}` : LINK_ID
         style.dataset.version = next.version
-        style.textContent = scope ? next.css.replaceAll(':root', `[data-theme-scope="${scope}"]`) : next.css
+        style.textContent = scope ? next.css.replace(/:root/g, `[data-theme-scope="${scope}"]`) : next.css
         if (old) old.replaceWith(style)
         else document.head.prepend(style)
       }
       clearPreview()
       syncMode()
+      if (snapshot.applied !== next.version) publish({ applied: next.version })
     } catch { /* server restarting: the next version event or focus retries */ }
   }
 
   const refresh = async () => {
     try {
-      publish({ state: await backend.call('state') as AppearanceState })
-    } catch { /* as above */ }
+      const state = await backend.call('state') as AppearanceState
+      publish(snapshot.state ? { state } : { state, error: null })
+    } catch (err) {
+      // Later failures are a restarting server, and the page still has its look. The first one has nothing to show.
+      if (!snapshot.state) publish({ error: message(err) })
+    }
     await showStylesheet()
   }
 
@@ -160,7 +169,7 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
       return true
     } catch (err) {
       clearPreview()
-      if (token === sent) publish({ error: err instanceof Error ? err.message : String(err) })
+      if (token === sent) publish({ error: message(err) })
       return false
     }
   }
@@ -282,4 +291,19 @@ export function tauriBackend(
       return () => void stop.then((unlisten) => unlisten())
     },
   }
+}
+
+/** A color token as `#rrggbb` or `#rrggbbaa`, for canvas, 3D and terminal views. They cannot read
+ * tokens themselves: `getPropertyValue` returns a token's formula, not its color. */
+export function readColor(token: string, element: Element = document.documentElement): string {
+  const probe = document.createElement('span')
+  probe.style.cssText = `display: none; color: var(${token})`
+  element.append(probe)
+  const color = getComputedStyle(probe).color
+  probe.remove()
+  const context = new OffscreenCanvas(1, 1).getContext('2d')!
+  context.fillStyle = color
+  context.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data
+  return `#${[r, g, b, ...(a < 255 ? [a] : [])].map((part) => part.toString(16).padStart(2, '0')).join('')}`
 }

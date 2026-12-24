@@ -145,6 +145,11 @@ fn open_viewer_or_tell(hwnd: HWND) {
 
 // ----- icons ----------------------------------------------------------------------------------
 
+/// The colors of the application's mark (`public/icon.svg`), as red, green, blue. The recorder has
+/// no stylesheet: a change of the kit's `--ui-danger-color` does not reach the dot.
+const MARK_RING: (f32, f32, f32) = (176.0, 182.0, 190.0);
+const MARK_RECORDING: (f32, f32, f32) = (229.0, 72.0, 77.0);
+
 /// Draw the tray icon: a ring with a red dot while recording, with pause bars otherwise.
 fn draw_icon(size: usize, recording: bool) -> Vec<u8> {
     const SS: usize = 4; // supersampling per axis
@@ -160,14 +165,14 @@ fn draw_icon(size: usize, recording: bool) -> Vec<u8> {
                     let fy = y as f32 + (sy as f32 + 0.5) / SS as f32 - center;
                     let d = (fx * fx + fy * fy).sqrt() / unit;
                     let color = if (0.36..=0.47).contains(&d) {
-                        Some((176.0, 182.0, 190.0))
+                        Some(MARK_RING)
                     } else if recording && d <= 0.24 {
-                        Some((229.0, 72.0, 77.0))
+                        Some(MARK_RECORDING)
                     } else if !recording
                         && fy.abs() / unit <= 0.2
                         && (0.06..=0.16).contains(&(fx.abs() / unit))
                     {
-                        Some((176.0, 182.0, 190.0))
+                        Some(MARK_RING)
                     } else {
                         None
                     };

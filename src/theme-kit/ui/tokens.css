@@ -7,7 +7,36 @@
  * focus style, shadow, duration, layer or spacing step of their own.
  */
 @layer ui-kit {
+  /* Colors with a meaning, the same in every app. Named by what they say, so any of them can get another
+   * hue: change it here, in dark and light, and everything made from it follows.
+   * tests/test_status_colors.py checks that they stay readable. */
+  :root, [data-theme-scope] { /* dark mode */
+    --ui-danger-color: #f47b74; /* errors, wrong input, deleting, closing a window */
+    --ui-warning-color: #da950b; /* needs attention, but nothing failed */
+    --ui-success-color: #53be70; /* done, healthy, added */
+    --ui-info-color: #43acfb; /* neutral news, in progress */
+  }
+  :is(:root, [data-theme-scope])[data-theme="light"] {
+    --ui-danger-color: #a83634;
+    --ui-warning-color: #835700;
+    --ui-success-color: #006e30;
+    --ui-info-color: #00639e;
+  }
+
   :root, [data-theme-scope] {
+    /* Made from the four above: text and icons, pale fills behind them, and a strong fill with text on it. */
+    --ui-danger: color-mix(in oklab, var(--t-text) var(--t-status-mix, 0%), var(--ui-danger-color)); /* stronger with increased contrast */
+    --ui-warning: color-mix(in oklab, var(--t-text) var(--t-status-mix, 0%), var(--ui-warning-color));
+    --ui-success: color-mix(in oklab, var(--t-text) var(--t-status-mix, 0%), var(--ui-success-color));
+    --ui-info: color-mix(in oklab, var(--t-text) var(--t-status-mix, 0%), var(--ui-info-color));
+    --ui-status-fill: 13%;
+    --ui-danger-subtle: color-mix(in srgb, var(--ui-danger) var(--ui-status-fill), transparent);
+    --ui-warning-subtle: color-mix(in srgb, var(--ui-warning) var(--ui-status-fill), transparent);
+    --ui-success-subtle: color-mix(in srgb, var(--ui-success) var(--ui-status-fill), transparent);
+    --ui-info-subtle: color-mix(in srgb, var(--ui-info) var(--ui-status-fill), transparent);
+    --ui-danger-fill: oklch(from var(--ui-danger-color) 0.5 c h); /* a window's close button */
+    --ui-on-danger-fill: #fff;
+
     /* Masters: one value that moves a whole group ------------------------------------------------ */
     --ui-text-scale: 1; /* every text size */
     --ui-space-unit: 2px; /* every spacing step */
@@ -27,6 +56,7 @@
     --ui-text-3xl: calc(20px * var(--ui-text-scale)); /* detail page title */
     --ui-text-4xl: calc(22px * var(--ui-text-scale)); /* page title, key figures */
     --ui-text-5xl: calc(24px * var(--ui-text-scale));
+    --ui-weight-normal: 400;
     --ui-weight-medium: 500;
     --ui-weight-semibold: 600;
     --ui-weight-brand: 650;

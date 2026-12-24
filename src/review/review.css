@@ -5,7 +5,7 @@
 .sort-column { display: grid; gap: 12px; width: 100%; max-width: 920px; margin: 0 auto; }
 .sort-last { color: var(--t-text-2); user-select: text; overflow-wrap: anywhere; }
 .sort-last strong { color: var(--t-text); font-weight: var(--ui-weight-semibold); }
-.sort-last[data-state='failed'] { color: var(--t-danger); }
+.sort-last[data-state='failed'] { color: var(--ui-danger); }
 .sort-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 8px 8px 14px; border-radius: var(--app-inner-radius); background: var(--t-accent-subtle); overflow-wrap: anywhere; }
 .sort-review { display: grid; gap: 4px; padding: 10px 14px; border-radius: var(--app-inner-radius); background: var(--t-raised); }
 .sort-review > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }

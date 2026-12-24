@@ -213,7 +213,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
                     onChange={(v) => set("typing_pause_ms", v)} />
                 </Row>
                 <Row label="Longest typing without a capture" hint="During continuous typing a screenshot is taken at least this often.">
-                  <NumberField aria-label="Longest typing without a capture" value={draft.typing_max_interval_ms / 1000} unit="s" min={2} max={600}
+                  <NumberField aria-label="Longest typing without a capture" value={draft.typing_max_interval_ms / 1000} unit="s" min={2} max={600} decimals={1}
                     onChange={(v) => set("typing_max_interval_ms", Math.round(v * 1000))} />
                 </Row>
               </>
@@ -286,14 +286,14 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
             </Row>
             <Row label="Idle after" hint="Without input for this long you count as away. The period then ends at your last input.">
               <div className="inline-controls">
-                {/* Half a minute is 30 seconds: the field takes whole numbers. */}
                 <NumberField
                   aria-label="Idle after"
                   value={idleUnit === "min" ? Math.round((draft.idle_after_s / 60) * 10) / 10 : draft.idle_after_s}
-                  min={idleUnit === "min" ? 1 : 30}
+                  min={idleUnit === "min" ? 0.5 : 30}
                   max={idleUnit === "min" ? 60 : 3600}
-                  step={idleUnit === "min" ? 1 : 10}
-                  onChange={(v) => set("idle_after_s", v * (idleUnit === "min" ? 60 : 1))}
+                  step={idleUnit === "min" ? 0.5 : 10}
+                  decimals={idleUnit === "min" ? 1 : 0}
+                  onChange={(v) => set("idle_after_s", Math.round(v * (idleUnit === "min" ? 60 : 1)))}
                 />
                 <Select aria-label="Unit of the idle time" value={idleUnit} onChange={(unit) => setIdleUnit(unit as "min" | "s")} options={IDLE_UNITS} />
               </div>
@@ -361,7 +361,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
               </div>
             </Row>
             <Row label="Size limit" hint="The oldest screenshots are deleted when the archive grows past this. Set 0 for no limit.">
-              <NumberField aria-label="Size limit" value={Math.round((draft.max_storage_mb / 1024) * 10) / 10} unit="GB" step={1} min={0}
+              <NumberField aria-label="Size limit" value={Math.round((draft.max_storage_mb / 1024) * 10) / 10} unit="GB" step={1} min={0} decimals={1}
                 onChange={(v) => set("max_storage_mb", Math.round(v * 1024))} />
             </Row>
             <Row label="Keep screenshots for" hint="Older screenshots are deleted. Set 0 to keep them.">

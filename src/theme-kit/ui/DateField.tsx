@@ -22,8 +22,8 @@ function parseDay(input: string, boundary?: Boundary) {
 }
 
 /** A day as "YYYY-MM-DD" with a calendar (ui-kit README, "Date field"). `boundary` lets a year or month stand for its first or last day. */
-export function DateField({ label, value, onChange, boundary }: {
-  label: string; value: string; onChange: (day: string) => void; boundary?: Boundary
+export function DateField({ label, value, onChange, boundary, id, disabled }: {
+  id?: string; disabled?: boolean; label: string; value: string; onChange: (day: string) => void; boundary?: Boundary
 }) {
   const [draft, setDraft] = useState(value)
   const [previousValue, setPreviousValue] = useState(value)
@@ -47,14 +47,14 @@ export function DateField({ label, value, onChange, boundary }: {
     }
   }
   return <span className="date-field">
-    <input className="input date" aria-label={label} placeholder="YYYY-MM-DD" value={draft}
+    <input id={id} disabled={disabled} className="input date" aria-label={label} placeholder="YYYY-MM-DD" value={draft}
       autoComplete="off" spellCheck={false} aria-invalid={invalid} aria-describedby={invalid ? errorId : undefined}
       onChange={(event) => { setDraft(event.target.value); setInvalid(false) }} onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === 'Enter') { event.preventDefault(); commit() }
         if (event.key === 'Escape') { setDraft(value); setInvalid(false) }
       }} />
-    <button ref={trigger} className="btn ghost icon date-trigger" type="button" aria-label={`Choose ${label.toLowerCase()} date`}
+    <button ref={trigger} className="btn ghost icon date-trigger" type="button" disabled={disabled} aria-label={`Choose ${label.toLowerCase()} date`}
       aria-haspopup="dialog" aria-expanded={open} style={{ anchorName: anchor }}
       popoverTarget={`${errorId}-calendar`}><CalendarDays aria-hidden="true" /></button>
     <div ref={popover} id={`${errorId}-calendar`} popover="auto" className="popover" role="dialog" aria-label={`Choose ${label.toLowerCase()} date`}

@@ -10,11 +10,13 @@ export function useAppearance(): Appearance & AppearanceSnapshot {
   return { ...appearance, ...useSyncExternalStore(appearance.subscribe, appearance.snapshot) }
 }
 
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)')
+
 /** The system asks for no animations. */
 export function useReducedMotion(): boolean {
   return useSyncExternalStore((listener) => {
-    reducedMotion.addEventListener('change', listener)
-    return () => reducedMotion.removeEventListener('change', listener)
-  }, () => reducedMotion.matches)
+    const query = reducedMotion()
+    query.addEventListener('change', listener)
+    return () => query.removeEventListener('change', listener)
+  }, () => reducedMotion().matches)
 }

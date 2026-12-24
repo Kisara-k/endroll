@@ -13,7 +13,9 @@
     --app-inner-radius: var(--t-radius-sm);
     --app-bar-radius: min(var(--ui-row-radius), 4px); /* meters, bars and blocks on the time axis */
 
-    --app-recording: var(--t-danger);
+    /* Recording is the kit's danger color, so changing that one changes this. Paused is --ui-warning. */
+    --app-recording: var(--ui-danger);
+    --app-recording-subtle: var(--ui-danger-subtle);
     --app-bar-track: var(--t-raised-hover);
 
     /* On top of a project or application color, the same in both modes. */

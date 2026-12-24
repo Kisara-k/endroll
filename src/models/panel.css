@@ -11,7 +11,7 @@
   --ak-text: var(--t-text);
   --ak-muted: var(--t-text-2);
   --ak-accent: var(--ui-focus-color);
-  --ak-danger: var(--t-danger);
+  --ak-danger: var(--ui-danger);
   --ak-radius: var(--ui-field-radius);
   --ak-gap: 10px;
   display: grid;
