@@ -64,7 +64,9 @@ The first start shows a tray icon and opens the viewer. Development run with hot
 - **Settings** (gear in the top bar): keyboard strategy, capture delays, scroll interval, periodic
   capture, monitor scope, quality, excluded applications, archive location, retention by age and
   size, time tracking (on or off, idle threshold, how long activity is kept, whether agents may
-  read window titles), start with Windows. Changes apply immediately.
+  read window titles), start with Windows. Changes apply when you save.
+  **Appearance** has light and dark mode, colors, corners, borders and presets; each change applies
+  at once.
 - Closing the viewer does not stop recording, and a running timer keeps running.
 - **Command line**: `endroll.exe --background` starts without opening the viewer; `--pause`,
   `--resume` and `--exit` control the running recorder. `endroll-viewer.exe --quit` closes only the
@@ -111,7 +113,7 @@ results, not protection against an agent that can read your files directly.
 - An agent logs its own work under its name (`--agent <name>` or `ENDROLL_AGENT`); that time is
   never mixed with yours.
 
-Data: settings, log, the time record (`time.db`) and the countdowns (`countdowns.json`) in
+Data: settings, appearance (`appearance.toml`), log, the time record (`time.db`) and the countdowns (`countdowns.json`) in
 `%APPDATA%\Endroll` (with the history of changes in `history.db` and the Assistant's requests in
 `state.db`); the screenshot
 archive (SQLite database and WebP images) in `%LOCALAPPDATA%\Endroll\archive` unless changed in

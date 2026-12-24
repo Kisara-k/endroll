@@ -143,6 +143,7 @@ so when the recorder is not running.
 | `end-countdown` | Countdown engine (deadlines on a monotonic clock, saved as wall-clock times), tray indicator renderer (tiny-skia, ab_glyph), their settings, wake-up scheduling. Pure: no Win32, no files except reading the system font. Lifted from the tray-timer application. | `crates/countdown/` |
 | `end-time` | The time record: schema and versioned upgrades, activity periods, projects, entries and timers, tags, rules, assignments, the sorter that decides a period's project, the journal of changes, reports, suggestions, CSV export and import, and the redaction applied to what agents see. No Win32, no screenshots, no settings file access (callers pass switches in). | `crates/time/` |
 | `agent-kit` | Copied shared library (never edited here): model presets and providers, the history journal, the connection protocol and server, the Models page. | `crates/agent-kit/`, `src/agent-kit/` |
+| `theme-kit` | Copied shared library (never edited here): appearance settings and presets, the stylesheet made from them, the web controls and the Appearance panel. | `crates/theme-kit/`, `src/theme-kit/` |
 | `end-recorder` | Process lifecycle, tray (icon, menu, notifications, shortcuts), countdown host, input hooks and key classification, touchpad Raw Input, capture, encode pipeline, activity tracker and time away, the tray's timer controls, IPC server. | `crates/recorder/` |
 | `end-cli` | Tool registry over `end-time` and, for countdowns, the control pipe; MCP server (stdio), one-shot JSON commands, agent identity. No direct SQL. | `crates/cli/` |
 | viewer backend | `engine` (every operation, over `end-core` and `end-time`), `requests` (queue and its `state.db`), `ai` (model seam, Assistant, Sort activity), `link` (connection for Franziska), thin Tauri `commands`, `shot` URI scheme, window lifecycle, autostart. No capture logic; its only SQL is `state.db`. | `src-tauri/` |
@@ -151,7 +152,7 @@ so when the recorder is not running.
 ## Dependencies
 - `end-core -> end-countdown` (settings section and pipe types), `end-time -> end-core` (paths and time helpers only), `end-time -> agent-kit` (feature `history` only),
   `end-recorder -> end-core, end-time`, `end-cli -> end-core, end-time`,
-  `src-tauri -> end-core, end-time, agent-kit` (all features), `src -> src-tauri` (commands and
+  `src-tauri -> end-core, end-time, agent-kit` (all features), `src-tauri -> theme-kit`, `src -> src-tauri` (commands and
   events only). The recorder, the viewer and the command-line program never depend on each other's
   code. The recorder links no async runtime, HTTP or MCP code.
 - Inside the viewer: `commands`, `link`, `ai` -> `engine` -> `requests`, `ai::model`. Only
@@ -174,10 +175,11 @@ so when the recorder is not running.
 | Tauri commands and events | `src-tauri/src/commands/` | the `api.ts` file of each view folder, `src/api.ts` | mirrored TypeScript types | draft |
 | History `history.db` | `end-time` (with `agent-kit` history) | recorder (tray, pipe), viewer, command-line program | targets `entry`, `project`, `tag`, `rule`, `assignment`, `countdown`, `setting`; `crates/time/src/changes.rs` | draft |
 | Connection for Franziska | `src-tauri/src/link/` | Franziska | `agent-kit` `connect::protocol`; `describe` lists reads, the workflow, actions and settings | draft |
+| Appearance `appearance.toml`, command `theme`, event `theme-version` | `src-tauri/src/theme.rs` (with `theme-kit`) | `src/appearance.ts` | operations of `theme_kit::service`; first look in `theme-kit.json`; presets in the shared folder, or `AGENTIC_PRESETS_DIR` | draft |
 | `shot` URI scheme | `src-tauri/src/lib.rs` | `src/api.ts` | `/thumb/<id>` and `/image/<id>`; ids only, no file paths | draft |
 
 ## Data and state
-- App home: `%APPDATA%\Endroll\` holds `settings.json`, `recorder.log`, `time.db`,
+- App home: `%APPDATA%\Endroll\` holds `settings.json`, `appearance.toml`, `recorder.log`, `time.db`,
   `countdowns.json`, `history.db`, `state.db` (requests, reviews, Sort activity's memory),
   `viewer.json` (the Franziska switch) and `countdown-ids.json`. The
   `ENDROLL_HOME` environment variable overrides it and also gives the recorder a separate
@@ -276,6 +278,7 @@ Current outcome only; reasoning, alternatives and superseded decisions are in th
 | D10 | Two AI tasks; titles only when allowed, never excluded applications or screenshots | accepted | 2026-12-22-ai-tasks-and-what-a-model-sees |
 | D11 | Models are user presets over three providers | accepted | 2026-12-22-models-are-settings |
 | D12 | An interface for Franziska with everything the user can read | accepted | 2026-12-22-franziska-full-access |
+| D13 | Appearance and controls come from theme-kit | accepted | 2026-12-24-appearance-from-theme-kit |
 
 ## Risks and open questions
 - The countdown notification, its sound, the indicator at the real tray size and the global
