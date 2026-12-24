@@ -7,7 +7,7 @@
 
 @layer app {
 html, body, #root { height: 100%; margin: 0; }
-body { overflow: hidden; user-select: none; font-size: var(--ui-text-md); font-synthesis: none; text-rendering: optimizeLegibility; }
+body { overflow: hidden; user-select: none; font-synthesis: none; text-rendering: optimizeLegibility; }
 h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; }
 ul { list-style: none; }
 [hidden] { display: none !important; }
@@ -15,16 +15,15 @@ ul { list-style: none; }
 
 .workspace { display: flex; flex-direction: column; gap: 16px; height: 100vh; height: 100dvh; padding: 18px var(--app-gutter) 16px; }
 
-/* On top of the kit */
+/* The kit's controls keep their size and stay on one line in a tight row */
 .btn, .badge, .chip { flex: none; }
-.chip { font-size: var(--ui-text-sm); }
-.badge { font-weight: var(--ui-weight-medium); white-space: nowrap; }
+.badge { white-space: nowrap; }
 .badge.own { color: var(--t-accent-text); }
 .chip-count { color: var(--t-text-3); font-variant-numeric: tabular-nums; }
 .chip[aria-pressed='true'] .chip-count { color: var(--t-text-2); }
 .chip-label { min-width: 0; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.field { display: grid; gap: 5px; font-size: var(--ui-text-sm); font-weight: var(--ui-weight-medium); color: var(--t-text-2); }
-.field .input:not(.date, .time), .field .combobox { width: 100%; }
+/* The kit draws label.field; a group of several controls under one name looks the same */
+div.field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-medium); color: var(--t-text-2); }
 
 /* Top bar */
 .topbar { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; min-height: 66px; padding: 10px 14px; flex: none; }
@@ -48,7 +47,9 @@ ul { list-style: none; }
 
 /* The views: the kit's toggle bar, as links to a page */
 .views { display: inline-flex; gap: var(--ui-space-3xs); background: var(--ui-field-bg); border: var(--ui-border-width) solid var(--ui-field-border-color); border-radius: var(--ui-button-radius); --glide-radius: var(--ui-button-radius); --glide-bg: var(--ui-button-bg-hover); }
-.views button { height: var(--ui-control-height); padding: 0 var(--ui-space-lg); border: 0; border-radius: var(--ui-button-radius); background: transparent; color: var(--t-text-2); cursor: pointer; font-size: var(--ui-control-font-size); font-weight: var(--ui-weight-medium); white-space: nowrap; }
+.views button { height: var(--ui-control-height); margin-block: calc(-1 * var(--ui-border-width)); padding: 0 var(--ui-space-lg); border: 0; border-radius: var(--ui-button-radius); background: transparent; color: var(--t-text-2); cursor: pointer; font-size: var(--ui-control-font-size); font-weight: var(--ui-weight-medium); white-space: nowrap; }
+.views button:first-child { margin-inline-start: calc(-1 * var(--ui-border-width)); }
+.views button:last-child { margin-inline-end: calc(-1 * var(--ui-border-width)); }
 .views button:is(:hover, [aria-current]) { color: var(--t-text); }
 
 /* Layout */
@@ -186,7 +187,6 @@ ul { list-style: none; }
 
 /* Recorder parts: screenshots and time tracking, each with its own pause */
 .recorder-parts { display: flex; gap: 4px; flex: none; }
-.part-toggle { font-size: var(--ui-text-sm); }
 .part-toggle .state-dot { width: 7px; height: 7px; }
 .part-toggle .state-on { box-shadow: none; }
 .part-toggle[data-state='paused'] { color: var(--ui-warning); }
@@ -263,7 +263,7 @@ ul { list-style: none; }
 .day-totals .day-count { grid-column: 1 / -1; text-align: right; white-space: nowrap; }
 
 /* Tables: entries, days of a report, rules */
-.entry-table, .day-table, .rule-table { width: 100%; border-collapse: collapse; }
+.entry-table, .day-table, .rule-table { width: 100%; border-collapse: collapse; font-size: var(--ui-text-md); }
 :is(.entry-table, .day-table, .rule-table) thead th { padding: 0 10px 6px 0; color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: 400; text-align: left; white-space: nowrap; }
 :is(.entry-table, .day-table, .rule-table) td, .day-table tbody th { padding: 4px 10px 4px 0; border-top: var(--ui-line); }
 :is(.entry-table, .day-table, .rule-table) :is(td, th):last-child { padding-right: 0; }
@@ -358,7 +358,7 @@ ul { list-style: none; }
 .presets-label { margin-right: 4px; color: var(--t-text-2); font-size: var(--ui-text-sm); }
 /* A chip in two parts: start it, or delete it */
 .preset { display: inline-flex; align-items: stretch; max-width: 100%; height: var(--ui-control-height-sm); overflow: hidden; border: var(--ui-border-width) solid var(--ui-button-border-color); border-radius: var(--ui-pill-radius); background: var(--ui-button-bg); }
-.preset button { display: inline-flex; align-items: center; border: 0; background: transparent; color: var(--t-text-2); cursor: pointer; font-size: var(--ui-text-sm); }
+.preset button { display: inline-flex; align-items: center; border: 0; background: transparent; color: var(--t-text-2); cursor: pointer; font-size: var(--ui-control-font-size); }
 .preset button:hover { background: var(--ui-button-bg-hover); color: var(--t-text); }
 .preset .preset-start { gap: 7px; min-width: 0; padding: 0 5px 0 10px; color: var(--t-text); }
 .preset .preset-delete { padding: 0 8px 0 5px; }

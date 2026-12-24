@@ -17,6 +17,8 @@ Three things ignore the appearance on purpose: the tray icon, the two taskbars i
 - `--t-*`: colors, corners and borders made from the user's settings. `--ui-*`: the kit's sizes,
   spacing, type and motion. `--app-*`: what only Endroll has (selection, time axis, meters,
   recording, taskbars).
+- The app never gives a `--t-*` or `--ui-*` token or a class of the kit another look for the whole
+  window; one place may set a token, such as a dialog its width.
 - No raw color, text size, corner or duration in the app's rules. A new value goes into
   `src/tokens.css` and must work in both modes.
 - **Surfaces**: `--t-panel` for panels, `--t-raised` for groups inside a panel, `--t-input` for
@@ -25,7 +27,7 @@ Three things ignore the appearance on purpose: the tray icon, the two taskbars i
   current item; `--ui-danger` for errors and
   deleting, `--app-recording` (the same color) for recording, `--ui-warning` for paused. Their values
   are at the top of the kit's `tokens.css`, never in the app.
-- **Type**: 13 px base, 12 px captions, 17 px titles, tabular numbers for times and counts.
+- **Type**: the kit's sizes: 14 px base, 13 px controls and tables, 12 px captions, 17 px titles, tabular numbers for times and counts.
 - **Layers**: `@layer ui-kit, app, theme, user`. Every rule of the app is inside `@layer app`.
 
 ## Components
