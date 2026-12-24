@@ -1,0 +1,24 @@
+#:schema ../schema/preset.v3.schema.json
+# Built in. Editing this preset from an app or the preset editor saves a copy in your presets
+# folder, and the copy takes its place.
+schema = 3
+name = "Graphite"
+description = "Neutral charcoal, solid surfaces, blue accent."
+
+[settings]
+mode = "system"
+contrast = "standard"
+animations = "system"
+transparency = "off"
+accent = "#5b9cf5"
+surface = "#5f6368"
+radius = 6
+field_corners = "linked"
+button_corners = "linked"
+panel_border = 22
+field_border = "linked"
+button_border = "linked"
+
+[settings.light.seeds]
+# The dark-mode accent is too bright for light panels.
+accent = "#3575cb"

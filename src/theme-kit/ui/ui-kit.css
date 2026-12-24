@@ -1,0 +1,475 @@
+/* ui-kit: themed controls on theme-kit roles. Convention and sources: ./README.md.
+ *
+ * Three tiers, as in Obsidian, Primer, Material 3 and Shoelace:
+ *   1. system    --t-*            rendered by theme-kit from the theme files (never set here)
+ *   2. tokens    --ui-<part>-<property>[-<state>]   defined in ./tokens.css from tier 1; themes and
+ *                                 snippets restyle the app by setting these
+ *   3. classes   .btn .input .select ...            read tiers 1 and 2, never a value of their own
+ *
+ * Everything sits in the `ui-kit` cascade layer, so any app rule wins over it without a specificity
+ * fight, and the later `theme` and `user` layers win over the app. The app declares the order once:
+ *   @layer ui-kit, app, theme, user;
+ */
+@layer ui-kit {
+  /* Base ------------------------------------------------------------------------------------- */
+  button, input, select, textarea { font: inherit; color: inherit; }
+  /* Page: every app starts from these; an app with a see-through window clears the background itself. */
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ui-page-glow), var(--ui-page-bg);
+    background-attachment: fixed;
+    color: var(--t-text);
+    font: var(--ui-text-base)/var(--ui-line-height) var(--ui-font);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+  a:hover { color: var(--t-accent-text); }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--t-text-3); }
+  .secondary { color: var(--t-text-2); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (forced-colors: none) {
+    * { scrollbar-width: thin; scrollbar-color: var(--ui-scrollbar-thumb) transparent; }
+    @supports selector(::-webkit-scrollbar) {
+      * { scrollbar-width: auto; scrollbar-color: auto; }
+      ::-webkit-scrollbar { width: var(--ui-scrollbar-size); height: var(--ui-scrollbar-size); background: transparent; }
+      ::-webkit-scrollbar-thumb { background: var(--ui-scrollbar-thumb); border: var(--ui-border-width) solid transparent; background-clip: padding-box; border-radius: var(--ui-scrollbar-size); }
+      ::-webkit-scrollbar-thumb:hover { background-color: var(--ui-scrollbar-thumb-hover); }
+      ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+      ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    }
+  }
+  .lucide { stroke-width: var(--ui-icon-stroke); }
+
+  /* Focus: one line, for every control. On the control's edge; a control with a border recolors that
+     border instead, because a line beside it reads as a double border; one filled with the accent has
+     the line outside, where it can be seen. */
+  :focus-visible { outline: var(--ui-focus-line); outline-offset: calc(-1 * var(--ui-focus-width)); border-radius: var(--ui-control-radius); }
+  :is(.btn:not(.primary), .chip, .input:not([aria-invalid="true"]), input:is([type="checkbox"], [type="radio"]):not(:checked, :indeterminate)):focus-visible {
+    outline: none; border-color: var(--ui-focus-color) !important; /* over every hover and variant border */
+  }
+  :is(.btn.primary, input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate), .calendar-day[aria-selected="true"]):focus-visible {
+    outline-offset: var(--ui-focus-offset);
+  }
+
+  /* A link without a surface of its own is bare text, so its line keeps a gap. */
+  a:not(.btn, .pressable):focus-visible { outline-offset: var(--ui-focus-offset); border-radius: var(--ui-row-radius); }
+
+  /* Answer to the pointer, for everything that can be clicked, by what it is and not by name: a highlight
+     is there the moment the pointer is and fades once it leaves; a button shrinks while pressed. Anything
+     else with a surface of its own (a link or label that is a row, tile or tag) takes .pressable. The
+     zero specificity of :where lets one control answer in its own way. */
+  :where(a, button, .pressable, .menu-item, input:is([type="checkbox"], [type="radio"])) { transition: var(--ui-fade), var(--ui-press); }
+  :where(a, button, .pressable, .menu-item, input:is([type="checkbox"], [type="radio"])):where(:hover) { transition-duration: 0s, 0s, 0s, var(--ui-duration-press); }
+  :where(button:enabled:not(.input), a.btn, .pressable, .menu-item):where(:active):where(:not(:has(:is(button, .input):active))) { scale: var(--ui-press-scale); }
+
+  /* Glide: one highlight that moves to whichever item is chosen. The host has .glide (.seg is one);
+     its chosen item is the one with aria-pressed or aria-current. Without anchor positioning the item keeps its own fill. */
+  @supports (anchor-scope: all) {
+    :is(.seg, .glide) { position: relative; isolation: isolate; anchor-scope: --glide; }
+    :is(.seg, .glide)::before {
+      content: ''; position: absolute; z-index: -1; position-anchor: --glide; pointer-events: none;
+      top: anchor(top); left: anchor(left); width: anchor-size(width); height: anchor-size(height);
+      border-radius: var(--glide-radius, var(--ui-control-radius)); background: var(--glide-bg, var(--t-raised));
+      transition: top var(--ui-duration-glide) var(--ui-ease), left var(--ui-duration-glide) var(--ui-ease),
+        width var(--ui-duration-glide) var(--ui-ease), height var(--ui-duration-glide) var(--ui-ease);
+    }
+    .seg { --glide-radius: var(--ui-button-radius); --glide-bg: var(--ui-button-bg-hover); }
+    .seg::before { box-sizing: border-box; border: var(--ui-border-width) solid var(--ui-field-border-color); }
+    .seg:not(:has([aria-pressed="true"]))::before { display: none; }
+    .seg button[aria-pressed="true"], .glide :is([aria-pressed="true"], [aria-current="page"]) {
+      anchor-name: --glide; background: transparent !important; /* the highlight is the fill, also over an app's own rule */
+    }
+  }
+
+  /* Panels and simple layout ------------------------------------------------------------------- */
+  .card {
+    background: var(--ui-panel-bg); border-radius: var(--ui-panel-radius); padding: var(--ui-panel-padding); min-width: 0;
+    box-shadow: var(--ui-panel-edge);
+  }
+  .card.flush { padding: 0; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-lg); margin-bottom: var(--ui-space-lg); min-height: 24px; }
+  .card-head h2, .card-title { font-size: var(--ui-text-md); font-weight: var(--ui-weight-semibold); margin: 0; }
+  .card-head .hint { font-size: var(--ui-text-sm); color: var(--t-text-3); }
+  .stack { display: flex; flex-direction: column; gap: var(--ui-space-lg); }
+  .row { display: flex; align-items: center; gap: var(--ui-space-sm); flex-wrap: wrap; }
+  .spacer { flex: 1; }
+  .subhead { font-size: var(--ui-text-xs); font-weight: var(--ui-weight-semibold); text-transform: var(--ui-label-transform); letter-spacing: var(--ui-label-tracking-wide); color: var(--t-text-3); margin: var(--ui-space-lg) 0 0; }
+
+  /* Button ----------------------------------------------------------------------------------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-space-xs); height: var(--ui-control-height);
+    padding: 0 var(--ui-space-lg); border: var(--ui-border-width) solid var(--ui-button-border-color); border-radius: var(--ui-button-radius);
+    background: var(--ui-button-bg); color: var(--ui-button-text);
+    font-size: var(--ui-control-font-size); font-weight: var(--ui-weight-medium); cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { background: var(--ui-button-bg-hover); }
+  .btn svg { width: var(--ui-icon-md); height: var(--ui-icon-md); }
+  .btn.primary { background: var(--ui-button-primary-bg); color: var(--ui-button-primary-text); border-color: transparent; }
+  .btn.primary:hover { background: var(--ui-button-primary-bg-hover); }
+  .btn.ghost { background: transparent; color: var(--t-text-2); border-color: transparent; }
+  .btn.ghost:hover { background: var(--ui-button-bg); color: var(--t-text); }
+  .btn.danger { color: var(--t-danger); }
+  .btn.small { height: var(--ui-control-height-sm); padding: 0 var(--ui-space-sm); }
+  .btn.icon { width: var(--ui-control-height); padding: 0; }
+  .btn.icon.small { width: var(--ui-control-height-sm); }
+  .btn:disabled { opacity: var(--ui-disabled-opacity); cursor: default; scale: none; }
+
+  /* Text field ------------------------------------------------------------------------------- */
+  .input {
+    height: var(--ui-control-height); padding: 0 var(--ui-space-md); border-radius: var(--ui-field-radius); background: var(--ui-field-bg);
+    border: var(--ui-border-width) solid var(--ui-field-border-color); color: var(--ui-field-text); min-width: 0;
+    font-size: var(--ui-control-font-size); transition: var(--ui-fade);
+  }
+  .input::placeholder { color: var(--ui-field-placeholder); }
+  .input[aria-invalid="true"] { border-color: var(--t-danger); }
+  .input:disabled { opacity: var(--ui-disabled-opacity); cursor: default; }
+
+  /* Dropdown (Combobox.tsx): a button, or with search a text field, that opens a listbox popover -- */
+  .combobox { position: relative; display: inline-flex; width: 240px; max-width: 100%; vertical-align: middle; }
+  .combobox .input { width: 100%; padding-inline-end: 28px; text-overflow: ellipsis; cursor: pointer; }
+  .combobox .input[aria-expanded="true"] { cursor: text; }
+  .combobox.select { width: auto; }
+  .combobox.select .input { display: flex; align-items: center; min-width: 7em; text-align: start; cursor: pointer; }
+  .combobox-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .combobox .input::placeholder { color: var(--t-text-2); }
+  .combobox-icon {
+    position: absolute; inset-block: 0; inset-inline-end: 8px; margin: auto 0; width: var(--ui-icon-sm); height: var(--ui-icon-sm);
+    color: var(--t-text-3); pointer-events: none; transition: color var(--ui-duration) ease-out, rotate var(--ui-duration) var(--ui-ease);
+  }
+  .combobox:hover .combobox-icon { color: var(--t-text); }
+  .combobox:has([aria-expanded="true"]) .combobox-icon { rotate: 180deg; }
+  .popover.combobox-list {
+    width: max-content; min-width: anchor-size(width); max-width: min(28rem, calc(100vw - 24px)); max-height: var(--ui-menu-max-height); overflow-y: auto; flex-wrap: nowrap;
+    scrollbar-width: thin; scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+  }
+  .combobox-list:not(:popover-open) { display: none; }
+  .combobox-list .menu-item { flex: none; white-space: nowrap; line-height: 22px; }
+  .combobox-list .menu-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .combobox-list .menu-item > svg { width: var(--ui-icon-sm); height: var(--ui-icon-sm); color: var(--ui-menu-item-text-selected); }
+  .combobox-list .menu-item { transition: var(--ui-press); } /* the highlight follows the arrow keys, so it never trails */
+  .combobox-list .menu-item:hover { background: transparent; color: var(--t-text-2); }
+  .combobox-list .menu-item[data-active] { background: var(--ui-menu-item-bg-hover); color: var(--t-text); }
+  .combobox-list .menu-item[aria-selected="true"] { color: var(--t-text); font-weight: var(--ui-weight-medium); }
+  .combobox-empty { padding: var(--ui-space-xs) var(--ui-space-sm); color: var(--t-text-3); font-size: var(--ui-control-font-size); }
+
+  /* Number field (NumberField.tsx) ----------------------------------------------------------- */
+  .stepper { position: relative; display: inline-flex; width: 96px; vertical-align: middle; --stepper-end: 26px; }
+  .stepper.no-buttons { --stepper-end: 8px; }
+  .stepper .input { width: 100%; padding-inline-end: var(--stepper-end); font-variant-numeric: tabular-nums; }
+  .stepper.has-unit .input { text-align: end; padding-inline-end: calc(var(--stepper-end) + var(--stepper-unit) + 5px); }
+  .stepper-unit {
+    position: absolute; inset-block: 0; inset-inline-end: var(--stepper-end); display: flex; align-items: center; width: var(--stepper-unit);
+    color: var(--t-text-3); font-size: var(--ui-control-font-size); pointer-events: none;
+  }
+  .stepper-buttons {
+    position: absolute; inset-block: var(--ui-border-width); inset-inline-end: var(--ui-border-width); width: 20px;
+    display: grid; grid-template-rows: 1fr 1fr; overflow: hidden;
+    border-inline-start: var(--ui-line);
+    border-start-end-radius: var(--ui-field-radius); border-end-end-radius: var(--ui-field-radius);
+  }
+  .stepper-buttons button {
+    display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--t-text-3); cursor: pointer;
+  }
+  .stepper-buttons button:hover { background: var(--ui-button-bg-hover); color: var(--t-text); }
+  .stepper-buttons button:active { scale: none; background: var(--t-accent-subtle); color: var(--t-accent-text); }
+  .stepper-buttons button:disabled { opacity: var(--ui-disabled-opacity); pointer-events: none; }
+  /* Each arrow hangs from the field's own edge, one from the top and one from the bottom, so both keep the
+     same distance to it. Centered in their halves, pixel rounding put one a pixel closer. The height is a
+     multiple of 4px, which is whole pixels at 125, 150 and 175% scaling. */
+  .stepper-buttons svg {
+    position: absolute; top: calc(-1 * var(--ui-border-width)); inset-inline: 0; width: 100%; height: var(--stepper-arrow, 16px);
+    pointer-events: none; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round;
+    transition: translate var(--ui-duration-press) var(--ui-ease);
+  }
+  .stepper-buttons button:last-child svg { top: auto; bottom: calc(-1 * var(--ui-border-width)); }
+  .stepper-buttons button:active svg { translate: 0 calc(-1 * var(--ui-press-nudge)); } /* the arrow goes the way the number does */
+  .stepper-buttons button:last-child:active svg { translate: 0 var(--ui-press-nudge); }
+
+  /* Label and control row (FieldRow.tsx), and fields with the label above --------------------------- */
+  .field-row { display: flex; align-items: center; gap: var(--ui-space-lg); flex-wrap: wrap; }
+  .field-note { flex-basis: 100%; margin: calc(-1 * var(--ui-space-xs)) 0 0 calc(var(--ui-label-width) + var(--ui-space-lg)); font-size: var(--ui-text-sm); }
+  .field-label { width: var(--ui-label-width); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-medium); color: var(--t-text-2); }
+  /* Fields side by side share their columns, so every row lines up; one column when two do not fit. */
+  .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, max-content)); max-width: 420px; gap: var(--ui-space-lg) var(--ui-space-2xl); }
+  .field-grid .stepper { width: 130px; }
+  label.field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); font-size: var(--ui-text-sm); color: var(--t-text-2); font-weight: var(--ui-weight-medium); }
+
+  /* Checkbox and radio: every one in the app, no class needed ----------------------------------- */
+  input:is([type="checkbox"], [type="radio"]) {
+    appearance: none; flex: none; display: inline-grid; place-content: center; margin: 0;
+    width: var(--ui-check-size); height: var(--ui-check-size); vertical-align: middle; cursor: pointer;
+    background: var(--ui-check-bg); border: var(--ui-border-width) solid var(--ui-check-border-color);
+    border-radius: var(--ui-mark-radius);
+  }
+  input[type="radio"] { border-radius: 50%; }
+  input:is([type="checkbox"], [type="radio"])::before {
+    content: ''; width: 10px; height: 10px; scale: 0; background: var(--ui-check-mark);
+    mask: var(--ui-icon-check) center / contain no-repeat; transition: scale var(--ui-duration-md) var(--ui-ease-spring);
+  }
+  input[type="radio"]::before { width: 6px; height: 6px; mask: none; border-radius: 50%; }
+  input[type="checkbox"]:indeterminate::before { mask: none; height: 2px; border-radius: 1px; }
+  input:is([type="checkbox"], [type="radio"]):hover { border-color: var(--t-text-2); }
+  input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate) { background: var(--ui-check-bg-checked); border-color: var(--ui-check-bg-checked); }
+  input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate)::before { scale: 1; }
+  input:is([type="checkbox"], [type="radio"]):not(.switch):enabled:active { scale: var(--ui-press-scale-sm); }
+  input:is([type="checkbox"], [type="radio"]):focus-visible { border-radius: var(--ui-mark-radius); }
+  input[type="radio"]:focus-visible { border-radius: 50%; }
+  input:is([type="checkbox"], [type="radio"]):disabled { opacity: var(--ui-disabled-opacity); cursor: default; }
+  .check { display: inline-flex; align-items: center; gap: var(--ui-space-xs); cursor: pointer; color: var(--t-text-2); user-select: none; font-size: var(--ui-control-font-size); }
+
+  /* Switch: <input type="checkbox" role="switch" class="switch"> for a setting that is on or off -- */
+  input[type="checkbox"].switch {
+    width: var(--ui-switch-width); height: var(--ui-switch-height); border-radius: calc(var(--ui-switch-height) / 2); place-content: center start; padding: 0 var(--ui-space-3xs);
+    background: var(--t-raised-hover); border-color: var(--ui-check-border-color);
+  }
+  input[type="checkbox"].switch::before {
+    width: var(--ui-switch-thumb-size); height: var(--ui-switch-thumb-size); scale: 1; mask: none; border-radius: var(--ui-switch-thumb-size); background: var(--t-text-2);
+    transition: translate var(--ui-duration-md) var(--ui-ease-spring), width var(--ui-duration-press) var(--ui-ease), background-color var(--ui-duration) ease-out;
+  }
+  input[type="checkbox"].switch:checked { background: var(--ui-check-bg-checked); border-color: var(--ui-check-bg-checked); }
+  input[type="checkbox"].switch:checked::before { translate: calc(var(--ui-switch-width) - var(--ui-switch-height)) 0; background: var(--ui-check-mark); }
+  /* Held, the thumb stretches toward where it will go. */
+  input[type="checkbox"].switch:enabled:hover { border-color: var(--t-text-2); }
+  input[type="checkbox"].switch:enabled:active::before { width: calc(var(--ui-switch-thumb-size) + var(--ui-press-stretch)); }
+  input[type="checkbox"].switch:enabled:checked:active::before { translate: calc(var(--ui-switch-width) - var(--ui-switch-height) - var(--ui-press-stretch)) 0; }
+  input[type="checkbox"].switch:focus-visible { border-radius: calc(var(--ui-switch-height) / 2); }
+
+  /* Slider (Slider.tsx): a range input with its value in a number field ------------------------- */
+  .slider-field { display: inline-flex; align-items: center; gap: var(--ui-space-md); }
+
+  /* Link toggle: <button class="link-toggle" aria-pressed> after a control whose value can follow
+     the one above it. Only the icon: muted when off, the accent when linked. */
+  .link-toggle {
+    display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none;
+    color: var(--t-text-3); cursor: pointer; border-radius: var(--ui-box-radius);
+  }
+  .link-toggle:hover { color: var(--t-text); }
+  .link-toggle:active { scale: var(--ui-press-scale-sm); }
+  .link-toggle svg { width: var(--ui-icon-lg); height: var(--ui-icon-lg); }
+  .link-toggle[aria-pressed="true"] { color: var(--t-accent-text); }
+  .slider {
+    appearance: none; width: 180px; height: var(--ui-check-size); margin: 0; background: transparent; cursor: pointer;
+    --slider-track: linear-gradient(to right, var(--t-accent) var(--slider-fill, 0%), var(--t-raised-hover) var(--slider-fill, 0%));
+  }
+  .slider::-webkit-slider-runnable-track { height: var(--ui-slider-track-height); border-radius: calc(var(--ui-slider-track-height) / 2); background: var(--slider-track); }
+  .slider::-moz-range-track { height: var(--ui-slider-track-height); border-radius: calc(var(--ui-slider-track-height) / 2); background: var(--slider-track); }
+  .slider::-webkit-slider-thumb {
+    appearance: none; width: var(--ui-slider-thumb-size); height: var(--ui-slider-thumb-size); margin-top: calc((var(--ui-slider-track-height) - var(--ui-slider-thumb-size)) / 2); border-radius: 50%; border: 0;
+    background: var(--t-text); box-shadow: var(--ui-slider-thumb-shadow);
+    transition: scale var(--ui-duration-md) var(--ui-ease-spring), box-shadow var(--ui-duration) ease-out;
+  }
+  .slider::-moz-range-thumb {
+    transition: scale var(--ui-duration-md) var(--ui-ease-spring), box-shadow var(--ui-duration) ease-out;
+    width: var(--ui-slider-thumb-size); height: var(--ui-slider-thumb-size); border-radius: 50%; border: 0;
+    background: var(--t-text); box-shadow: var(--ui-slider-thumb-shadow);
+  }
+  .slider:enabled:active::-webkit-slider-thumb { box-shadow: var(--ui-slider-halo); }
+  .slider:enabled:active::-moz-range-thumb { box-shadow: var(--ui-slider-halo); }
+  .slider:focus-visible { outline: none; }
+  .slider:focus-visible::-webkit-slider-thumb { outline: var(--ui-focus-line); outline-offset: var(--ui-focus-offset); }
+  .slider:focus-visible::-moz-range-thumb { outline: var(--ui-focus-line); outline-offset: var(--ui-focus-offset); }
+  .slider:disabled { opacity: var(--ui-disabled-opacity); cursor: default; }
+  .slider-value.stepper { width: 66px; }
+
+  /* Color circles: <button class="swatch" aria-pressed style="background: ..."> in .swatches ---------- */
+  .swatches { display: flex; align-items: center; gap: var(--ui-space-xs); flex-wrap: wrap; }
+  .swatch {
+    width: var(--ui-swatch-size); height: var(--ui-swatch-size); flex: none; border-radius: 50%; border: 0; padding: 0; cursor: pointer; color: var(--t-text-2);
+    display: inline-flex; align-items: center; justify-content: center; box-shadow: var(--ui-swatch-edge);
+  }
+  .swatch { transition: scale var(--ui-duration-md) var(--ui-ease-spring), box-shadow var(--ui-duration) ease-out; }
+  .swatch:active { scale: var(--ui-press-scale-sm); }
+  .swatch svg { width: var(--ui-icon-sm); height: var(--ui-icon-sm); }
+  .swatch:is([aria-pressed="true"], .swatch-current) { box-shadow: var(--ui-swatch-ring); }
+  /* The color shrinks to make room for the ring; !important because the color is an inline background. */
+  .swatch:is([aria-pressed="true"], .swatch-current, :focus-visible):not(.swatch-add) { padding: calc(var(--ui-selected-width) + var(--ui-swatch-gap)); background-clip: content-box !important; }
+  .swatch-add { background: var(--t-raised); box-shadow: inset 0 0 0 var(--ui-border-width) var(--t-control-border); }
+  .swatch-add:hover { background: var(--t-raised-hover); color: var(--t-text); }
+  .swatch:not(.swatch-add):hover { filter: brightness(1.13); }
+  .swatch:focus-visible { outline: none; box-shadow: var(--ui-swatch-ring-focus); } /* in place of the selected ring */
+
+  /* Small controls with no surface to light up grow under the pointer instead. */
+  :is(.swatch, .link-toggle):hover:not(:active) { scale: var(--ui-hover-scale); }
+  .slider:enabled:is(:hover, :active)::-webkit-slider-thumb { scale: var(--ui-hover-scale); }
+  .slider:enabled:is(:hover, :active)::-moz-range-thumb { scale: var(--ui-hover-scale); }
+
+  /* Toggle bar (ToggleBar.tsx) ------------------------------------------------------------- */
+  /* The highlight covers the bar's own edge. Inset, it would start right of the controls above and below,
+     since it is far easier to see than the bar. */
+  .seg {
+    display: inline-flex; gap: var(--ui-space-3xs); background: var(--ui-field-bg);
+    border: var(--ui-border-width) solid var(--ui-field-border-color); border-radius: var(--ui-button-radius);
+  }
+  .seg button {
+    height: var(--ui-control-height); margin-block: calc(-1 * var(--ui-border-width)); padding: 0 var(--ui-space-lg); border: 0;
+    border-radius: var(--ui-button-radius); background: transparent; color: var(--t-text-2); cursor: pointer; font-size: var(--ui-control-font-size);
+    font-weight: var(--ui-weight-medium); /* the same chosen or not, so nothing shifts */
+  }
+  .seg button:first-child { margin-inline-start: calc(-1 * var(--ui-border-width)); }
+  .seg button:last-child { margin-inline-end: calc(-1 * var(--ui-border-width)); }
+  .seg button:hover { color: var(--t-text); }
+  .seg button[aria-pressed="true"] { color: var(--t-text); }
+  @supports not (anchor-scope: all) { .seg button[aria-pressed="true"] { background: var(--ui-button-bg-hover); } }
+
+  /* Chip, badge, tag ----------------------------------------------------------------------------- */
+  .chip {
+    display: inline-flex; align-items: center; gap: var(--ui-space-xs); height: var(--ui-control-height-sm); padding: 0 var(--ui-space-md);
+    border: var(--ui-border-width) solid var(--ui-button-border-color); border-radius: var(--ui-pill-radius);
+    background: var(--ui-button-bg); color: var(--t-text-2); cursor: pointer; font-size: var(--ui-control-font-size);
+  }
+  .chip:hover { background: var(--ui-button-bg-hover); color: var(--t-text); }
+  .chip[aria-pressed="true"] { background: var(--ui-chip-bg-selected); color: var(--t-text); }
+  .badge {
+    display: inline-flex; align-items: center; height: var(--ui-badge-height); padding: 0 var(--ui-space-xs); border-radius: var(--ui-pill-radius);
+    font-size: var(--ui-text-xs); font-weight: var(--ui-weight-semibold); background: var(--t-raised); color: var(--t-text-2); font-variant-numeric: tabular-nums;
+  }
+  .badge.warn { color: var(--t-warning); }
+  .badge.danger { color: var(--t-danger); }
+  .badge.good { color: var(--t-success); }
+  .badge.accent { background: var(--t-accent); color: var(--t-on-accent); }
+  .badge.mini { height: var(--ui-badge-height-mini); padding: 0 5px; gap: 3px; font-size: var(--ui-text-2xs); }
+  .badge.mini svg { width: 10px; height: 10px; }
+
+  /* Popover: any [popover] surface anchored to its trigger (anchor-name / position-anchor) ------ */
+  .popover {
+    border: var(--ui-border-width) solid var(--ui-popover-border-color); border-radius: var(--ui-popover-radius); padding: var(--ui-space-sm);
+    background: var(--ui-popover-bg); color: var(--t-text); box-shadow: var(--ui-popover-shadow); backdrop-filter: var(--ui-popover-blur);
+    max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px);
+  }
+  @supports (top: anchor(bottom)) {
+    .popover {
+      inset: auto; top: calc(anchor(bottom) + 4px); left: anchor(left); margin: 0;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+      position-visibility: anchors-visible;
+    }
+  }
+  /* Opens from its trigger; closes at once, so the next action never waits. */
+  .popover:popover-open { transform-origin: top left; animation: ui-enter var(--ui-duration-md) var(--ui-ease); }
+  @keyframes ui-enter { from { opacity: 0; scale: var(--ui-enter-scale); translate: 0 calc(-1 * var(--ui-enter-shift)); } }
+  /* Menu: a list of actions or choices inside a popover. */
+  .menu { display: flex; flex-direction: column; gap: 1px; width: max-content; padding: var(--ui-space-2xs); }
+  .menu[popover]:not(:popover-open) { display: none; }
+  .menu-item {
+    display: flex; align-items: center; gap: var(--ui-space-sm); min-height: var(--ui-menu-item-height); padding: 3px var(--ui-space-sm); border: 0; background: transparent;
+    border-radius: var(--ui-menu-item-radius); color: var(--t-text-2); cursor: pointer; text-align: start;
+  }
+  .menu-item:active { background: var(--t-accent-subtle); }
+  .menu-item:is(:hover, :focus-visible) { background: var(--ui-menu-item-bg-hover); color: var(--t-text); outline: none; }
+  .menu-item.danger { color: var(--t-danger); }
+  .menu-item svg { width: var(--ui-icon-md); height: var(--ui-icon-md); flex: none; }
+
+  /* Calendar (Calendar.tsx) ---------------------------------------------------------------------- */
+  .calendar { display: grid; gap: var(--ui-space-xs); width: max-content; }
+  .calendar-head { display: flex; align-items: center; gap: var(--ui-space-3xs); }
+  .calendar-title { flex: 1; text-align: center; font-weight: var(--ui-weight-semibold); font-size: var(--ui-text-md); }
+  .calendar-grid { display: grid; grid-template-columns: repeat(7, 30px); gap: 1px; }
+  .calendar-weekday { display: grid; place-items: center; height: 24px; font-size: var(--ui-text-xs); font-weight: var(--ui-weight-semibold); color: var(--t-text-3); }
+  .calendar-day {
+    height: var(--ui-control-height); padding: 0; border: 0; background: transparent; color: var(--t-text); cursor: pointer;
+    border-radius: var(--ui-control-radius); font-size: var(--ui-text-md); font-variant-numeric: tabular-nums;
+  }
+  .calendar-day:active { scale: var(--ui-press-scale-sm); }
+  .calendar-day[data-outside] { color: var(--t-text-3); }
+  .calendar-day:hover { background: var(--ui-menu-item-bg-hover); }
+  .calendar-day[data-today] { box-shadow: inset 0 0 0 var(--ui-border-width) var(--t-control-border); }
+  .calendar-day[aria-selected="true"] { background: var(--t-accent); color: var(--t-on-accent); font-weight: var(--ui-weight-semibold); }
+  .calendar-day:focus-visible { box-shadow: none; } /* the focus line takes the place of today's border */
+  .calendar-foot { display: flex; justify-content: space-between; }
+
+  /* Date and time fields (DateField.tsx, TimeField.tsx) ------------------------------------------ */
+  .date-field { position: relative; display: inline-flex; align-items: center; }
+  .date-field .input.date { width: 132px; padding-inline-end: var(--ui-control-height); font-variant-numeric: tabular-nums; }
+  .date-trigger { position: absolute; inset-inline-end: 1px; }
+  .date-trigger svg { width: var(--ui-icon-sm); height: var(--ui-icon-sm); }
+  .field-error {
+    position: absolute; z-index: var(--ui-layer-field-error); inset: calc(100% + var(--ui-space-2xs)) auto auto 0; width: max-content;
+    max-width: min(22rem, 70vw); padding: var(--ui-space-2xs) var(--ui-space-sm); border-radius: var(--ui-box-radius);
+    background: var(--ui-popover-bg-solid); color: var(--t-danger); box-shadow: var(--ui-popover-shadow); font-size: var(--ui-text-sm);
+  }
+  .input.time { width: 72px; font-variant-numeric: tabular-nums; }
+
+  /* Color picker (ColorPicker.tsx) and appearance settings (AppearanceSettings.tsx) ---------------- */
+  .popover:has(> .color-editor, > .palette-row) { width: 258px; }
+  .popover:has(> .palette-row):not(.account-picker) { width: max-content; max-width: min(258px, calc(100vw - 2 * var(--ui-space-lg))); }
+  .palette-row { display: flex; align-items: flex-start; gap: var(--ui-space-sm); padding: var(--ui-space-2xs); }
+  .palette-swatches { max-height: 112px; overflow-y: auto; padding: var(--ui-space-2xs); margin: calc(-1 * var(--ui-space-2xs)); gap: var(--ui-space-sm); }
+  .palette-swatches:empty { display: none; }
+  .color-editor { display: grid; gap: var(--ui-space-sm); padding: var(--ui-space-2xs); }
+  .color-editor-field { display: flex; gap: var(--ui-space-sm); align-items: end; }
+  .color-editor-field label { display: grid; gap: var(--ui-space-2xs); font-size: var(--ui-text-sm); }
+  .color-editor-field .input { width: 11ch; font-size: var(--ui-text-base); }
+  .color-preview { width: var(--ui-control-height); height: var(--ui-control-height); border-radius: var(--ui-control-radius); border: var(--ui-border-width) solid var(--t-control-border); }
+  .color-editor-actions { display: flex; justify-content: flex-end; gap: var(--ui-space-sm); }
+  .color-editor-actions .color-add { margin-inline-end: auto; }
+  .swatch-menu { width: max-content; padding: var(--ui-space-2xs); }
+  .color-error { position: absolute; margin-inline-start: var(--ui-space-sm); color: var(--t-danger); font-size: var(--ui-text-sm); }
+  .preset-menu { width: 280px; }
+  .preset-menu form { padding: var(--ui-space-3xs) var(--ui-space-3xs) var(--ui-space-xs); flex-wrap: nowrap; }
+  .preset-menu form .input { flex: 1; }
+  .preset-menu p { margin: 0; padding: var(--ui-space-2xs) var(--ui-space-sm) var(--ui-space-xs); font-size: var(--ui-text-sm); }
+  .appearance-preview { padding: var(--ui-space-lg); border-radius: var(--ui-box-radius); background: var(--ui-page-bg); }
+  .theme-warnings { margin: 0; padding: var(--ui-space-sm) var(--ui-space-lg) var(--ui-space-sm) var(--ui-space-2xl); border-radius: var(--ui-box-radius); background: var(--t-warning-subtle); color: var(--t-text); font-size: var(--ui-text-sm); }
+  .field-problem { margin: 0; color: var(--t-danger); font-size: var(--ui-text-sm); }
+
+  /* Toast (toast.tsx) ---------------------------------------------------------------------------- */
+  .toasts {
+    position: fixed; z-index: var(--ui-layer-toast); inset-block-end: 16px; inset-inline-end: 16px; display: flex; flex-direction: column; gap: var(--ui-space-sm);
+    width: min(24rem, calc(100vw - 32px)); pointer-events: none;
+  }
+  .toast {
+    display: flex; align-items: center; gap: var(--ui-space-md); padding: var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-lg); pointer-events: auto;
+    border: var(--ui-border-width) solid var(--ui-popover-border-color); border-radius: var(--ui-popover-radius);
+    background: var(--ui-tooltip-bg); color: var(--t-text); box-shadow: var(--ui-popover-shadow);
+    animation: ui-toast-in var(--ui-duration-md) var(--ui-ease);
+  }
+  .toast[data-leaving] { animation: ui-toast-out var(--ui-duration) ease-out forwards; } /* as long as LEAVE in toast.ts */
+  .toast-icon { flex: none; width: var(--ui-icon-lg); height: var(--ui-icon-lg); color: var(--t-info); }
+  .toast[data-kind="success"] .toast-icon { color: var(--t-success); }
+  .toast[data-kind="error"] .toast-icon { color: var(--t-danger); }
+  .toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  @keyframes ui-toast-in { from { opacity: 0; translate: 0 8px; scale: var(--ui-enter-scale); } }
+  @keyframes ui-toast-out { to { opacity: 0; translate: 8px 0; } }
+
+  /* Tooltip (Tooltips.tsx) ----------------------------------------------------------------------- */
+  .tooltip {
+    z-index: var(--ui-layer-float); width: max-content; padding: var(--ui-space-sm) var(--ui-space-md); border-radius: var(--ui-box-radius);
+    background: var(--ui-tooltip-bg); color: var(--ui-tooltip-text); box-shadow: var(--ui-popover-shadow);
+    font-size: var(--ui-text-sm); overflow-wrap: anywhere;
+  }
+  .tooltip[data-ready="false"] { visibility: hidden; }
+  .tooltip[data-ready="true"]:not([data-instant]) {
+    transform-origin: var(--tooltip-arrow) 100%; animation: ui-tooltip-in var(--ui-duration) var(--ui-ease);
+  }
+  .tooltip[data-below] { transform-origin: var(--tooltip-arrow) 0; }
+  @keyframes ui-tooltip-in { from { opacity: 0; scale: var(--ui-enter-scale); } }
+  .anchored-tooltip { position: fixed; z-index: var(--ui-layer-tooltip); max-width: min(28rem, calc(100vw - 24px)); }
+  /* The strip keeps hover active while moving from the anchor to the tooltip. */
+  .anchored-tooltip::before { content: ''; position: absolute; top: 100%; inset-inline: 0; height: 8px; }
+  .anchored-tooltip::after {
+    content: ''; position: absolute; top: calc(100% - 3px); left: var(--tooltip-arrow); width: 7px; height: 7px;
+    transform: translateX(-50%) rotate(45deg); background: var(--ui-tooltip-bg);
+  }
+  .anchored-tooltip[data-below]::before { top: auto; bottom: 100%; }
+  .anchored-tooltip[data-below]::after { top: auto; bottom: calc(100% - 3px); }
+  .tooltip-color { display: inline-block; width: var(--ui-dot-size); height: var(--ui-dot-size); border-radius: 50%; margin-inline-end: var(--ui-space-xs); background: var(--tooltip-color); }
+
+  /* Dialog --------------------------------------------------------------------------------------- */
+  .dialog-backdrop { position: fixed; inset: 0; background: var(--ui-backdrop); display: flex; align-items: center; justify-content: center; z-index: var(--ui-layer-dialog); }
+  .dialog {
+    background: var(--ui-popover-bg); backdrop-filter: var(--ui-popover-blur); border-radius: var(--ui-popover-radius);
+    box-shadow: var(--ui-popover-shadow), var(--ui-panel-edge); padding: var(--ui-space-2xl); animation: ui-enter var(--ui-duration-md) var(--ui-ease);
+    width: min(var(--ui-dialog-width), calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto;
+  }
+  .dialog h2 { margin: 0 0 var(--ui-space-lg); font-size: var(--ui-text-xl); }
+  .dialog .actions { display: flex; justify-content: flex-end; gap: var(--ui-space-sm); margin-top: var(--ui-space-xl); }
+}
+
+/* react-colorful injects its own unlayered styles at run time, which beat every layer, so these
+   overrides stay unlayered too. */
+.color-editor .react-colorful { width: 100%; height: 144px; margin-bottom: var(--ui-space-2xs); }
+.color-editor .react-colorful__saturation { border-radius: var(--ui-box-radius) var(--ui-box-radius) 0 0; }
+.color-editor .react-colorful__hue { height: 24px; border-radius: 0 0 var(--ui-box-radius) var(--ui-box-radius); }
+.color-editor .react-colorful__pointer { width: 16px; height: 16px; }

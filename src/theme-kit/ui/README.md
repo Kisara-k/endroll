@@ -1,0 +1,196 @@
+# ui-kit
+
+Themed controls for apps that use theme-kit: a stylesheet of control classes, React components for the
+controls a browser will not let CSS restyle, and the Appearance panel. Part of the library's `web`
+folder, which an app copies whole and never edits.
+
+**Rule for apps:** no control the browser draws. Use these instead of a bare `<select>`,
+`<input type="number">`, `<input type="date">`, the `title` tooltip, `alert()` or `confirm()`.
+
+**Rule for changes:** feedback about one screen is a rule for everything of the same kind. Make it once
+here, as a token, a class or a component, and let every screen use it. Rules select by what a thing is
+(a button, a link, `aria-pressed`), not by an app's class names. A page never repeats kit markup.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `tokens.css` | Every repeatable styling value: type, spacing, borders, focus, motion, layers, icons, surfaces |
+| `ui-kit.css` | Every control class |
+| `NumberField.tsx` | Number field with step buttons and an optional unit (replaces `type="number"`) |
+| `Slider.tsx` | Slider with its value in an editable field |
+| `LinkedSliders.tsx` | Slider rows that can follow the one above |
+| `FieldRow.tsx` | Label with its control to the right, on a shared left edge |
+| `ToggleBar.tsx` | One of a few choices, all visible |
+| `Combobox.tsx` | Both dropdowns: `Select`, and `Combobox` with search for long lists |
+| `DateField.tsx`, `Calendar.tsx` | Day field with a month grid (replaces `type="date"`) |
+| `TimeField.tsx` | Time of day (replaces `type="time"`) |
+| `ColorPicker.tsx`, `colors.ts` | Color circles, the custom color menu and the picker (replaces `type="color"`) |
+| `AppearanceSettings.tsx` | The whole Appearance panel |
+| `AppearanceProvider.tsx`, `useAppearance.ts` | Gives the app its appearance; `ThemeScope` shows another app's look in one area |
+| `toast.ts`, `Toasts.tsx` | Notifications: `toast('Saved')`, one `<Toasts />` at the root |
+| `Tooltips.tsx` | One delegated tooltip for every `title` and `data-tooltip` |
+
+Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `react-colorful` for the picker.
+
+## Controls
+
+| Control | Use | Notes |
+|---|---|---|
+| Button | `<button class="btn">`, plus `primary`, `ghost`, `danger`, `small`, `icon` | |
+| Text field | `<input class="input">` | `aria-invalid="true"` shows the error edge |
+| Dropdown | `<Select value onChange options={[{ value, label }]}>` | Opens on press. Up/Down, PageUp/PageDown, Home/End, Enter or Space, Escape, and typing jumps to an option. Never a `<select>` |
+| Searchable dropdown | `<Combobox value onChange options={[{ value, label }]}>` | For a list too long to scroll, such as time zones. Type to filter (spaces match `_` and `/`), Up/Down, PageUp/PageDown, Enter, Escape. ARIA combobox with a listbox popover |
+| Number field | `<NumberField value onChange min max unit="days">` | Up/Down, PageUp/PageDown, Home/End; hold a button to repeat. The unit sits inside the field, not in the label |
+| Slider | `<Slider value onChange onPreview min max unit="px">` | `onPreview` runs while dragging and saves nothing; `onChange` runs once on release or after typing |
+| Switch | `<input type="checkbox" role="switch" class="switch">` | For a setting that takes effect at once. A checkbox is for options sent with a button |
+| Checkbox, radio | plain `<input type="checkbox">`, `<input type="radio">` | Styled without a class; `<label class="check">` for the text |
+| Linked sliders | `<LinkedSliders what="corner rounding" min max unit rows={[{ label, value, linked, onChange, onPreview }]}>` | Linked rows move along while one is dragged. `onChange(null)` links a row again |
+| Label and control row | `<FieldRow label id htmlFor note>` | Every control starts on one left edge, `--ui-label-width` in |
+| Toggle bar | `<ToggleBar value onChange options={[{ value, label }]}>` | The highlight glides to the chosen button and reaches the bar's edge |
+| Color circle | `<button class="swatch" aria-pressed>` in `.swatches` | The ring of the chosen one is inside the circle |
+| Row, tile or tag that is a link or label | add `.pressable` | Shrinks when pressed; buttons do without it |
+| Gliding highlight | `.glide` on any other group; the chosen item has `aria-pressed` or `aria-current="page"` | Color and corners: `--glide-bg`, `--glide-radius`. Without CSS anchor scopes the item keeps its own fill |
+| Chip, badge | `.chip`, `.badge` (`accent`, `good`, `warn`, `danger`, `mini`) | |
+| Popover | `<div popover="auto" class="popover">` anchored with `anchor-name` / `position-anchor` | The Popover API gives light dismiss, Escape and the top layer |
+| Menu | `.menu` of `.menu-item` inside a popover | |
+| Date field | `<DateField label value onChange>` | "YYYY-MM-DD" by typing or from the calendar. `<Calendar value onPick>` alone goes inside a popover |
+| Time field | `<TimeField value onChange step>` | "HH:MM"; takes 9, 930 and 9:30. Up/Down, PageUp/PageDown |
+| Custom color | `<SavedColorMenu label selection seed onSelect>` in `.swatches` | Colors saved here are the app's palette |
+| Panel | `.card`, `.card-head`, `.subhead`, `.row`, `.stack` | |
+| Toast | `toast(text, 'success' | 'info' | 'error')` | Errors stay until dismissed |
+| Tooltip | `title="..."` or `data-tooltip="..."` on any element | |
+| Dialog | `.dialog-backdrop` > `.dialog` | |
+
+## Convention
+
+Three tiers of CSS custom properties. This is the structure Material 3 (`--md-ref-*`, `--md-sys-*`,
+`--md-<component>-*`), Primer (base, functional, component) and Web Awesome use, and what Obsidian
+documents as Foundations and Components.
+
+| Tier | Name | Set by | Example |
+|---|---|---|---|
+| 1 System | `--t-<role>` | theme-kit, from the app's appearance settings | `--t-accent`, `--t-control-border`, `--t-control-radius` |
+| 2 Token | `--ui-<part>-<property>[-<state>]` | `tokens.css`, from tier 1. Themes and snippets may set these | `--ui-menu-item-bg-hover`, `--ui-button-bg-hover` |
+| 3 Class | `.btn`, `.input`, `.select` ... | `ui-kit.css`, reading tiers 1 (colors) and 2 | |
+
+- **Names** follow `--<prefix>-<component>-<property>[-<state>]`, the pattern shared by Shoelace
+  (`--sl-input-border-color-focus`) and Web Awesome (`--wa-form-control-border-radius`). Properties
+  use the CSS property's own words: `radius`, `border-color`, `border-width`, `bg`, `text`, `height`.
+- **Families share a group token**, as Web Awesome's `form-control` and `panel` groups do. `control`
+  is every single-line control, `field` is the editable ones (text, dropdown, number, toggle bar),
+  `button` is buttons and chips, `popover` is every floating surface.
+- **One setting drives all control corners**, as in Radix Themes (`--radius-factor`,
+  `--radius-full`) and Web Awesome (`--wa-border-radius-scale`). Only single-line controls can
+  become pills. Boxes that can wrap use `--ui-box-radius`, capped at 10 px, and the checkbox uses
+  `--ui-mark-radius`, capped at 5 px. Radix makes the same split.
+- **`tokens.css` is the only place for a repeatable value.** A color, text size, weight, border,
+  focus style, shadow, duration, layer or spacing step is never written in `app.css` or a component.
+  A value only one app needs is in that app's own tokens file, as `--app-...`.
+  What stays where it is used: the size of one particular thing (a column, one page's grid), order
+  inside one component (`z-index` 0 to 3), 1 to 5 px optical nudges, and chart geometry.
+- **Masters move a whole group:** `--ui-text-scale`, `--ui-space-unit`, `--ui-motion-scale` and
+  `--ui-border-width`. Obsidian spaces everything on a 4 px grid, Radix Themes has one `scaling`
+  value, and Minimal has an animation speed.
+- **Focus is one line on every control**, from `--ui-focus-color`, `-width` and `-offset`. A control
+  with a border recolors that border, one without gets the line on its edge, and one filled with the
+  accent, or bare text, gets it 2 px outside. Never a line beside a border: it reads as a double border.
+- **Motion answers the pointer, then gets out of the way.** A highlight appears at once and fades out;
+  a press shrinks the control within 0.1 s; what opens starts at 96% and closes at once; what is chosen
+  glides. Nothing is over 0.3 s, and moving through a list is never animated.
+  `--ui-motion-scale` at 0 turns all of it off, loops and size changes included. It follows
+  `prefers-reduced-motion` unless the app sets `--t-motion` to 1 or 0.
+- **Not exposed as variables:** internal layout and structure. The class names and the `data-*`
+  hooks in the table above are the stable contract for anything deeper.
+
+### System variables this adds (tier 1)
+
+| Variable | Setting | Values |
+|---|---|---|
+| `--t-field-radius` | Corner rounding, Fields | 0 to 20 px; linked (the default) it is the panel radius |
+| `--t-button-radius` | Corner rounding, Buttons | 0 to 20 px; linked it is the field radius |
+| `--t-outline` | Border strength, Panels | 0 to 100% of `--t-control-border`; unset follows the outline setting |
+| `--t-field-border-color` | Border strength, Fields | 0 to 100%; linked it is the panel border |
+| `--t-button-border-color` | Border strength, Buttons | 0 to 100%; linked it is the field border |
+
+The kit reads them as `--ui-field-radius` (inputs, dropdowns, number fields) and `--ui-button-radius`
+(buttons, toggle bars, and chips and badges through `--ui-pill-radius`). A linked value is written
+as a reference to the one it follows (`--t-button-radius: var(--t-field-radius)`), so it moves with it.
+
+`--t-control-border` is the kit's 3:1 control edge, so a field border under 100% is below that
+contrast. Increase contrast (the setting or the system's request) always restores the full field
+border, and checkboxes and radios keep the full edge at every setting. None of this is explained
+on screen: a settings page states what a setting does, not the standard behind it.
+
+## Settings pages
+
+Rules the Appearance and Preferences cards follow, each from a source below.
+
+- **Wording and control come from shipping apps.** "Increase contrast" (macOS) and "Transparency
+  effects" (Windows) are switches. Mode is System, Light, Dark. Colors are swatches with a custom
+  picker (Radix Themes, Windows, GNOME), never a list of color names.
+- **Every setting applies at once; no Save button** (Microsoft app settings guidelines). A page
+  never mixes instant switches with fields that wait for a button (NN/g).
+- **A switch for an instant on or off, a checkbox for options sent with a button** (Microsoft,
+  NN/g, Material). A switch label reads correctly with "on" or "off" after it.
+- **Sliders for corner rounding and border strength**, with the value editable beside them.
+  Microsoft's slider guidance fits both: a range of more than a few values, a relative quantity,
+  and instant feedback. Apple's adds an editable field for precision. Precedent is thin: Vivaldi has
+  a Corner Rounding slider, while Radix Themes and shadcn/ui offer four or five named radius steps,
+  and KDE's outline intensity is a five-step list. Sliders were chosen because the page restyles
+  live while dragging, which shows more than a step named "Medium" can.
+- **Groups of the same things have the same rows.** Corner rounding and Border strength both list
+  Panels, Fields, Buttons. Fields and Buttons each end with a link toggle after the value (`.link-toggle`, a bare
+  pressed icon button with a tooltip): linked, the row follows the one above and its slider only
+  shows the value; unlinked, it keeps that value and can be moved. All links start on, so one
+  slider moves a whole group. Design tools use the same link icon for values that move together.
+- **Units inside the field** ("30 days"), not in the label.
+- **A disabled control says why** (Microsoft), for example when
+  Increase contrast sets the field border.
+- **A long list is searchable.** Past a few dozen options use `Combobox`, not `Select`.
+- **No standards, storage or implementation notes on screen.**
+
+## Injection: themes and snippets
+
+Everything here sits in the `ui-kit` cascade layer. The app declares the order once:
+
+```css
+@layer ui-kit, app, theme, user;
+```
+
+A later layer wins whatever the selectors are, so an app rule beats a kit rule, a theme beats the
+app, and a user snippet beats all of them, with no specificity fights. Web Awesome ships its theme
+the same way (`@layer wa-theme`). Two consequences:
+
+- App styles must be layered too (`@layer app`). An unlayered rule beats every layer, including
+  `user`. The one exception is the kit's overrides of react-colorful, which injects unlayered
+  styles.
+- A theme or snippet should set tier 2 variables first and reach for classes second:
+
+```css
+@layer user {
+  :root { --ui-control-height: 34px; --ui-popover-radius: 4px; --ui-button-bg: transparent; }
+  .seg button[aria-pressed="true"] { background: var(--t-accent-subtle); }
+}
+```
+
+Nothing is loaded into `theme` or `user` yet: the layers are reserved so that adding a snippets
+folder later (Obsidian's model: a folder of CSS files, each switched on in Settings) needs no change
+to this stylesheet.
+
+## Sources
+
+Read on 2026-12-15.
+
+- Obsidian CSS variables (Foundations, Components): `en/Reference/CSS variables/` in https://github.com/obsidianmd/obsidian-developer-docs ; snippets: https://obsidian.md/help/snippets
+- Read on 2026-12-24: Obsidian Foundations (borders, radiuses, spacing, typography, layers, icons, colors) and component pages at the same address; Primer sizes and focus outline, https://primer.style/product/primitives/size ; Radix Themes `scaling`, `radius` and `panelBackground`, https://www.radix-ui.com/themes/docs/components/theme ; Minimal's settings block, https://github.com/kepano/obsidian-minimal
+- Motion and feel, read on 2026-12-24: https://emilkowal.ski/ui/great-animations ; https://emilkowal.ski/ui/7-practical-animation-tips ; https://interfaces.rauno.me/ ; https://www.nngroup.com/articles/animation-duration/ ; https://www.nngroup.com/articles/response-times-3-important-limits/ ; https://learn.microsoft.com/en-us/windows/apps/design/motion/timing-and-easing ; https://vercel.com/design/guidelines ; and Engram's `docs/LOOK-AND-FEEL.md` (branch `design/look-and-feel`)
+- VS Code theme colors, color only, no shape: https://code.visualstudio.com/api/references/theme-color
+- Shoelace tokens and parts: https://shoelace.style/getting-started/customizing ; Web Awesome's `default.css` theme (`@layer wa-theme`, group tokens)
+- Material Web theming (ref, sys, component tokens): `docs/theming/README.md` in https://github.com/material-components/material-web
+- Radix Themes radius tokens: `src/styles/tokens/radius.css` in https://github.com/radix-ui/themes
+- Primer token names: https://primer.style/product/primitives/token-names
+- Cascade layers: https://developer.mozilla.org/en-US/docs/Web/CSS/@layer
+- Settings pages: https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings ; https://www.nngroup.com/articles/toggle-switch-guidelines/ ; https://learn.microsoft.com/en-us/windows/apps/design/controls/toggles
+- Sliders: https://learn.microsoft.com/en-us/windows/apps/design/controls/slider ; https://developer.apple.com/design/human-interface-guidelines/sliders ; https://www.nngroup.com/articles/gui-slider-controls/
+- Appearance wording: https://support.apple.com/guide/mac-help/change-display-settings-for-accessibility-unac089/mac ; https://support.microsoft.com/en-us/windows/personalize-your-colors-in-windows-3290d30f-d064-5cfe-6470-2fe9c6533e37 ; https://help.vivaldi.com/desktop/appearance-customization/themes/ ; Radix Themes `theme-panel.tsx` ; KDE Breeze outline intensity (invent.kde.org/plasma/breeze merge request 292)

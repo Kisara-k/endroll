@@ -1,0 +1,15 @@
+{
+  "app": "Endroll",
+  "defaults": {
+    "mode": "dark",
+    "accent": "#5fd3a8",
+    "surface": "#1e3a30",
+    "radius": 17,
+    "field_corners": 9,
+    "button_corners": 10,
+    "panel_border": 30,
+    "field_border": "linked",
+    "button_border": 0,
+    "light": { "seeds": { "accent": "#1f8560" } }
+  }
+}

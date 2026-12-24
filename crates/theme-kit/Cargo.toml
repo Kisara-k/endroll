@@ -1,0 +1,21 @@
+[package]
+name = "theme-kit"
+version = "4.0.0"
+edition = "2024"
+publish = false
+description = "Appearance settings and presets, contrast-checked resolver and stylesheet rendering"
+
+[lib]
+name = "theme_kit"
+
+[dependencies]
+notify = "9"
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+toml_edit = "0.25"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
+[dev-dependencies]
+tempfile = "3"

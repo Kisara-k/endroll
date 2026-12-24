@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "theme-kit/preset.v3.schema.json",
+  "title": "theme-kit preset",
+  "description": "A named set of appearance settings. The file name (lowercase letters, digits, dashes) is its id and never changes; the name can.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "description": "A color as #rrggbb."
+    },
+    "mode": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Extras for one mode, written by hand.",
+      "properties": {
+        "seeds": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Colors that replace the main ones in this mode.",
+          "properties": {
+            "accent": {
+              "$ref": "#/$defs/color"
+            },
+            "surface": {
+              "$ref": "#/$defs/color"
+            }
+          }
+        },
+        "roles": {
+          "type": "object",
+          "description": "Exact colors for named roles in this mode (text, text-2, accent, panel, ...). They are measured and a warning is shown if contrast fails.",
+          "additionalProperties": {
+            "$ref": "#/$defs/color"
+          }
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Settings that have a value. A setting left out is \"none\": a preset leaves the app's own value alone, and an app falls back to the default.",
+      "properties": {
+        "mode": {
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ],
+          "default": "system"
+        },
+        "contrast": {
+          "enum": [
+            "standard",
+            "more"
+          ],
+          "default": "standard",
+          "description": "more raises every contrast target (7:1 text) and uses solid surfaces."
+        },
+        "animations": {
+          "enum": [
+            "system",
+            "on",
+            "off"
+          ],
+          "default": "system",
+          "description": "system follows the operating system's animation setting."
+        },
+        "transparency": {
+          "enum": [
+            "system",
+            "on",
+            "off"
+          ],
+          "default": "system",
+          "description": "Translucent panels. system follows the operating system's transparency setting."
+        },
+        "accent": {
+          "$ref": "#/$defs/color",
+          "description": "Accent color: buttons, links, selection, focus."
+        },
+        "surface": {
+          "$ref": "#/$defs/color",
+          "description": "Background color. Only its hue and a little of its saturation are used."
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20,
+          "default": 8,
+          "description": "Panel corner radius in pixels."
+        },
+        "field_corners": {
+          "anyOf": [
+            {
+              "const": "linked"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            }
+          ],
+          "default": "linked",
+          "description": "Field corner radius in pixels; linked follows panels."
+        },
+        "button_corners": {
+          "anyOf": [
+            {
+              "const": "linked"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            }
+          ],
+          "default": "linked",
+          "description": "Button corner radius in pixels; linked follows fields."
+        },
+        "panel_border": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 22,
+          "description": "Panel border strength, percent of the full control border."
+        },
+        "field_border": {
+          "anyOf": [
+            {
+              "const": "linked"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          ],
+          "default": "linked",
+          "description": "Field border strength in percent; linked follows panels."
+        },
+        "button_border": {
+          "anyOf": [
+            {
+              "const": "linked"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          ],
+          "default": "linked",
+          "description": "Button border strength in percent; linked follows fields."
+        },
+        "light": {
+          "$ref": "#/$defs/mode"
+        },
+        "dark": {
+          "$ref": "#/$defs/mode"
+        }
+      }
+    }
+  },
+  "properties": {
+    "schema": {
+      "const": 3,
+      "description": "File format version."
+    },
+    "name": {
+      "type": "string",
+      "description": "Display name."
+    },
+    "description": {
+      "type": "string"
+    },
+    "settings": {
+      "$ref": "#/$defs/settings"
+    }
+  }
+}

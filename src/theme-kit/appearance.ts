@@ -1,0 +1,285 @@
+/**
+ * theme-kit in the browser: the appearance of one app, its live stylesheet and its settings. No
+ * framework; web/ui has the React controls and the settings panel.
+ *
+ * A `Backend` runs the operations of service.py / service.rs: `httpBackend` for a web app,
+ * `tauriBackend` for a desktop one. `createAppearance(backend)` styles the whole page. With `scope`
+ * it styles only elements marked `data-theme-scope="<scope>"`, so one app can show and edit
+ * another's appearance (Atlas).
+ */
+
+export type HexColor = `#${string}`
+export type Mode = 'system' | 'light' | 'dark'
+export type SystemSwitch = 'system' | 'on' | 'off'
+export type Linkable = number | 'linked'
+/** Every setting; all of them can be part of a preset. Corners are px, borders 0 to 100 percent. */
+export interface AppearanceSettings {
+  mode: Mode
+  contrast: 'standard' | 'more'
+  /** system follows Windows' "Animation effects" and "Transparency effects". */
+  animations: SystemSwitch
+  transparency: SystemSwitch
+  accent: string
+  surface: string
+  radius: number
+  /** linked: fields follow panels, buttons follow fields. */
+  field_corners: Linkable
+  button_corners: Linkable
+  panel_border: number
+  field_border: Linkable
+  button_border: Linkable
+}
+export type NumberSetting = 'radius' | 'field_corners' | 'button_corners' | 'panel_border' | 'field_border' | 'button_border'
+
+/** A preset may leave any setting out, so its colors can be missing. */
+export interface PresetSummary { id: string; name: string; built_in: boolean; accent: string | null; surface: string | null }
+
+export interface AppearanceState {
+  settings: AppearanceSettings
+  /** Corners and borders with their links followed. */
+  effective: Record<NumberSetting, number>
+  /** The preset last applied, or the one kept in sync. */
+  preset: string | null
+  synced: boolean
+  /** Not synced, and different from the preset, or without one from the app's own defaults. */
+  modified: boolean
+  presets: PresetSummary[]
+  palette: HexColor[]
+  /** Windows has its transparency effects on. */
+  transparency_available: boolean
+  warnings: string[]
+  version: string
+  paths: { settings: string; presets: string }
+}
+
+export type Unsubscribe = () => void
+export interface Backend {
+  /** One operation; rejects with an Error whose message can be shown. */
+  call(op: string, args?: Record<string, unknown>): Promise<unknown>
+  /** The stylesheet now. Without it, the `css` operation is used. */
+  css?(): Promise<{ css: string; version: string }>
+  /** Calls back with a version after every change, also one made by another app or by hand. */
+  onVersion?(listener: (version: string) => void): Unsubscribe
+}
+
+export interface AppearanceSnapshot {
+  state: AppearanceState | null
+  error: string | null
+  /** The mode shown now, with "system" resolved. */
+  mode: 'light' | 'dark'
+}
+
+const LINK_ID = 'theme-kit-css'
+
+/** A border strength as the stylesheet writes it (render.py `edge`). */
+export function edgeColor(share: number) {
+  return share >= 100 ? 'var(--t-control-border)' : share <= 0 ? 'transparent' : `color-mix(in srgb, var(--t-control-border) ${share}%, transparent)`
+}
+
+/** The variables one corner or border setting drives. Linked ones follow by themselves. */
+function settingVars(key: NumberSetting, value: number): Record<string, string> {
+  switch (key) {
+    case 'radius': return { '--t-radius': `${value}px`, '--t-radius-lg': `${value * 1.5}px`, '--t-radius-sm': `${value * 0.625}px`, '--t-radius-xs': `${value * 0.5}px` }
+    case 'field_corners': return { '--t-field-radius': `${value}px` }
+    case 'button_corners': return { '--t-button-radius': `${value}px` }
+    case 'panel_border': return { '--t-outline': edgeColor(value) }
+    case 'field_border': return { '--t-field-border-color': edgeColor(value) }
+    case 'button_border': return { '--t-button-border-color': edgeColor(value) }
+  }
+}
+
+export type Appearance = ReturnType<typeof createAppearance>
+
+export function createAppearance(backend: Backend, options: { scope?: string } = {}) {
+  const { scope } = options
+  let root: HTMLElement | null = scope ? null : document.documentElement
+  let snapshot: AppearanceSnapshot = { state: null, error: null, mode: 'dark' }
+  let shown: string | null = null // version of the stylesheet on the page
+  let loading = 0
+  let sent = 0
+  const listeners = new Set<() => void>()
+  const previewed = new Set<string>()
+
+  const publish = (next: Partial<AppearanceSnapshot>) => {
+    snapshot = { ...snapshot, ...next }
+    listeners.forEach((listener) => listener())
+  }
+
+  /** Copy the stylesheet's `--t-mode` into `data-theme`, for app rules and scripts that need the mode. */
+  const syncMode = () => {
+    if (!root) return
+    const mode = getComputedStyle(root).getPropertyValue('--t-mode').trim() === 'light' ? 'light' : 'dark'
+    if (root.dataset.theme !== mode) root.dataset.theme = mode
+    if (snapshot.mode !== mode) publish({ mode })
+  }
+
+  const styleElement = () => document.getElementById(scope ? `${LINK_ID}-${scope}` : LINK_ID)
+  const css = backend.css ?? (async () => await backend.call('css') as { css: string; version: string })
+
+  const clearPreview = () => {
+    previewed.forEach((name) => root?.style.removeProperty(name))
+    previewed.clear()
+  }
+
+  const showStylesheet = async () => {
+    const token = ++loading
+    try {
+      const next = await css()
+      if (token !== loading) return
+      const old = styleElement()
+      // A stylesheet the page came with is already the current one.
+      const current = shown ?? (old ? old.dataset.version ?? next.version : null)
+      shown = next.version
+      if (current !== next.version) {
+        const style = document.createElement('style')
+        style.id = scope ? `${LINK_ID}-${scope}` : LINK_ID
+        style.dataset.version = next.version
+        style.textContent = scope ? next.css.replaceAll(':root', `[data-theme-scope="${scope}"]`) : next.css
+        if (old) old.replaceWith(style)
+        else document.head.prepend(style)
+      }
+      clearPreview()
+      syncMode()
+    } catch { /* server restarting: the next version event or focus retries */ }
+  }
+
+  const refresh = async () => {
+    try {
+      publish({ state: await backend.call('state') as AppearanceState })
+    } catch { /* as above */ }
+    await showStylesheet()
+  }
+
+  /** Run one operation; its answer is the new state. False, with the error published, if it failed. */
+  const send = async (op: string, args?: Record<string, unknown>) => {
+    const token = ++sent
+    try {
+      const state = await backend.call(op, args) as AppearanceState
+      if (token === sent) publish({ state, error: null })
+      await showStylesheet()
+      return true
+    } catch (err) {
+      clearPreview()
+      if (token === sent) publish({ error: err instanceof Error ? err.message : String(err) })
+      return false
+    }
+  }
+
+  const queries = ['(prefers-color-scheme: dark)', '(prefers-contrast: more)', '(prefers-reduced-transparency: reduce)', '(forced-colors: active)']
+    .map((query) => window.matchMedia(query))
+  queries.forEach((query) => query.addEventListener('change', syncMode))
+  const onFocus = () => void refresh()
+  window.addEventListener('focus', onFocus)
+  const stopEvents = backend.onVersion?.((version) => {
+    if (version !== shown || version !== snapshot.state?.version) void refresh()
+  })
+  syncMode()
+  void refresh()
+
+  return {
+    subscribe(listener: () => void): Unsubscribe {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    snapshot: () => snapshot,
+    refresh,
+    /** The scoped element, once it is on the page (ui/ThemeScope.tsx). */
+    attach(element: HTMLElement | null) {
+      if (!scope) return
+      root = element
+      syncMode()
+    },
+    patch: (settings: Partial<AppearanceSettings>) => send('patch', { settings }),
+    /** Copy a preset's settings, once; null is "No preset" and changes no setting. */
+    applyPreset: (preset: string | null, sync = false) => send('apply', { preset, sync }),
+    setSync: (on: boolean) => send('sync', { on }),
+    /** Back to the preset, or without one to the app's own defaults. */
+    reset: () => send('reset'),
+    /** Save every setting as a new preset and select it. */
+    createPreset: (name: string) => send('create_preset', { name }),
+    renamePreset: (preset: string, name: string) => send('rename_preset', { preset, name }),
+    deletePreset: (preset: string) => send('delete_preset', { preset }),
+    revealPresets: () => send('reveal'),
+    rememberColor: (color: HexColor) => send('patch', { palette_add: [color] }),
+    forgetColor: (color: HexColor) => send('patch', { palette_remove: [color] }),
+    /** Show a value while its slider is dragged; the saved stylesheet replaces it. */
+    preview(key: NumberSetting, value: number) {
+      for (const [name, text] of Object.entries(settingVars(key, value))) {
+        root?.style.setProperty(name, text)
+        previewed.add(name)
+      }
+    },
+    stop() {
+      queries.forEach((query) => query.removeEventListener('change', syncMode))
+      window.removeEventListener('focus', onFocus)
+      stopEvents?.()
+      if (scope) styleElement()?.remove()
+    },
+  }
+}
+
+/** A web app whose server answers /api/theme (routes.py). `headers` go with every change. */
+export function httpBackend(options: { base?: string; headers?: Record<string, string> } = {}): Backend {
+  const base = options.base ?? '/api/theme'
+  return {
+    async call(op, args = {}) {
+      const res = op === 'state' ? await fetch(base, { cache: 'no-cache' })
+        : await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json', ...options.headers }, body: JSON.stringify({ op, args }) })
+      const body = await res.json().catch(() => null) as { detail?: unknown } | null
+      if (!res.ok) throw new Error(typeof body?.detail === 'string' ? body.detail : `${res.status} ${res.statusText}`)
+      return body
+    },
+    async css() {
+      const res = await fetch(`${base}.css`, { cache: 'no-cache' })
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+      return { css: await res.text(), version: (res.headers.get('ETag') ?? '').replace(/^W\/|"/g, '') }
+    },
+    // Closed while the tab is hidden; reopening sends the current version again.
+    onVersion(listener) {
+      let source: EventSource | null = null
+      const update = () => {
+        if (document.visibilityState === 'hidden') {
+          source?.close()
+          source = null
+        } else if (!source) {
+          source = new EventSource(`${base}/events`)
+          source.addEventListener('version', (event) => listener((event as MessageEvent<string>).data))
+        }
+      }
+      document.addEventListener('visibilitychange', update)
+      update()
+      return () => {
+        document.removeEventListener('visibilitychange', update)
+        source?.close()
+      }
+    },
+  }
+}
+
+/**
+ * A Tauri app with a `theme(op, args)` command and a `theme-version` event (README, "Tauri").
+ * `invoke` and `listen` are the ones of @tauri-apps/api; `extra` goes with every call.
+ */
+export function tauriBackend(
+  invoke: (command: string, args: Record<string, unknown>) => Promise<unknown>,
+  listen: (event: string, handler: (event: { payload: unknown }) => void) => Promise<Unsubscribe>,
+  options: { command?: string; extra?: Record<string, unknown>; accept?: (payload: unknown) => string | null } = {},
+): Backend {
+  const accept = options.accept ?? ((payload: unknown) => typeof payload === 'string' ? payload : null)
+  return {
+    async call(op, args = {}) {
+      try {
+        return await invoke(options.command ?? 'theme', { ...options.extra, op, args })
+      } catch (err) {
+        throw err instanceof Error ? err : new Error(String(err))
+      }
+    },
+    onVersion(listener) {
+      const stop = listen('theme-version', (event) => {
+        const version = accept(event.payload)
+        if (version !== null) listener(version)
+      })
+      return () => void stop.then((unlisten) => unlisten())
+    },
+  }
+}
