@@ -1,37 +1,11 @@
-/* The shared Models page inside the settings dialog, drawn like the kit's controls. Its own rules
-   have no layer, so where it has no --ak variable only an important rule wins. */
+/* Where the shared Models page sits in the settings dialog, and the question about window titles.
+   The page itself is agent-kit's and looks the same in every application. */
 @layer app {
 .dialog.framed:has(.models-panel) { --ui-dialog-width: 860px; }
-
-.models-panel {
-  margin-top: 8px;
-  --ak-bg: transparent;
-  --ak-surface: var(--ui-field-bg);
-  --ak-border: var(--t-line);
-  --ak-text: var(--t-text);
-  --ak-muted: var(--t-text-2);
-  --ak-accent: var(--ui-focus-color);
-  --ak-danger: var(--ui-danger);
-  --ak-radius: var(--ui-field-radius);
-  --ak-gap: 10px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-}
-.models-panel h2 { font-size: var(--ui-text-md); font-weight: var(--ui-weight-semibold); }
-.models-panel h3 { font-size: var(--ui-text-md); font-weight: var(--ui-weight-medium); }
-/* The library's own box for a provider and for first setup */
-.models-panel :is(.ak-provider, .ak-setup) { background: var(--t-raised) !important; border: 0 !important; border-radius: var(--app-inner-radius) !important; }
-.models-panel .ak-models :is(button, input, select) { min-height: var(--ui-control-height); font-size: var(--ui-control-font-size) !important; }
-.models-panel .ak-models :is(input, select) { border: var(--ui-border-width) solid var(--ui-field-border-color) !important; }
-.models-panel .ak-models select { appearance: none; padding-right: 26px !important; background: var(--ui-field-bg) var(--app-chevron) no-repeat right 8px center / 12px !important; }
-.models-panel .ak-models option { background: var(--t-overlay-solid); color: var(--t-text); }
-.models-panel .ak-models button { background: var(--ui-button-bg) !important; border: var(--ui-border-width) solid var(--ui-button-border-color) !important; border-radius: var(--ui-button-radius) !important; font-weight: var(--ui-weight-medium); }
-.models-panel .ak-models button:not(:disabled, [aria-disabled='true']):hover { background: var(--ui-button-bg-hover) !important; }
-.models-panel .ak-models button[type='submit']:not([aria-disabled='true']) { background: var(--t-accent) !important; color: var(--t-on-accent) !important; }
-.models-panel .ak-models .ak-switch button[aria-pressed='true'] { background: var(--app-selected) !important; border-color: var(--app-selected-line) !important; box-shadow: none !important; }
+.models-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 8px; }
 
 .titles-question { display: grid; gap: 8px; padding: 12px; box-shadow: inset 0 0 0 var(--ui-border-width) var(--app-selected-line); }
+.titles-question h3 { font-size: var(--ui-text-md); font-weight: var(--ui-weight-semibold); }
 .titles-question p { max-width: 70ch; font-size: var(--ui-text-sm); user-select: text; }
 .titles-answers { display: flex; flex-wrap: wrap; gap: 6px; }
 }

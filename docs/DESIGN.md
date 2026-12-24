@@ -31,7 +31,8 @@ Three things ignore the appearance on purpose: the tray icon, the two taskbars i
 ## Components
 - From the kit: buttons (`.btn`, one `.primary` per view), fields, dropdowns, number, date and time
   fields, sliders, switches, toggle bars, chips, badges, dialogs, color pickers and tooltips. No
-  control is drawn by the browser, except on the copied Models page of `agent-kit`.
+  control is drawn by the browser. The Models page is `agent-kit`'s and uses the same controls; the
+  app only places it (`src/models/panel.css`).
 - `src/ui.tsx` holds the thin wrappers: `IconButton`, `Switch`, and `Choice` (a dropdown that gets a
   search field when the list is long).
 - The app's own, on tokens: the tag field, the time axis (`.axis-seg`), the view switch (the look

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { Combobox, Select } from "../../theme-kit/ui/Combobox";
+import { ToggleBar } from "../../theme-kit/ui/ToggleBar";
 import "./models.css";
 import {
   EMPTY_FORM,
@@ -29,6 +31,8 @@ export interface ModelsPageProps {
   call: Call;
   /** This app's name, as in the `app` field of its tasks. */
   app: string;
+  /** Called when something was typed or chosen that is not saved yet. */
+  onEdit?: () => void;
 }
 
 type EntryId = HistoryEntry["id"];
@@ -48,13 +52,17 @@ type Change = (where: string, action: () => Promise<string | void>) => Promise<b
 
 const HISTORY_SHOWN = 20;
 
-function usePage(call: Call) {
+function usePage(call: Call, onEdit?: () => void) {
   // Apps may pass a new function on every render; that must not reload the page.
   const callRef = useRef(call);
+  const editRef = useRef(onEdit);
   useEffect(() => {
     callRef.current = call;
-  }, [call]);
+    editRef.current = onEdit;
+  }, [call, onEdit]);
   const send = useCallback((cmd: string, args: object = {}) => callRef.current(cmd, args), []);
+
+  const edited = useCallback(() => editRef.current?.(), []);
 
   const [data, setData] = useState<ModelsData | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -166,6 +174,7 @@ function usePage(call: Call) {
 
   return {
     send,
+    edited,
     data,
     history,
     statuses,
@@ -184,7 +193,7 @@ type Page = ReturnType<typeof usePage>;
 function ErrorText({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p className="ak-error" role="alert">
+    <p className="field-problem" role="alert">
       {message}
     </p>
   );
@@ -200,12 +209,12 @@ function Status({ state, onCheck, name }: { state?: StatusState; onCheck: () => 
           : status && (
               <>
                 <strong>{status.connected ? "Connected" : "Not connected"}</strong>
-                {status.detail && <span className="ak-muted"> {status.detail}</span>}
+                {status.detail && <span className="secondary"> {status.detail}</span>}
               </>
             )}
       </p>
       <ErrorText message={state?.error} />
-      <button type="button" onClick={onCheck} aria-label={`Check ${name} again`}>
+      <button type="button" className="btn small" onClick={onCheck} aria-label={`Check ${name} again`}>
         Check again
       </button>
     </>
@@ -241,14 +250,23 @@ function OpenRouter({ page }: { page: Page }) {
         Key: <strong>{saved === undefined ? "checking" : saved ? "saved" : "not set"}</strong>
       </p>
       <form className="ak-line" onSubmit={submit}>
-        <label>
+        <label className="field">
           New key
-          <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
+          <input
+            className="input"
+            type="password"
+            autoComplete="off"
+            value={key}
+            onChange={(e) => {
+              setKey(e.target.value);
+              page.edited();
+            }}
+          />
         </label>
-        <button type="submit" aria-disabled={!key.trim()}>
+        <button type="submit" className="btn primary" disabled={!key.trim()}>
           Save
         </button>
-        <button type="button" onClick={() => void send(null)}>
+        <button type="button" className="btn" disabled={saved === false} onClick={() => void send(null)}>
           Remove
         </button>
       </form>
@@ -271,17 +289,23 @@ function Ollama({ page, address }: { page: Page; address: string }) {
   return (
     <section className="ak-provider" aria-label="Ollama">
       <h3>Ollama</h3>
-      <p className="ak-muted">Runs models through the Ollama program at this address.</p>
+      <p className="secondary">Runs models through the Ollama program at this address.</p>
       <form className="ak-line" onSubmit={(e) => void submit(e)}>
-        <label>
+        <label className="field">
           Address
           <input
+            className="input"
             type="text"
             value={draft.value}
-            onChange={(e) => setDraft({ from: address, value: e.target.value })}
+            onChange={(e) => {
+              setDraft({ from: address, value: e.target.value });
+              page.edited();
+            }}
           />
         </label>
-        <button type="submit">Save</button>
+        <button type="submit" className="btn primary" disabled={draft.value.trim() === address}>
+          Save
+        </button>
       </form>
       <ErrorText message={page.errors["provider:ollama"]} />
       <Status state={page.statuses.ollama} name="Ollama" onCheck={() => void page.checkProvider("ollama")} />
@@ -295,7 +319,7 @@ function Providers({ page, data }: { page: Page; data: ModelsData }) {
       <h2>Providers</h2>
       <section className="ak-provider" aria-label="Claude">
         <h3>Claude</h3>
-        <p className="ak-muted">
+        <p className="secondary">
           Uses the Claude Code program on this computer and your Claude subscription.
         </p>
         <Status
@@ -319,21 +343,21 @@ interface FieldProps {
   errors: FormErrors;
 }
 
+const PROVIDER_OPTIONS = [
+  { value: "", label: "Choose a provider" },
+  ...PROVIDERS.map((p) => ({ value: p.id, label: p.name })),
+];
+const asOption = (value: string) => ({ value, label: value });
+
 function ProviderField({ form, onChange, of, errors }: FieldProps) {
   return (
     <>
-      <select
+      <Select
         aria-label={`Provider for ${of}`}
         value={form.provider}
-        onChange={(e) => onChange(withProvider(form, e.target.value as ProviderId | ""))}
-      >
-        <option value="">Choose a provider</option>
-        {PROVIDERS.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+        onChange={(value) => onChange(withProvider(form, value as ProviderId | ""))}
+        options={PROVIDER_OPTIONS}
+      />
       <ErrorText message={errors.provider} />
     </>
   );
@@ -346,27 +370,22 @@ function ModelField({ form, onChange, statuses, of, errors }: FieldProps) {
   return (
     <>
       {choices.length > 0 && (
-        <select
+        <Combobox
           aria-label={`Model list for ${of}`}
           value={choices.includes(form.model) ? form.model : ""}
-          onChange={(e) => pick(e.target.value)}
-        >
-          <option value="">Pick from the list</option>
-          {choices.map((id) => (
-            <option key={id} value={id}>
-              {id}
-            </option>
-          ))}
-        </select>
+          onChange={pick}
+          options={[{ value: "", label: "Pick from the list" }, ...choices.map(asOption)]}
+        />
       )}
       <input
+        className="input"
         type="text"
         aria-label={`Model for ${of}`}
         placeholder="model name"
         value={form.model}
         onChange={(e) => pick(e.target.value)}
       />
-      {form.model && <small className="ak-muted">{capabilityText(status, form.model)}</small>}
+      {form.model && <small className="secondary">{capabilityText(status, form.model)}</small>}
       <ErrorText message={errors.model} />
     </>
   );
@@ -380,6 +399,7 @@ function ReasoningField({ form, onChange, statuses, of }: FieldProps) {
   if (levels.length === 0) {
     return (
       <input
+        className="input"
         type="text"
         aria-label={label}
         placeholder="default"
@@ -390,14 +410,12 @@ function ReasoningField({ form, onChange, statuses, of }: FieldProps) {
   }
   const options = form.reasoning && !levels.includes(form.reasoning) ? [form.reasoning, ...levels] : levels;
   return (
-    <select aria-label={label} value={form.reasoning} onChange={(e) => set(e.target.value)}>
-      <option value="">default</option>
-      {options.map((level) => (
-        <option key={level} value={level}>
-          {level}
-        </option>
-      ))}
-    </select>
+    <Select
+      aria-label={label}
+      value={form.reasoning}
+      onChange={set}
+      options={[{ value: "", label: "default" }, ...options.map(asOption)]}
+    />
   );
 }
 
@@ -417,7 +435,10 @@ function FirstSetup({ page, presets }: { page: Page; presets: Preset[] }) {
   };
   const props: FieldProps = {
     form,
-    onChange: setForm,
+    onChange: (next) => {
+      setForm(next);
+      page.edited();
+    },
     statuses: page.statuses,
     of: "all three presets",
     errors,
@@ -436,7 +457,9 @@ function FirstSetup({ page, presets }: { page: Page; presets: Preset[] }) {
         <Labelled text="Reasoning">
           <ReasoningField {...props} />
         </Labelled>
-        <button type="submit">Use for all three</button>
+        <button type="submit" className="btn primary">
+          Use for all three
+        </button>
       </form>
       <ErrorText message={page.errors.setup} />
     </section>
@@ -502,7 +525,10 @@ function PresetRow({ page, data, preset }: { page: Page; data: ModelsData; prese
 
   const props: FieldProps = {
     form,
-    onChange: (next) => setDraft({ signature, form: next }),
+    onChange: (next) => {
+      setDraft({ signature, form: next });
+      page.edited();
+    },
     statuses: page.statuses,
     of: preset.name,
     errors,
@@ -516,6 +542,7 @@ function PresetRow({ page, data, preset }: { page: Page; data: ModelsData; prese
             preset.name
           ) : (
             <input
+              className="input"
               type="text"
               aria-label={`Name of ${preset.name}`}
               value={form.name}
@@ -535,16 +562,27 @@ function PresetRow({ page, data, preset }: { page: Page; data: ModelsData; prese
         </td>
         <td>
           <div className="ak-actions">
-            <button type="button" onClick={save} aria-disabled={!dirty} aria-label={`Save ${preset.name}`}>
+            <button
+              type="button"
+              className="btn small"
+              onClick={save}
+              disabled={!dirty}
+              aria-label={`Save ${preset.name}`}
+            >
               Save
             </button>
-            <button type="button" onClick={() => void tryIt()} aria-label={`Try ${preset.name}`}>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => void tryIt()}
+              aria-label={`Try ${preset.name}`}
+            >
               Try it
             </button>
             {!preset.builtin && (
               <button
                 type="button"
-                className="ak-danger"
+                className="btn small danger"
                 onClick={remove}
                 aria-label={`Delete ${preset.name}`}
               >
@@ -557,10 +595,10 @@ function PresetRow({ page, data, preset }: { page: Page; data: ModelsData; prese
       <tr className="ak-row-note">
         <td colSpan={5}>
           <div aria-live="polite">
-            {shown && dirty && <p className="ak-muted">Save first to try these changes.</p>}
+            {shown && dirty && <p className="secondary">Save first to try these changes.</p>}
             {shown?.running && <p>Trying {preset.name}...</p>}
             {shown?.result && (
-              <p className={shown.result.ok ? undefined : "ak-error"}>{testMessage(shown.result)}</p>
+              <p className={shown.result.ok ? undefined : "field-problem"}>{testMessage(shown.result)}</p>
             )}
           </div>
           <ErrorText message={shown?.error} />
@@ -585,7 +623,10 @@ function NewPresetRow({ page, onClose }: { page: Page; onClose: () => void }) {
   };
   const props: FieldProps = {
     form,
-    onChange: setForm,
+    onChange: (next) => {
+      setForm(next);
+      page.edited();
+    },
     statuses: page.statuses,
     of: "the new preset",
     errors,
@@ -595,12 +636,13 @@ function NewPresetRow({ page, onClose }: { page: Page; onClose: () => void }) {
       <tr>
         <th scope="row">
           <input
+            className="input"
             type="text"
             aria-label="Name of the new preset"
             placeholder="name"
             autoFocus
             value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            onChange={(e) => props.onChange({ ...form, name: e.target.value })}
           />
           <ErrorText message={errors.name} />
         </th>
@@ -615,10 +657,10 @@ function NewPresetRow({ page, onClose }: { page: Page; onClose: () => void }) {
         </td>
         <td>
           <div className="ak-actions">
-            <button type="button" onClick={() => void save()} aria-label="Save the new preset">
+            <button type="button" className="btn small" onClick={() => void save()} aria-label="Save the new preset">
               Save
             </button>
-            <button type="button" onClick={onClose}>
+            <button type="button" className="btn small" onClick={onClose}>
               Cancel
             </button>
           </div>
@@ -638,7 +680,7 @@ function Presets({ page, data }: { page: Page; data: ModelsData }) {
   return (
     <section className="ak-part" aria-label="Presets">
       <h2>Presets</h2>
-      <p className="ak-muted">A preset is a saved choice of model that tasks can use.</p>
+      <p className="secondary">A preset is a saved choice of model that tasks can use.</p>
       <div className="ak-scroll">
         <table className="ak-presets">
           <thead>
@@ -659,7 +701,7 @@ function Presets({ page, data }: { page: Page; data: ModelsData }) {
         </table>
       </div>
       {!adding && (
-        <button type="button" onClick={() => setAdding(true)}>
+        <button type="button" className="btn" onClick={() => setAdding(true)}>
           Add preset
         </button>
       )}
@@ -673,15 +715,16 @@ function Tasks({ page, data, app }: { page: Page; data: ModelsData; app: string 
   return (
     <section className="ak-part" aria-label="Tasks">
       <h2>Tasks</h2>
-      <div className="ak-switch" role="group" aria-label="Which tasks to show">
-        <button type="button" aria-pressed={view === "this"} onClick={() => setView("this")}>
-          This app
-        </button>
-        <button type="button" aria-pressed={view === "all"} onClick={() => setView("all")}>
-          All apps
-        </button>
-      </div>
-      {groups.length === 0 && <p className="ak-muted">No AI tasks yet.</p>}
+      <ToggleBar
+        aria-label="Which tasks to show"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: "this", label: "This app" },
+          { value: "all", label: "All apps" },
+        ]}
+      />
+      {groups.length === 0 && <p className="secondary">No AI tasks yet.</p>}
       {groups.map((group) => (
         <div className="ak-scroll" key={group.app}>
           <table className="ak-tasks">
@@ -703,27 +746,21 @@ function Tasks({ page, data, app }: { page: Page; data: ModelsData; app: string 
                     <th scope="row">{task.name}</th>
                     <td>{task.description}</td>
                     <td>
-                      <select
+                      <Select
                         aria-label={`Preset for ${task.name}`}
                         value={task.preset}
-                        onChange={(e) => {
-                          const preset = e.target.value;
+                        onChange={(preset) =>
                           void page.change(where, async () => {
                             await page.send("set_task", { task: task.id, preset });
-                          });
-                        }}
-                      >
-                        {data.presets.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
+                          })
+                        }
+                        options={data.presets.map((p) => ({ value: p.id, label: p.name }))}
+                      />
                       <ErrorText message={page.errors[where]} />
                     </td>
                     <td>
                       {runs.text}
-                      {runs.problem && <p className="ak-error">{runs.problem}</p>}
+                      {runs.problem && <p className="field-problem">{runs.problem}</p>}
                     </td>
                   </tr>
                 );
@@ -743,18 +780,19 @@ function RecentChanges({ page }: { page: Page }) {
     <section className="ak-part" aria-label="Recent changes">
       <h2>Recent changes</h2>
       <ErrorText message={page.errors.history} />
-      {entries.length === 0 && !page.errors.history && <p className="ak-muted">No changes yet.</p>}
+      {entries.length === 0 && !page.errors.history && <p className="secondary">No changes yet.</p>}
       <ul className="ak-history">
         {entries.map((entry) => (
           <li key={entry.id}>
             <span>
-              {entry.what} <small className="ak-muted">{`${formatTime(entry.at)}, ${entry.app}`}</small>
+              {entry.what} <small className="secondary">{`${formatTime(entry.at)}, ${entry.app}`}</small>
             </span>
             {undone.has(entry.id) ? (
-              <span className="ak-muted">Undone</span>
+              <span className="secondary">Undone</span>
             ) : (
               <button
                 type="button"
+                className="btn small"
                 aria-label={`Undo: ${entry.what}`}
                 onClick={() => void page.undo(`history:${entry.id}`, [entry.id])}
               >
@@ -769,8 +807,8 @@ function RecentChanges({ page }: { page: Page }) {
   );
 }
 
-export function ModelsPage({ call, app }: ModelsPageProps) {
-  const page = usePage(call);
+export function ModelsPage({ call, app, onEdit }: ModelsPageProps) {
+  const page = usePage(call, onEdit);
   const { data, notice } = page;
   const loadError = page.errors.load;
   return (
@@ -778,7 +816,7 @@ export function ModelsPage({ call, app }: ModelsPageProps) {
       {loadError && (
         <>
           <ErrorText message={loadError} />
-          <button type="button" onClick={() => void page.loadData()}>
+          <button type="button" className="btn" onClick={() => void page.loadData()}>
             Try again
           </button>
         </>
@@ -801,11 +839,11 @@ export function ModelsPage({ call, app }: ModelsPageProps) {
           <div className="ak-notice">
             <span>{notice.text}</span>
             {notice.undo.length > 0 && (
-              <button type="button" onClick={() => void page.undo("notice", notice.undo)}>
+              <button type="button" className="btn small" onClick={() => void page.undo("notice", notice.undo)}>
                 Undo
               </button>
             )}
-            <button type="button" onClick={page.closeNotice}>
+            <button type="button" className="btn small" onClick={page.closeNotice}>
               Close
             </button>
             <ErrorText message={page.errors.notice} />
