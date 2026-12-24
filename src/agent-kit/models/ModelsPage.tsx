@@ -344,7 +344,7 @@ interface FieldProps {
 }
 
 const PROVIDER_OPTIONS = [
-  { value: "", label: "Choose a provider" },
+  { value: "", label: "Choose" },
   ...PROVIDERS.map((p) => ({ value: p.id, label: p.name })),
 ];
 const asOption = (value: string) => ({ value, label: value });
@@ -437,6 +437,7 @@ function FirstSetup({ page, presets }: { page: Page; presets: Preset[] }) {
     form,
     onChange: (next) => {
       setForm(next);
+      setErrors({});
       page.edited();
     },
     statuses: page.statuses,
@@ -527,6 +528,7 @@ function PresetRow({ page, data, preset }: { page: Page; data: ModelsData; prese
     form,
     onChange: (next) => {
       setDraft({ signature, form: next });
+      setErrors({});
       page.edited();
     },
     statuses: page.statuses,
@@ -625,6 +627,7 @@ function NewPresetRow({ page, onClose }: { page: Page; onClose: () => void }) {
     form,
     onChange: (next) => {
       setForm(next);
+      setErrors({});
       page.edited();
     },
     statuses: page.statuses,

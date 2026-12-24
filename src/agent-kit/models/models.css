@@ -12,6 +12,7 @@
   /* A row of fields with a button, which stands level with the fields. */
   .ak-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ui-space-md); }
   .ak-field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
+  .ak-field > :is(.input, .combobox) { width: 100%; }
   .ak-field > span:first-child { font-size: var(--ui-text-sm); font-weight: var(--ui-weight-medium); color: var(--t-text-2); }
   .ak-setup .ak-line { align-items: flex-start; }
   .ak-setup .ak-line > .btn { margin-top: calc(var(--ui-text-sm) * var(--ui-line-height) + var(--ui-space-2xs)); }
