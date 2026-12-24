@@ -8,6 +8,7 @@ mod engine;
 mod lifecycle;
 mod link;
 mod requests;
+mod theme;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -44,12 +45,15 @@ fn is_quitting(app: &AppHandle) -> bool {
 }
 
 fn create_window(app: &AppHandle) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
+    let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title("Endroll")
         .inner_size(1360.0, 860.0)
         .min_inner_size(760.0, 480.0)
-        .build()?;
-    Ok(())
+        // Shown once it has its colors, or it would flash white.
+        .visible(false);
+    let window = theme::prepare(app, builder).build()?;
+    theme::dress(&window);
+    window.show()
 }
 
 /// Bring the window forward, creating it when there is none. Creating a window in an event
@@ -163,6 +167,7 @@ pub fn run() {
                 eprintln!("Sort activity could not be started: {e}");
             }
             tauri::async_runtime::spawn(engine.clone().run_requests());
+            theme::start(app.handle())?;
             let handle = app.handle().clone();
             let link = Arc::new(Link::new(
                 engine.clone(),
@@ -274,6 +279,7 @@ pub fn run() {
             commands::sort::sort_activity,
             commands::sort::sort_status,
             commands::sort::sort_decide,
+            theme::theme,
         ])
         .build(tauri::generate_context!())
         .expect("error while running the viewer");

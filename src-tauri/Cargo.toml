@@ -30,6 +30,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 serde.workspace = true
 serde_json.workspace = true
+theme-kit.workspace = true
 tokio = { version = "1", features = ["sync"] }
 
 [dependencies.windows-sys]
