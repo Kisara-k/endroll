@@ -1,6 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
 import { formatClock } from "../format";
-import { Tooltip } from "../ui";
 import { type Range, type Tick, formatLength, hourTicks, place } from "./logic";
 
 /** One block on a lane of the axis: an activity period or an entry. */
@@ -50,9 +49,9 @@ function Lane({ name, lane, label, segments, axis, ticks, selected, onSelect }: 
   const tabStop = placed.some((p) => p.s.id === current) ? current : (placed[0]?.s.id ?? null);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const from = (e.target as HTMLElement).closest<HTMLElement>(".seg");
+    const from = (e.target as HTMLElement).closest<HTMLElement>(".axis-seg");
     if (!from) return;
-    const all = [...e.currentTarget.querySelectorAll<HTMLElement>(".seg")];
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>(".axis-seg")];
     const index = all.indexOf(from);
     const next =
       e.key === "ArrowRight" ? all[index + 1]
@@ -84,33 +83,23 @@ function Lane({ name, lane, label, segments, axis, ticks, selected, onSelect }: 
         {placed.map(({ s, at }) => {
           const isSelected = selected?.kind === s.kind && selected.id === s.id;
           const times = segmentTimes(s);
-          const length = formatLength(s.end - s.start);
+          const text = [s.name, s.detail, times, formatLength(s.end - s.start)].filter(Boolean).join(", ");
           return (
-            <Tooltip
+            <button
               key={s.id}
-              label={
-                <span className="seg-tip">
-                  <strong>{s.name}</strong>
-                  {s.detail && <span>{s.detail}</span>}
-                  <span className="seg-tip-time">
-                    {times}, {length}
-                  </span>
-                </span>
-              }
-            >
-              <button
-                type="button"
-                className="seg"
-                data-kind={s.kind}
-                data-id={s.id}
-                data-running={s.running ? "true" : undefined}
-                aria-label={`${s.name}${s.detail ? `, ${s.detail}` : ""}, ${times}, ${length}`}
-                aria-pressed={isSelected}
-                tabIndex={s.id === tabStop ? 0 : -1}
-                style={{ left: `${at.left}%`, width: `${at.width}%`, background: s.color }}
-                onClick={() => onSelect(isSelected ? null : { kind: s.kind, id: s.id })}
-              />
-            </Tooltip>
+              type="button"
+              className="axis-seg"
+              data-kind={s.kind}
+              data-id={s.id}
+              data-running={s.running ? "true" : undefined}
+              aria-label={text}
+              data-tooltip={text}
+              data-tooltip-color={s.color}
+              aria-pressed={isSelected}
+              tabIndex={s.id === tabStop ? 0 : -1}
+              style={{ left: `${at.left}%`, width: `${at.width}%`, background: s.color }}
+              onClick={() => onSelect(isSelected ? null : { kind: s.kind, id: s.id })}
+            />
           );
         })}
       </div>

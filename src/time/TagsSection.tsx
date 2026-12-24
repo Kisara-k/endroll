@@ -43,15 +43,15 @@ function RenameDialog({ tag, onDone, onClose }: { tag: Tag; onDone: () => void; 
       footer={
         <>
           {error && (
-            <p className="error" role="alert">
+            <p className="field-problem" role="alert">
               {error}
             </p>
           )}
           <div className="dialog-foot-end">
-            <button type="button" className="soft-button" onClick={onClose}>
+            <button type="button" className="btn" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="primary-button" data-save disabled={saving}>
+            <button type="submit" className="btn primary" data-save disabled={saving}>
               Rename
             </button>
           </div>
@@ -62,6 +62,7 @@ function RenameDialog({ tag, onDone, onClose }: { tag: Tag; onDone: () => void; 
         <span>Name</span>
         <input
           type="text"
+          className="input"
           data-autofocus
           maxLength={MAX_TAG_CHARS + 10}
           value={name}
@@ -116,9 +117,9 @@ export function useTagManagement(): { section: ReactNode; dialogs: ReactNode } {
         {tags && tags.length > 0 && <span className="count">{tags.length}</span>}
       </h2>
       {error ? (
-        <p className="error" role="alert">
+        <p className="field-problem" role="alert">
           {error}{" "}
-          <button type="button" className="quiet-button small" onClick={load}>
+          <button type="button" className="btn ghost small" onClick={load}>
             Try again
           </button>
         </p>
@@ -132,10 +133,10 @@ export function useTagManagement(): { section: ReactNode; dialogs: ReactNode } {
                 {t.name}
               </span>
               <span className="tag-manage-count">{t.entries}</span>
-              <IconButton label={`Rename tag ${t.name}`} data-action="rename-tag" onClick={() => setRenaming(t)}>
+              <IconButton className="small" label={`Rename tag ${t.name}`} data-action="rename-tag" onClick={() => setRenaming(t)}>
                 <Pencil size={14} />
               </IconButton>
-              <IconButton label={`Delete tag ${t.name}`} data-action="delete-tag" onClick={() => setDeleting(t)}>
+              <IconButton className="small" label={`Delete tag ${t.name}`} data-action="delete-tag" onClick={() => setDeleting(t)}>
                 <Trash2 size={14} />
               </IconButton>
             </li>

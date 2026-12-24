@@ -1,7 +1,7 @@
 import { Camera, Clock, History, Pause, Play, Settings as SettingsIcon } from "lucide-react";
 import type { RecorderCommand, Status } from "./api";
 import { formatCount } from "./format";
-import { IconButton, Tooltip } from "./ui";
+import { IconButton } from "./ui";
 
 export type View = "assistant" | "sort" | "time" | "timers" | "screenshots" | "reports" | "projects" | "history";
 
@@ -81,7 +81,7 @@ export function recorderParts(status: Status): Part[] {
 export function TopBar(p: Props) {
   const state = recorderState(p.status, p.statusKnown);
   return (
-    <header className="topbar glass">
+    <header className="topbar card flush">
       <div className="brand">
         <span className="brand-icon" aria-hidden="true">
           <History size={22} />
@@ -89,7 +89,7 @@ export function TopBar(p: Props) {
         <h1>Endroll</h1>
       </div>
 
-      <nav className="segmented" aria-label="Views">
+      <nav className="views glide" aria-label="Views">
         {VIEWS.map((v) => (
           <button
             key={v.id}
@@ -114,21 +114,21 @@ export function TopBar(p: Props) {
             {recorderParts(p.status).map((part) => {
               const action = `${part.action} ${part.name.toLowerCase()}`;
               return (
-                <Tooltip key={part.id} label={`${part.name}: ${part.state}. ${action}.`}>
-                  <button
-                    type="button"
-                    className="part-toggle"
-                    data-part={part.id}
-                    data-state={part.kind}
-                    aria-label={`${part.name}: ${part.state}. ${action}`}
-                    disabled={p.busy}
-                    onClick={() => p.onRecorderCommand(`${part.paused ? "resume" : "pause"}_${part.id}`)}
-                  >
-                    <span className={`state-dot state-${part.kind}`} aria-hidden="true" />
-                    {part.id === "screenshots" ? <Camera size={14} aria-hidden="true" /> : <Clock size={14} aria-hidden="true" />}
-                    <span className="part-name">{part.name}</span>
-                  </button>
-                </Tooltip>
+                <button
+                  key={part.id}
+                  type="button"
+                  className="btn part-toggle"
+                  title={`${part.name}: ${part.state}. ${action}.`}
+                  data-part={part.id}
+                  data-state={part.kind}
+                  aria-label={`${part.name}: ${part.state}. ${action}`}
+                  disabled={p.busy}
+                  onClick={() => p.onRecorderCommand(`${part.paused ? "resume" : "pause"}_${part.id}`)}
+                >
+                  <span className={`state-dot state-${part.kind}`} aria-hidden="true" />
+                  {part.id === "screenshots" ? <Camera size={14} aria-hidden="true" /> : <Clock size={14} aria-hidden="true" />}
+                  <span className="part-name">{part.name}</span>
+                </button>
               );
             })}
           </div>
@@ -137,7 +137,7 @@ export function TopBar(p: Props) {
           {state.action && (
             <button
               type="button"
-              className={state.kind === "on" ? "soft-button" : "primary-button"}
+              className={state.kind === "on" ? "btn" : "btn primary"}
               onClick={p.onToggleRecording}
               disabled={p.busy}
             >

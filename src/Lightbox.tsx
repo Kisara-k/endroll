@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Trash2, X } from "luci
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Shot, imageUrl, thumbUrl } from "./api";
 import { appLabel, formatBytes, formatCount, formatTime, triggerLabel } from "./format";
-import { IconButton, Tooltip } from "./ui";
+import { IconButton } from "./ui";
 
 interface Props {
   shots: Shot[];
@@ -97,14 +97,14 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
       ref={dialog}
       tabIndex={-1}
     >
-      <header className="lightbox-bar glass">
+      <header className="lightbox-bar card flush">
         <div className="lightbox-meta">
           <span className="lightbox-time">{formatTime(shot.ts)}</span>
-          <span className="chip">{appLabel(shot)}</span>
-          <span className="chip chip-quiet">{triggerLabel(shot.trigger)}</span>
-          <Tooltip label={shot.title || "No window title"}>
-            <span className="lightbox-title">{shot.title || "No window title"}</span>
-          </Tooltip>
+          <span className="badge">{appLabel(shot)}</span>
+          <span className="badge">{triggerLabel(shot.trigger)}</span>
+          <span className="lightbox-title" title={shot.title || "No window title"}>
+            {shot.title || "No window title"}
+          </span>
         </div>
         <div className="lightbox-actions">
           <span className="lightbox-position">
@@ -123,10 +123,10 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
           {confirming ? (
             <span className="confirm">
               <span>Delete this screenshot?</span>
-              <button type="button" className="danger-button small" onClick={() => onDelete(shot)}>
+              <button type="button" className="btn danger small" onClick={() => onDelete(shot)}>
                 Delete
               </button>
-              <button type="button" className="soft-button small" onClick={() => setConfirming(false)}>
+              <button type="button" className="btn small" onClick={() => setConfirming(false)}>
                 Keep
               </button>
             </span>
@@ -210,7 +210,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
         <ChevronRight size={22} />
       </button>
 
-      <div className="filmstrip glass" aria-label="Nearby screenshots">
+      <div className="filmstrip card flush" aria-label="Nearby screenshots">
         {strip.map((s, i) => (
           <button
             key={s.id}

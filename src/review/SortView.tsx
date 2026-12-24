@@ -5,22 +5,23 @@ import { useCallback, useEffect, useState } from "react";
 import { onRequestsChanged } from "../assistant/api";
 import { takeBack } from "../history/actions";
 import { historyApi, onBackend } from "../history/api";
+import { Select } from "../theme-kit/ui/Combobox";
 import { type Project, timeApi } from "../time/api";
 import { dateInputValue, formatLength, presetRange } from "../time/logic";
-import { Dot, errorText, projectInfo, useRefresh } from "../time/parts";
+import { ProjectSelect, errorText, projectInfo, useRefresh } from "../time/parts";
 import { type Decision, type PendingReview, type ReviewGroup, type SortStatus, sortApi } from "./api";
 import { dayLabel } from "./text";
 import "./review.css";
 
 const REFRESH_MS = 5000;
 
-const SPANS = [
-  { id: "today", label: "Today" },
-  { id: "yesterday", label: "Yesterday" },
-  { id: "last_7_days", label: "Last 7 days" },
-] as const;
+type SpanId = "today" | "yesterday" | "last_7_days";
 
-type SpanId = (typeof SPANS)[number]["id"];
+const SPANS = [
+  { value: "today", label: "Today" },
+  { value: "yesterday", label: "Yesterday" },
+  { value: "last_7_days", label: "Last 7 days" },
+] satisfies { value: SpanId; label: string }[];
 
 interface Done {
   text: string;
@@ -48,23 +49,10 @@ function Row({ group, projects, value, busy, onPick, onAssign, onDismiss }: RowP
       </div>
       <span className="sort-time">{formatLength(group.ms)}</span>
       <div className="sort-choice">
-        {value !== null && <Dot color={projectInfo(projects, value).color} />}
-        <select
-          aria-label={`Project for ${name}`}
-          value={value ?? ""}
-          disabled={busy}
-          onChange={(e) => onPick(e.target.value ? Number(e.target.value) : null)}
-        >
-          <option value="">Choose a project</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        <ProjectSelect projects={projects} value={value} onChange={onPick} label={`Project for ${name}`} disabled={busy} none="Choose a project" />
         <button
           type="button"
-          className="soft-button small"
+          className="btn small"
           aria-label={`Assign ${name}`}
           disabled={busy || value === null}
           onClick={onAssign}
@@ -74,7 +62,7 @@ function Row({ group, projects, value, busy, onPick, onAssign, onDismiss }: RowP
         </button>
         <button
           type="button"
-          className="quiet-button small"
+          className="btn ghost small"
           aria-label={`Dismiss ${name}`}
           title="Leave it without a project and do not ask again"
           disabled={busy}
@@ -160,7 +148,7 @@ export function SortView() {
   const reviews = (status?.reviews ?? []).filter((r) => r.groups.length > 0);
 
   return (
-    <main className="main glass sort">
+    <main className="main card flush sort">
       <header className="day-head">
         <div className="day-title">
           <h2>Sort activity</h2>
@@ -173,14 +161,8 @@ export function SortView() {
             run();
           }}
         >
-          <select aria-label="Days to sort" value={span} onChange={(e) => setSpan(e.target.value as SpanId)}>
-            {SPANS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="primary-button" disabled={busy || running}>
+          <Select aria-label="Days to sort" value={span} onChange={(id) => setSpan(id as SpanId)} options={SPANS} />
+          <button type="submit" className="btn primary" disabled={busy || running}>
             <Shuffle size={15} aria-hidden="true" />
             <span>Sort</span>
           </button>
@@ -192,7 +174,7 @@ export function SortView() {
           {error && (
             <div className="banner" role="alert">
               <span>{error}</span>
-              <button type="button" className="quiet-button small" onClick={() => setError("")}>
+              <button type="button" className="btn ghost small" onClick={() => setError("")}>
                 Dismiss
               </button>
             </div>
@@ -216,7 +198,7 @@ export function SortView() {
             <div className="sort-done" role="status">
               <span>{done.text}</span>
               {done.changes.length > 0 && (
-                <button type="button" className="soft-button small" disabled={busy} onClick={() => undo(done.changes)}>
+                <button type="button" className="btn small" disabled={busy} onClick={() => undo(done.changes)}>
                   <Undo2 size={14} aria-hidden="true" />
                   <span>Undo</span>
                 </button>
@@ -252,7 +234,7 @@ export function SortView() {
                     {chosen.length > 1 && (
                       <button
                         type="button"
-                        className="soft-button small"
+                        className="btn small"
                         disabled={busy}
                         onClick={() => decide(review, chosen, `Assigned ${chosen.length} groups.`)}
                       >

@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import type { Status } from "../api";
 import type { Away } from "../countdown/api";
 import { dateToDay, formatClock, formatDayLong, formatDayShort, formatMonth } from "../format";
+import { DateField } from "../theme-kit/ui/DateField";
 import { IconButton } from "../ui";
 import {
   type ActivityTotal,
@@ -74,6 +75,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
   const [data, setData] = useState<DayData | null>(null);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  const [dayField, setDayField] = useState(0);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [draft, setDraft] = useState<EntryDraft | null>(null);
   const [deleting, setDeleting] = useState<Entry | null>(null);
@@ -224,7 +226,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
 
   return (
     <div className="layout" data-screen="time">
-      <aside className="sidebar glass">
+      <aside className="sidebar card flush">
         <section className="side-section days-section">
           <h2 className="section-title">Days</h2>
           <nav className="days time-days" aria-label="Days">
@@ -256,7 +258,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
         </section>
       </aside>
 
-      <main className="main glass">
+      <main className="main card flush">
         <header className="day-head">
           <div className="day-title">
             <h2>{formatDayLong(day)}</h2>
@@ -275,20 +277,21 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
             <IconButton label="Previous day" onClick={() => goTo(shiftDay(day, -1))}>
               <ChevronLeft size={17} />
             </IconButton>
-            <input
-              type="date"
-              aria-label="Day"
+            <DateField
+              key={dayField}
+              label="Day"
               value={dateInputValue(range.from)}
-              max={dateInputValue(Date.now())}
-              onChange={(e) => {
-                const picked = customRange(e.target.value, e.target.value);
+              onChange={(value) => {
+                const picked = customRange(value, value);
                 if (picked) goTo(dateToDay(new Date(picked.from)));
+                // A day after today, or none, leaves the day as it is: the field shows it again.
+                if (!picked || picked.from > Date.now()) setDayField((n) => n + 1);
               }}
             />
             <IconButton label="Next day" disabled={day >= today} onClick={() => goTo(shiftDay(day, 1))}>
               <ChevronRight size={17} />
             </IconButton>
-            <button type="button" className="soft-button small" disabled={day === today} onClick={() => goTo(today)}>
+            <button type="button" className="btn small" disabled={day === today} onClick={() => goTo(today)}>
               Today
             </button>
           </div>
@@ -300,7 +303,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
               <span>{error || `The time record could not be read. ${loadError}`}</span>
               <button
                 type="button"
-                className="quiet-button small"
+                className="btn ghost small"
                 onClick={() => {
                   setError("");
                   if (loadError) load();
@@ -353,7 +356,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                       <span className="selection-actions">
                         <button
                           type="button"
-                          className="soft-button small"
+                          className="btn small"
                           data-action="show-screenshots"
                           onClick={() => onShowScreenshots(selectedSegment.start)}
                         >
@@ -361,7 +364,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                           <span>Show screenshots</span>
                         </button>
                         {selectedEntry && (
-                          <button type="button" className="quiet-button small" onClick={() => setDraft({ kind: "edit", entry: selectedEntry })}>
+                          <button type="button" className="btn ghost small" onClick={() => setDraft({ kind: "edit", entry: selectedEntry })}>
                             Edit
                           </button>
                         )}
@@ -390,7 +393,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                       </h3>
                       <div className="panel-tools">
                         {(allTags.length > 0 || tagFilter !== "") && <TagFilter tags={allTags} value={tagFilter} onChange={setTagFilter} />}
-                        <button type="button" className="soft-button small" data-action="add-entry" onClick={addEntry}>
+                        <button type="button" className="btn small" data-action="add-entry" onClick={addEntry}>
                           <Plus size={14} />
                           <span>Add entry</span>
                         </button>
@@ -400,7 +403,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                       tagFilter !== "" ? (
                         <p className="panel-empty">
                           No entries tagged {tagFilter} on this day.{" "}
-                          <button type="button" className="quiet-button small" data-action="clear-tag-filter" onClick={() => setTagFilter("")}>
+                          <button type="button" className="btn ghost small" data-action="clear-tag-filter" onClick={() => setTagFilter("")}>
                             Show all entries
                           </button>
                         </p>
@@ -436,7 +439,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                                 data-selected={isSelected ? "true" : undefined}
                               >
                                 <td className="num">{formatClock(e.start_ts)}</td>
-                                <td className="num">{e.end_ts === null ? <span className="chip chip-running">Running</span> : formatClock(e.end_ts)}</td>
+                                <td className="num">{e.end_ts === null ? <span className="badge own">Running</span> : formatClock(e.end_ts)}</td>
                                 <td className="num entry-duration">{formatLength((e.end_ts ?? Math.max(current.now, e.start_ts)) - e.start_ts)}</td>
                                 <td>
                                   <span className="entry-project">
@@ -446,24 +449,24 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                                 </td>
                                 <td className="entry-description">
                                   <span className="entry-description-text">
-                                    {e.owner !== USER && <span className="chip chip-owner">{e.owner}</span>}
+                                    {e.owner !== USER && <span className="badge own">{e.owner}</span>}
                                     <span className={e.description ? "entry-text" : "entry-text muted"}>{e.description || "No description"}</span>
                                   </span>
                                   <TagChips tags={e.tags} />
                                 </td>
                                 <td className="entry-actions">
                                   {e.owner === USER && e.end_ts !== null && (
-                                    <IconButton label={`Continue ${what}`} data-action="continue-entry" onClick={() => continueEntry(e)}>
+                                    <IconButton className="small" label={`Continue ${what}`} data-action="continue-entry" onClick={() => continueEntry(e)}>
                                       <Play size={15} />
                                     </IconButton>
                                   )}
-                                  <IconButton label={`Show screenshots of ${what}`} onClick={() => onShowScreenshots(e.start_ts)}>
+                                  <IconButton className="small" label={`Show screenshots of ${what}`} onClick={() => onShowScreenshots(e.start_ts)}>
                                     <Images size={15} />
                                   </IconButton>
-                                  <IconButton label={`Edit ${what}`} data-action="edit-entry" onClick={() => setDraft({ kind: "edit", entry: e })}>
+                                  <IconButton className="small" label={`Edit ${what}`} data-action="edit-entry" onClick={() => setDraft({ kind: "edit", entry: e })}>
                                     <Pencil size={15} />
                                   </IconButton>
-                                  <IconButton label={`Delete ${what}`} data-action="delete-entry" onClick={() => setDeleting(e)}>
+                                  <IconButton className="small" label={`Delete ${what}`} data-action="delete-entry" onClick={() => setDeleting(e)}>
                                     <Trash2 size={15} />
                                   </IconButton>
                                 </td>
@@ -503,12 +506,12 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                                 {formatLength(s.active_ms)} active in {s.apps.map((a) => view.names.get(a) ?? a).join(", ")}
                               </span>
                               <span className="suggestion-actions">
-                                <button type="button" className="soft-button small" data-action="accept" onClick={() => accept(s)}>
+                                <button type="button" className="btn small" data-action="accept" onClick={() => accept(s)}>
                                   Accept
                                 </button>
                                 <button
                                   type="button"
-                                  className="quiet-button small"
+                                  className="btn ghost small"
                                   data-action="dismiss"
                                   onClick={() => {
                                     dismissed.add(suggestionKey(s));

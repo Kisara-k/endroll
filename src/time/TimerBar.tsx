@@ -112,7 +112,7 @@ export function TimerBar({ running, projects, allTags, onChanged, onError }: Pro
       <ProjectSelect projects={projects} value={project} onChange={changeProject} label="Project of the timer" />
       <input
         type="text"
-        className="timer-description"
+        className="input timer-description"
         aria-label="What are you working on"
         placeholder="What are you working on?"
         maxLength={500}
@@ -131,13 +131,13 @@ export function TimerBar({ running, projects, allTags, onChanged, onError }: Pro
           <span className="timer-elapsed" role="timer" aria-label="Elapsed time" data-since={running.start_ts}>
             <Elapsed since={running.start_ts} />
           </span>
-          <button type="button" className="primary-button timer-button" data-timer="stop" disabled={busy} onClick={stop}>
+          <button type="button" className="btn primary timer-button" data-timer="stop" disabled={busy} onClick={stop}>
             <Square size={14} />
             <span>Stop</span>
           </button>
         </>
       ) : (
-        <button type="submit" className="primary-button timer-button" data-timer="start" disabled={busy}>
+        <button type="submit" className="btn primary timer-button" data-timer="start" disabled={busy}>
           <Play size={15} />
           <span>Start</span>
         </button>

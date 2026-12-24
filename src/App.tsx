@@ -25,6 +25,7 @@ import {
 import { Lightbox } from "./Lightbox";
 import { SettingsDialog } from "./SettingsDialog";
 import { Sidebar } from "./Sidebar";
+import { TimeField } from "./theme-kit/ui/TimeField";
 import { Timeline } from "./Timeline";
 import { TopBar, VIEWS, type View } from "./TopBar";
 import { ProjectsView } from "./time/ProjectsView";
@@ -326,7 +327,7 @@ export default function App() {
       {error && (
         <div className="banner" role="alert">
           <span>{error}</span>
-          <button type="button" className="quiet-button small" onClick={() => setError("")}>
+          <button type="button" className="btn ghost small" onClick={() => setError("")}>
             Dismiss
           </button>
         </div>
@@ -366,7 +367,7 @@ export default function App() {
             onOpenFolder={() => api.openArchiveFolder().catch(fail)}
           />
 
-          <main className="main glass">
+          <main className="main card flush">
             {selectedDay !== null && summary ? (
               <>
                 <header className="day-head">
@@ -387,7 +388,8 @@ export default function App() {
                     <label className="search">
                       <Search size={14} aria-hidden="true" />
                       <input
-                        type="search"
+                        type="text"
+                        className="input"
                         placeholder="Window title or app"
                         aria-label="Filter by window title or application"
                         value={filters.query}
@@ -396,24 +398,14 @@ export default function App() {
                     </label>
                     <label className="time-range">
                       <span>From</span>
-                      <input
-                        type="time"
-                        aria-label="From time"
-                        value={filters.from}
-                        onChange={(e) => setFilters({ ...filters, from: e.target.value })}
-                      />
+                      <TimeField aria-label="From time" value={filters.from} onChange={(from) => setFilters({ ...filters, from })} />
                     </label>
                     <label className="time-range">
                       <span>To</span>
-                      <input
-                        type="time"
-                        aria-label="To time"
-                        value={filters.to}
-                        onChange={(e) => setFilters({ ...filters, to: e.target.value })}
-                      />
+                      <TimeField aria-label="To time" value={filters.to} onChange={(to) => setFilters({ ...filters, to })} />
                     </label>
                     {filtered && (
-                      <button type="button" className="quiet-button small" onClick={() => setFilters(NO_FILTERS)}>
+                      <button type="button" className="btn ghost small" onClick={() => setFilters(NO_FILTERS)}>
                         <X size={14} />
                         <span>Clear</span>
                       </button>
@@ -427,7 +419,7 @@ export default function App() {
                       <button
                         key={a.app}
                         type="button"
-                        className="chip chip-toggle"
+                        className="chip"
                         aria-pressed={filters.apps.has(a.app)}
                         onClick={() => toggleApp(a.app)}
                       >
@@ -444,7 +436,7 @@ export default function App() {
                   <div className="empty">
                     <h2>No screenshots match these filters</h2>
                     <p>Try another application or a wider time range.</p>
-                    <button type="button" className="soft-button" onClick={() => setFilters(NO_FILTERS)}>
+                    <button type="button" className="btn" onClick={() => setFilters(NO_FILTERS)}>
                       Clear filters
                     </button>
                   </div>
@@ -474,7 +466,7 @@ export default function App() {
                     : "Start recording, then use your computer as usual. Screenshots appear here."}
                 </p>
                 {statusKnown && !status && (
-                  <button type="button" className="soft-button" onClick={toggleRecording} disabled={busy}>
+                  <button type="button" className="btn" onClick={toggleRecording} disabled={busy}>
                     Start recording
                   </button>
                 )}

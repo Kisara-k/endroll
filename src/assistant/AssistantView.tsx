@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { modelsApi } from "../models/api";
 import type { ModelsData } from "../agent-kit/models/types";
 import { errorText, useRefresh } from "../time/parts";
-import { IconButton } from "../ui";
+import { Choice, IconButton } from "../ui";
 import { type Ready, type RequestView, onRequestsChanged, requestsApi } from "./api";
 import { RequestCard } from "./RequestCard";
 import "./assistant.css";
@@ -77,7 +77,7 @@ export function AssistantView({ onOpenModels }: Props) {
   };
 
   return (
-    <main className="main glass assistant">
+    <main className="main card flush assistant">
       <header className="day-head">
         <div className="day-title">
           <h2>Assistant</h2>
@@ -90,7 +90,7 @@ export function AssistantView({ onOpenModels }: Props) {
           {error && (
             <div className="banner" role="alert">
               <span>{error}</span>
-              <button type="button" className="quiet-button small" onClick={() => setError("")}>
+              <button type="button" className="btn ghost small" onClick={() => setError("")}>
                 Dismiss
               </button>
             </div>
@@ -98,7 +98,7 @@ export function AssistantView({ onOpenModels }: Props) {
           {ready && !ready.ready && (
             <div className="assistant-nomodel" role="status">
               <span>{ready.kind === "no_model" ? "No model is chosen for the Assistant." : ready.problem}</span>
-              <button type="button" className="soft-button small" onClick={onOpenModels}>
+              <button type="button" className="btn small" onClick={onOpenModels}>
                 Choose a model
               </button>
             </div>
@@ -115,13 +115,14 @@ export function AssistantView({ onOpenModels }: Props) {
               <p className="assistant-follows">
                 <CornerDownRight size={14} aria-hidden="true" />
                 <span>Following up on: {follows.text}</span>
-                <IconButton label="Stop following up" onClick={() => setFollows(null)}>
+                <IconButton className="small" label="Stop following up" onClick={() => setFollows(null)}>
                   <X size={14} />
                 </IconButton>
               </p>
             )}
             <textarea
               ref={box}
+              className="input"
               aria-label="Instruction for the Assistant"
               placeholder='For example "What did I do on Tuesday?" or "Fix last week&#39;s timesheet"'
               rows={3}
@@ -135,22 +136,20 @@ export function AssistantView({ onOpenModels }: Props) {
               }}
             />
             <div className="assistant-box-foot">
-              <label className="assistant-check">
+              <label className="check">
                 <input type="checkbox" checked={checkFirst} onChange={(e) => setCheckFirst(e.target.checked)} />
                 <span>Let me check first</span>
               </label>
               {presets.length > 1 && (
-                <select aria-label="Model for this request" value={preset} onChange={(e) => setPreset(e.target.value)}>
-                  <option value="">Usual model</option>
-                  {presets.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                <Choice
+                  aria-label="Model for this request"
+                  value={preset}
+                  onChange={setPreset}
+                  options={[{ value: "", label: "Usual model" }, ...presets.map((p) => ({ value: p.id, label: p.name }))]}
+                />
               )}
               <span className="assistant-hint">Enter sends, Shift+Enter starts a new line</span>
-              <button type="submit" className="primary-button" disabled={!usable || !text.trim() || sending}>
+              <button type="submit" className="btn primary" disabled={!usable || !text.trim() || sending}>
                 <SendHorizontal size={15} aria-hidden="true" />
                 <span>Send</span>
               </button>

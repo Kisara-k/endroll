@@ -1,40 +1,35 @@
-/* The History view and the Undo notice. Tokens come from .workspace in ../styles.css. */
-.history .day-head p { color: var(--muted); }
+/* The History view and the Undo notice. */
+@layer app {
+.history .day-head p { color: var(--t-text-2); }
 .history-selection { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
-.history-day h3 { padding: 0 6px 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.history-day h3 { padding: 0 6px 6px; color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-semibold); }
 .history-day ul { display: grid; gap: 2px; }
 .history-row {
-  display: grid; align-items: center; gap: 4px 10px; min-height: 40px; padding: 3px 6px; border-radius: 10px;
+  display: grid; align-items: center; gap: 4px 10px; min-height: 40px; padding: 3px 6px; border-radius: var(--ui-row-radius);
   grid-template-columns: 30px 5ch 13ch minmax(0, 1fr) auto auto;
 }
-.history-row:hover { background: var(--hover); }
-.history-row:focus-within { background: var(--hover); }
+.history-row:is(:hover, :focus-within) { background: var(--t-raised); }
 .history-child { padding-left: 34px; }
 .history-lead { display: grid; place-items: center; }
-.history-lead input { width: 15px; height: 15px; margin: 0; }
-/* The shared input style only colors the border, which a checkbox does not show. */
-.history-row .history-lead input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.history-toggle { width: 28px; height: 28px; }
-.history-toggle svg { transition: transform 140ms ease; }
+.history-toggle svg { transition: transform var(--ui-duration) ease-out; }
 .history-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
-.history-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.history-time { color: var(--t-text-2); font-size: var(--ui-text-sm); font-variant-numeric: tabular-nums; }
 .history-who { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.history-who[data-who='app_ai'], .history-who[data-who='franziska'], .history-who[data-who='agent'] { border-color: var(--selected-line); color: var(--accent); }
+.history-who[data-who='app_ai'], .history-who[data-who='franziska'], .history-who[data-who='agent'] { color: var(--t-accent-text); }
 .history-text { min-width: 0; overflow-wrap: anywhere; user-select: text; }
-.history-count { margin-left: 8px; color: var(--muted); font-size: 12px; }
-.history-row[data-undone] .history-text { color: var(--muted); text-decoration: line-through; }
+.history-count { margin-left: 8px; color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.history-row[data-undone] .history-text { color: var(--t-text-2); text-decoration: line-through; }
 .history-row[data-undone] .history-count { text-decoration: none; display: inline-block; }
 .history-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 12ch; }
 .history-more { align-self: center; }
 .history-sides { width: 100%; border-collapse: collapse; user-select: text; }
-.history-sides :is(th, td) { padding: 6px 8px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.history-sides thead th { border-top: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
-.history-sides tbody th { width: 30%; color: var(--muted); font-weight: 400; }
+.history-sides :is(th, td) { padding: 6px 8px; border-top: var(--ui-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.history-sides thead th { border-top: 0; color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-semibold); }
+.history-sides tbody th { width: 30%; color: var(--t-text-2); font-weight: 400; }
 .history-choices { flex-wrap: wrap; justify-content: flex-end; }
 
-.undo-host { position: fixed; z-index: 40; left: 50%; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); }
-.undo-notice { display: flex; align-items: center; gap: 12px; padding: 7px 8px 7px 14px; border-radius: 12px; animation: enter 170ms ease-out; }
-.undo-notice[data-failed] { color: var(--danger); }
+.undo-host { position: fixed; z-index: var(--ui-layer-toast); left: 50%; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); }
+.undo-host [data-failed] { color: var(--t-danger); }
 .undo-text { max-width: 56ch; overflow-wrap: anywhere; }
 
 @media (max-width: 759px) {
@@ -45,4 +40,5 @@
   .history-text { grid-area: text; }
   .history-state { grid-area: state; }
   .history-actions { grid-area: actions; justify-content: flex-start; }
+}
 }

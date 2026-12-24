@@ -75,7 +75,7 @@ export function UndoNotice() {
         {notice && (
           <div
             key={notice.key}
-            className="undo-notice glass"
+            className="toast"
             data-failed={notice.failed || undefined}
             onPointerEnter={() => setHeld(true)}
             onPointerLeave={() => setHeld(false)}
@@ -84,12 +84,12 @@ export function UndoNotice() {
           >
             <span className="undo-text">{notice.text}</span>
             {notice.ids.length > 0 && (
-              <button type="button" className="soft-button small" disabled={busy} onClick={() => undo(notice.ids)}>
+              <button type="button" className="btn small" disabled={busy} onClick={() => undo(notice.ids)}>
                 <Undo2 size={14} aria-hidden="true" />
                 <span>Undo</span>
               </button>
             )}
-            <IconButton label="Dismiss" onClick={() => setNotice(null)}>
+            <IconButton className="small" label="Dismiss" onClick={() => setNotice(null)}>
               <X size={15} />
             </IconButton>
           </div>

@@ -2,6 +2,7 @@
 // the entry list and the filter select.
 import { X } from "lucide-react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { Choice } from "../ui";
 import type { Tag } from "./api";
 import { MAX_TAG_CHARS, addTag, removeTag, suggestTags } from "./tags";
 
@@ -184,17 +185,18 @@ export function TagFilter({ tags, value, onChange }: FilterProps) {
   // A tag chosen earlier that has since been deleted or renamed stays visible until changed.
   const known = value === "" || tags.some((t) => t.name.toLowerCase() === value.toLowerCase());
   return (
-    <label className="tag-filter">
+    <span className="tag-filter">
       <span>Tag</span>
-      <select aria-label="Filter by tag" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">All entries</option>
-        {!known && <option value={value}>{value}</option>}
-        {tags.map((t) => (
-          <option key={t.id} value={t.name}>
-            {t.name} ({t.entries})
-          </option>
-        ))}
-      </select>
-    </label>
+      <Choice
+        aria-label="Filter by tag"
+        value={value}
+        onChange={onChange}
+        options={[
+          { value: "", label: "All entries" },
+          ...(known ? [] : [{ value, label: value }]),
+          ...tags.map((t) => ({ value: t.name, label: `${t.name} (${t.entries})` })),
+        ]}
+      />
+    </span>
   );
 }

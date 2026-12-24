@@ -16,13 +16,13 @@ export function ConflictDialog({ view, onKeep, onClose }: Props) {
       onClose={onClose}
       footer={
         <div className="dialog-foot-end history-choices">
-          <button type="button" className="quiet-button small" onClick={onClose}>
+          <button type="button" className="btn ghost small" onClick={onClose}>
             Decide later
           </button>
-          <button type="button" className="soft-button small" onClick={() => onKeep("wanted")}>
+          <button type="button" className="btn small" onClick={() => onKeep("wanted")}>
             Use the earlier value
           </button>
-          <button type="button" className="primary-button small" data-autofocus onClick={() => onKeep("current")}>
+          <button type="button" className="btn primary small" data-autofocus onClick={() => onKeep("current")}>
             Keep the current value
           </button>
         </div>

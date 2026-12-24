@@ -44,12 +44,12 @@ const result = await evaluate(`(async () => {
   await sleep(6000);
   out.screenshotsTurnedOn = shots()?.dataset.state ?? null;
   // The viewer opens on Time: read that screen first, then switch to Screenshots.
-  const view = (name) => document.querySelector('.segmented button[data-view="' + name + '"]');
+  const view = (name) => document.querySelector('.views button[data-view="' + name + '"]');
   view("time")?.click();
   await sleep(1500);
   out.time = {
     screen: !!document.querySelector('[data-screen="time"]'),
-    spans: document.querySelectorAll('.lane[data-lane="activity"] .seg').length,
+    spans: document.querySelectorAll('.lane[data-lane="activity"] .axis-seg').length,
     active: text('.stat[data-stat="active"]'),
     tracking: document.querySelector('.recorder [data-part="tracking"]')?.dataset.state ?? null,
   };
@@ -85,7 +85,7 @@ const result = await evaluate(`(async () => {
   out.timers.countdowns = document.querySelectorAll(".countdown-list > li").length;
   out.timers.rows = [...document.querySelectorAll(".countdown-list > li")].map((li) => li.textContent.trim());
   const section = (label) =>
-    [...document.querySelectorAll('nav[aria-label="Timers sections"] button')].find((b) => b.textContent.trim() === label);
+    [...document.querySelectorAll('[aria-label="Timers sections"] button')].find((b) => b.textContent.trim() === label);
   section("Tray icon")?.click();
   await sleep(2500);
   // The preview is drawn by the same renderer as the tray icon; a drawn canvas has opaque pixels.

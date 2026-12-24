@@ -1,6 +1,8 @@
 import { Download, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDayShort } from "../format";
+import { DateField } from "../theme-kit/ui/DateField";
+import { type ToggleOption, ToggleBar } from "../theme-kit/ui/ToggleBar";
 import { onBackend } from "../history/api";
 import {
   type ActivityTotal,
@@ -26,6 +28,7 @@ import {
   formatRange,
   presetRange,
 } from "./logic";
+import { IconButton } from "../ui";
 import { pickImportPath, pickSavePath } from "./files";
 import { type Bar, Bars, type ViewProps, errorText, projectInfo, useRefresh } from "./parts";
 import { exportFileName, exportSummary, importSummary } from "./tags";
@@ -49,6 +52,11 @@ interface ReportData {
 
 /** What the last export or import said; shown until it is dismissed. */
 type Notice = { kind: "export" | "import"; lines: string[]; errors: string[] } | { kind: "error"; lines: string[]; errors: string[] };
+
+const RANGES: ToggleOption<PresetId | "custom">[] = [
+  ...PRESETS.map((p) => ({ value: p.id, label: p.label })),
+  { value: "custom", label: "Custom" },
+];
 
 type Choice = { kind: "preset"; id: PresetId } | { kind: "custom" };
 
@@ -187,7 +195,7 @@ export function ReportsView(_props: ViewProps) {
   const nothing = report !== null && report.active === 0 && report.entered === 0 && report.agents.length === 0;
 
   return (
-    <main className="main glass" data-screen="reports">
+    <main className="main card flush" data-screen="reports">
       <header className="day-head">
         <div className="day-title">
           <h2>Reports</h2>
@@ -196,37 +204,22 @@ export function ReportsView(_props: ViewProps) {
           </p>
         </div>
         <div className="report-range">
-          <div className="segmented" role="group" aria-label="Range">
-            {PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                data-range={p.id}
-                aria-pressed={choice.kind === "preset" && choice.id === p.id}
-                onClick={() => setChoice({ kind: "preset", id: p.id })}
-              >
-                {p.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              data-range="custom"
-              aria-pressed={choice.kind === "custom"}
-              onClick={() => setChoice({ kind: "custom" })}
-            >
-              Custom
-            </button>
-          </div>
+          <ToggleBar
+            aria-label="Range"
+            value={choice.kind === "preset" ? choice.id : "custom"}
+            options={RANGES}
+            onChange={(id) => setChoice(id === "custom" ? { kind: "custom" } : { kind: "preset", id })}
+          />
           {choice.kind === "custom" && (
             <div className="custom-range">
-              <label className="time-range">
+              <span className="time-range">
                 <span>From</span>
-                <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-              </label>
-              <label className="time-range">
+                <DateField label="From" value={from} onChange={setFrom} />
+              </span>
+              <span className="time-range">
                 <span>To</span>
-                <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
-              </label>
+                <DateField label="To" value={to} onChange={setTo} />
+              </span>
             </div>
           )}
         </div>
@@ -236,11 +229,11 @@ export function ReportsView(_props: ViewProps) {
         <section className="report-tools" aria-label="Tag filter and CSV">
           <TagFilter tags={current?.tags ?? data?.tags ?? []} value={tagFilter} onChange={setTagFilter} />
           <div className="report-files">
-            <button type="button" className="soft-button small" data-action="export-csv" disabled={!shownRange || fileBusy} onClick={exportCsv}>
+            <button type="button" className="btn small" data-action="export-csv" disabled={!shownRange || fileBusy} onClick={exportCsv}>
               <Download size={14} />
               <span>Export CSV</span>
             </button>
-            <button type="button" className="soft-button small" data-action="import-csv" disabled={fileBusy} onClick={importCsv}>
+            <button type="button" className="btn small" data-action="import-csv" disabled={fileBusy} onClick={importCsv}>
               <Upload size={14} />
               <span>Import CSV</span>
             </button>
@@ -274,16 +267,16 @@ export function ReportsView(_props: ViewProps) {
                 </>
               )}
             </div>
-            <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setNotice(null)}>
+            <IconButton label="Dismiss" onClick={() => setNotice(null)}>
               <X size={15} />
-            </button>
+            </IconButton>
           </div>
         )}
 
         {error && (
           <div className="banner" role="alert">
             <span>The report could not be read. {error}</span>
-            <button type="button" className="quiet-button small" onClick={load}>
+            <button type="button" className="btn ghost small" onClick={load}>
               Try again
             </button>
           </div>
@@ -309,7 +302,7 @@ export function ReportsView(_props: ViewProps) {
                 : `No activity was recorded and no time was entered from ${formatRange(current.range)}.`}
             </p>
             {tagFilter !== "" && (
-              <button type="button" className="soft-button" onClick={() => setTagFilter("")}>
+              <button type="button" className="btn" onClick={() => setTagFilter("")}>
                 Show every entry
               </button>
             )}
@@ -438,7 +431,7 @@ export function ReportsView(_props: ViewProps) {
                     <section key={a.name} className="panel" data-report="agent" data-agent={a.name} aria-label={`Entries of ${a.name} per project`}>
                       <div className="panel-head">
                         <h3>
-                          <span className="chip chip-owner">{a.name}</span>
+                          <span className="badge own">{a.name}</span>
                         </h3>
                         <span className="panel-total">{formatLength(a.ms)}</span>
                       </div>

@@ -41,7 +41,7 @@ export function ModelsPanel({ titles, storedTitles, onTitles, onAnswer }: Props)
   return (
     <div className="models-panel">
       {ask ? (
-        <div className="card titles-question" role="group" aria-labelledby="titles-question" ref={question}>
+        <div className="panel titles-question" role="group" aria-labelledby="titles-question" ref={question}>
           <h3 id="titles-question">Let Endroll's AI read window titles?</h3>
           <p>{titlesDestination(data)}</p>
           <p className="muted">
@@ -49,16 +49,16 @@ export function ModelsPanel({ titles, storedTitles, onTitles, onAnswer }: Props)
             is not sorted. You can change this here at any time.
           </p>
           <div className="titles-answers">
-            <button type="button" className="soft-button small" onClick={() => onAnswer(true)}>
+            <button type="button" className="btn small" onClick={() => onAnswer(true)}>
               Allow titles
             </button>
-            <button type="button" className="soft-button small" onClick={() => onAnswer(false)}>
+            <button type="button" className="btn small" onClick={() => onAnswer(false)}>
               Keep them private
             </button>
           </div>
         </div>
       ) : (
-        <div className="card">
+        <div className="panel rows">
           <div className="setting">
             <div className="setting-text">
               <span className="setting-label">Endroll's AI may read window titles</span>

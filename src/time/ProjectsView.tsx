@@ -1,5 +1,8 @@
 import { Archive, ArchiveRestore, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { ColorSwatch } from "../theme-kit/ui/ColorPicker";
+import { Select } from "../theme-kit/ui/Combobox";
+import { NumberField } from "../theme-kit/ui/NumberField";
 import { IconButton, Switch } from "../ui";
 import { type Project, type ProjectTime, type Rule, type RuleField, timeApi } from "./api";
 import { PALETTE, formatLength, presetRange } from "./logic";
@@ -9,6 +12,13 @@ import { useTagManagement } from "./TagsSection";
 const REFRESH_MS = 15_000;
 const TOTAL_DAYS = 30;
 const COLOR_NAMES = ["Blue", "Green", "Amber", "Red", "Violet", "Cyan", "Pink", "Lime", "Orange", "Gray"];
+
+const FIELDS: { value: RuleField; label: string }[] = [
+  { value: "app", label: "Application" },
+  { value: "title", label: "Window title" },
+];
+/** A priority is saved once it has stood still for this long. */
+const SAVE_MS = 500;
 
 interface Data {
   projects: Project[];
@@ -24,58 +34,47 @@ interface RuleRowProps {
 
 function RuleRow({ rule, onChange, onDelete }: RuleRowProps) {
   const [pattern, setPattern] = useState(rule.pattern);
-  const [priority, setPriority] = useState(String(rule.priority));
+  const [priority, setPriority] = useState(rule.priority);
+  const saving = useRef(0);
   useEffect(() => setPattern(rule.pattern), [rule.pattern]);
-  useEffect(() => setPriority(String(rule.priority)), [rule.priority]);
+  useEffect(() => setPriority(rule.priority), [rule.priority]);
 
   const commit = () => {
     const text = pattern.trim();
     if (text === "") setPattern(rule.pattern);
     else if (text !== rule.pattern) onChange({ pattern: text });
-    const n = Number(priority);
-    if (priority.trim() === "" || !Number.isInteger(n)) setPriority(String(rule.priority));
-    else if (n !== rule.priority) onChange({ priority: n });
   };
-  const onEnter = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") e.currentTarget.blur();
+  const changePriority = (next: number) => {
+    setPriority(next);
+    window.clearTimeout(saving.current);
+    saving.current = window.setTimeout(() => onChange({ priority: next }), SAVE_MS);
   };
 
   return (
     <tr className="rule-row" data-rule-id={rule.id} data-enabled={rule.enabled ? "true" : "false"}>
       <td>
-        <select aria-label="What the rule looks at" value={rule.field} onChange={(e) => onChange({ field: e.target.value as RuleField })}>
-          <option value="app">Application</option>
-          <option value="title">Window title</option>
-        </select>
+        <Select aria-label="What the rule looks at" value={rule.field} onChange={(field) => onChange({ field: field as RuleField })} options={FIELDS} />
       </td>
       <td className="rule-pattern">
         <input
           type="text"
+          className="input"
           aria-label="Text to find"
           spellCheck={false}
           value={pattern}
           onChange={(e) => setPattern(e.target.value)}
           onBlur={commit}
-          onKeyDown={onEnter}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
       </td>
       <td>
-        <input
-          type="number"
-          aria-label="Priority"
-          className="rule-priority"
-          step={1}
-          value={priority}
-          onChange={(e) => setPriority(e.target.value)}
-          onBlur={commit}
-          onKeyDown={onEnter}
-        />
+        <NumberField aria-label="Priority" value={priority} onChange={changePriority} style={{ width: 72 }} />
       </td>
       <td>
         <Switch label="Rule enabled" checked={rule.enabled} onChange={(enabled) => onChange({ enabled })} />
       </td>
       <td className="rule-actions">
-        <IconButton label={`Delete the rule for ${rule.pattern}`} onClick={onDelete}>
+        <IconButton className="small" label={`Delete the rule for ${rule.pattern}`} onClick={onDelete}>
           <Trash2 size={15} />
         </IconButton>
       </td>
@@ -90,10 +89,10 @@ export function ProjectsView(_props: ViewProps) {
   const [newName, setNewName] = useState("");
   const [name, setName] = useState("");
   const [deleting, setDeleting] = useState(false);
-  const [newRule, setNewRule] = useState<{ field: RuleField; pattern: string; priority: string }>({
+  const [newRule, setNewRule] = useState<{ field: RuleField; pattern: string; priority: number }>({
     field: "app",
     pattern: "",
-    priority: "0",
+    priority: 0,
   });
 
   const load = useCallback(async () => {
@@ -153,9 +152,8 @@ export function ProjectsView(_props: ViewProps) {
   const addRule = (e: FormEvent) => {
     e.preventDefault();
     if (!selected || !newRule.pattern.trim()) return;
-    const priority = Number.isInteger(Number(newRule.priority)) ? Number(newRule.priority) : 0;
     run(() =>
-      timeApi.ruleCreate({ project_id: selected.id, field: newRule.field, pattern: newRule.pattern.trim(), priority, enabled: true }),
+      timeApi.ruleCreate({ project_id: selected.id, field: newRule.field, pattern: newRule.pattern.trim(), priority: newRule.priority, enabled: true }),
     ).then((made) => made && setNewRule((r) => ({ ...r, pattern: "" })));
   };
 
@@ -164,7 +162,7 @@ export function ProjectsView(_props: ViewProps) {
 
   return (
     <div className="layout" data-screen="projects">
-      <aside className="sidebar glass">
+      <aside className="sidebar card flush">
         <section className="side-section days-section">
           <h2 className="section-title">
             Projects
@@ -173,13 +171,14 @@ export function ProjectsView(_props: ViewProps) {
           <form className="new-project" onSubmit={create}>
             <input
               type="text"
+              className="input"
               aria-label="Name of the new project"
               placeholder="New project"
               maxLength={100}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
             />
-            <button type="submit" className="soft-button small" data-action="create-project" disabled={!newName.trim()}>
+            <button type="submit" className="btn small" data-action="create-project" disabled={!newName.trim()}>
               <Plus size={14} />
               <span>Add</span>
             </button>
@@ -199,7 +198,7 @@ export function ProjectsView(_props: ViewProps) {
                   >
                     <Dot color={p.color} />
                     <span className="day-name">{p.name}</span>
-                    {p.archived && <span className="chip chip-quiet">Archived</span>}
+                    {p.archived && <span className="badge">Archived</span>}
                     <span className="day-count">{tracked(p.id) > 0 ? formatLength(tracked(p.id)) : ""}</span>
                   </button>
                 </li>
@@ -211,11 +210,11 @@ export function ProjectsView(_props: ViewProps) {
         {tagManagement.section}
       </aside>
 
-      <main className="main glass">
+      <main className="main card flush">
         {error && (
           <div className="banner banner-inset" role="alert">
             <span>{error}</span>
-            <button type="button" className="quiet-button small" onClick={() => setError("")}>
+            <button type="button" className="btn ghost small" onClick={() => setError("")}>
               Dismiss
             </button>
           </div>
@@ -250,14 +249,14 @@ export function ProjectsView(_props: ViewProps) {
               <div className="day-nav">
                 <button
                   type="button"
-                  className="soft-button small"
+                  className="btn small"
                   data-action="archive-project"
                   onClick={() => run(() => timeApi.projectUpdate(selected.id, { archived: !selected.archived }))}
                 >
                   {selected.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
                   <span>{selected.archived ? "Unarchive" : "Archive"}</span>
                 </button>
-                <button type="button" className="quiet-button small" data-action="delete-project" onClick={() => setDeleting(true)}>
+                <button type="button" className="btn ghost small" data-action="delete-project" onClick={() => setDeleting(true)}>
                   <Trash2 size={14} />
                   <span>Delete</span>
                 </button>
@@ -269,28 +268,23 @@ export function ProjectsView(_props: ViewProps) {
                 <form className="project-form" onSubmit={rename}>
                   <label className="field project-name">
                     <span>Name</span>
-                    <input type="text" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+                    <input type="text" className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
                   </label>
-                  <button type="submit" className="soft-button" disabled={!name.trim() || name.trim() === selected.name}>
+                  <button type="submit" className="btn" disabled={!name.trim() || name.trim() === selected.name}>
                     Rename
                   </button>
                 </form>
                 <div className="field">
                   <span id="color-label">Color</span>
-                  <div className="swatches" role="radiogroup" aria-labelledby="color-label">
+                  <div className="swatches" role="group" aria-labelledby="color-label">
                     {colors.map((c, i) => (
-                      <label key={c} className="swatch">
-                        <input
-                          type="radio"
-                          name="project-color"
-                          className="sr-only"
-                          aria-label={COLOR_NAMES[i] ?? "Current color"}
-                          value={c}
-                          checked={selected.color === c}
-                          onChange={() => run(() => timeApi.projectUpdate(selected.id, { color: c }))}
-                        />
-                        <span style={{ background: c }} />
-                      </label>
+                      <ColorSwatch
+                        key={c}
+                        label={COLOR_NAMES[i] ?? "Current color"}
+                        color={c}
+                        selected={selected.color === c}
+                        onSelect={() => run(() => timeApi.projectUpdate(selected.id, { color: c }))}
+                      />
                     ))}
                   </div>
                 </div>
@@ -338,30 +332,21 @@ export function ProjectsView(_props: ViewProps) {
                   </tbody>
                 </table>
                 <form className="rule-new" onSubmit={addRule} aria-label="New rule">
-                  <select aria-label="What the new rule looks at" value={newRule.field} onChange={(e) => setNewRule({ ...newRule, field: e.target.value as RuleField })}>
-                    <option value="app">Application</option>
-                    <option value="title">Window title</option>
-                  </select>
+                  <Select aria-label="What the new rule looks at" value={newRule.field} onChange={(field) => setNewRule({ ...newRule, field: field as RuleField })} options={FIELDS} />
                   <input
                     type="text"
-                    className="rule-new-pattern"
+                    className="input rule-new-pattern"
                     aria-label="Text the new rule finds"
                     placeholder={newRule.field === "app" ? "Part of the application name" : "Part of the window title"}
                     spellCheck={false}
                     value={newRule.pattern}
                     onChange={(e) => setNewRule({ ...newRule, pattern: e.target.value })}
                   />
-                  <label className="number-field">
+                  <label className="inline-controls">
                     <span className="unit">Priority</span>
-                    <input
-                      type="number"
-                      className="rule-priority"
-                      step={1}
-                      value={newRule.priority}
-                      onChange={(e) => setNewRule({ ...newRule, priority: e.target.value })}
-                    />
+                    <NumberField value={newRule.priority} onChange={(priority) => setNewRule({ ...newRule, priority })} style={{ width: 72 }} />
                   </label>
-                  <button type="submit" className="soft-button" data-action="add-rule" disabled={!newRule.pattern.trim()}>
+                  <button type="submit" className="btn" data-action="add-rule" disabled={!newRule.pattern.trim()}>
                     <Plus size={14} />
                     <span>Add rule</span>
                   </button>

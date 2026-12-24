@@ -4,6 +4,8 @@
 import { Bell, Pause, Play, Plus, RotateCcw, Square, Timer, Trash2, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type Settings, type Status, api } from "../api";
+import { NumberField } from "../theme-kit/ui/NumberField";
+import { ToggleBar } from "../theme-kit/ui/ToggleBar";
 import { IconButton, Switch } from "../ui";
 import { ConfirmDialog, errorText, useRefresh } from "../time/parts";
 import { type CountdownAction, type CountdownView, MAX_NAME, MAX_PRESETS, type Preset, countdownApi } from "./api";
@@ -27,6 +29,10 @@ import {
 import { TrayTab } from "./TrayTab";
 
 type Tab = "timers" | "tray";
+const TABS: { value: Tab; label: string }[] = [
+  { value: "timers", label: "Timers" },
+  { value: "tray", label: "Tray icon" },
+];
 
 interface Props {
   settings: Settings | null;
@@ -74,7 +80,7 @@ function Row(p: {
         <span className="row-title">
           <span className="row-name">{c.name}</span>
           {c.shown && (
-            <span className="chip chip-quiet row-tray">
+            <span className="badge row-tray">
               <Bell size={11} aria-hidden="true" />
               In tray
             </span>
@@ -212,26 +218,17 @@ function Editor({ countdown: c, now, presets, onAct, onCreated, onDelete, onSave
       <div className="editor-fields">
         <div className="field editor-name">
           <label htmlFor="timer-name">Name</label>
-          <input id="timer-name" type="text" maxLength={MAX_NAME} value={draft.name} onChange={(e) => set("name", e.target.value)} />
+          <input id="timer-name" type="text" className="input" maxLength={MAX_NAME} value={draft.name} onChange={(e) => set("name", e.target.value)} />
         </div>
         <fieldset className="editor-duration">
           <legend>Duration</legend>
-          <label className="number-field">
-            <input type="number" aria-label="Hours" min={0} max={99} value={draft.h} onChange={(e) => set("h", e.target.value)} style={{ width: "5ch" }} />
-            <span className="unit">h</span>
-          </label>
-          <label className="number-field">
-            <input type="number" aria-label="Minutes" min={0} value={draft.m} onChange={(e) => set("m", e.target.value)} style={{ width: "5ch" }} />
-            <span className="unit">min</span>
-          </label>
-          <label className="number-field">
-            <input type="number" aria-label="Seconds" min={0} value={draft.s} onChange={(e) => set("s", e.target.value)} style={{ width: "5ch" }} />
-            <span className="unit">s</span>
-          </label>
+          <NumberField aria-label="Hours" unit="h" min={0} max={99} value={Number(draft.h)} onChange={(n) => set("h", String(n))} style={{ width: 76 }} />
+          <NumberField aria-label="Minutes" unit="min" min={0} max={9999} value={Number(draft.m)} onChange={(n) => set("m", String(n))} style={{ width: 96 }} />
+          <NumberField aria-label="Seconds" unit="s" min={0} max={9999} value={Number(draft.s)} onChange={(n) => set("s", String(n))} style={{ width: 76 }} />
         </fieldset>
       </div>
       {problem !== "" && (
-        <p className="error" role="alert">
+        <p className="field-problem" role="alert">
           {problem}
         </p>
       )}
@@ -240,7 +237,7 @@ function Editor({ countdown: c, now, presets, onAct, onCreated, onDelete, onSave
       <div className="editor-controls" role="group" aria-label="Controls">
         <button
           type="button"
-          className="primary-button"
+          className="btn primary"
           data-action="primary"
           disabled={pending || (!c && problem !== "")}
           onClick={() => (c ? command(primary.command) : add(true))}
@@ -248,21 +245,21 @@ function Editor({ countdown: c, now, presets, onAct, onCreated, onDelete, onSave
           {phase === "running" ? <Pause size={15} /> : <Play size={15} />}
           <span>{primary.label}</span>
         </button>
-        <button type="button" className="soft-button" disabled={!c || pending} onClick={() => command("restart")}>
+        <button type="button" className="btn" disabled={!c || pending} onClick={() => command("restart")}>
           <RotateCcw size={15} />
           <span>Restart</span>
         </button>
-        <button type="button" className="soft-button" disabled={!c || pending || phase === "idle"} onClick={() => command("reset")}>
+        <button type="button" className="btn" disabled={!c || pending || phase === "idle"} onClick={() => command("reset")}>
           Reset
         </button>
-        <button type="button" className="soft-button" disabled={!c || pending || phase === "idle"} onClick={() => command("stop")}>
+        <button type="button" className="btn" disabled={!c || pending || phase === "idle"} onClick={() => command("stop")}>
           <Square size={14} />
           <span>Stop</span>
         </button>
-        <button type="button" className="soft-button" disabled={!c || pending || phase === "idle"} onClick={() => command({ add_time: 60_000 })}>
+        <button type="button" className="btn" disabled={!c || pending || phase === "idle"} onClick={() => command({ add_time: 60_000 })}>
           +1 min
         </button>
-        <button type="button" className="soft-button" disabled={!c || pending || phase === "idle"} onClick={() => command({ add_time: 300_000 })}>
+        <button type="button" className="btn" disabled={!c || pending || phase === "idle"} onClick={() => command({ add_time: 300_000 })}>
           +5 min
         </button>
       </div>
@@ -281,14 +278,14 @@ function Editor({ countdown: c, now, presets, onAct, onCreated, onDelete, onSave
 
       <div className="editor-foot">
         {c && (
-          <button type="button" className="quiet-button" data-action="delete" onClick={() => onDelete(c)}>
+          <button type="button" className="btn ghost" data-action="delete" onClick={() => onDelete(c)}>
             <Trash2 size={15} />
             <span>Delete</span>
           </button>
         )}
         <button
           type="button"
-          className="quiet-button"
+          className="btn ghost"
           data-action="save-preset"
           disabled={!canPreset}
           title={presetFull ? `At most ${MAX_PRESETS} presets.` : presetExists ? "This preset exists." : undefined}
@@ -296,7 +293,7 @@ function Editor({ countdown: c, now, presets, onAct, onCreated, onDelete, onSave
         >
           Save as preset
         </button>
-        <button type="submit" className="soft-button editor-save" data-action="save" disabled={pending || !changed || problem !== ""}>
+        <button type="submit" className="btn editor-save" data-action="save" disabled={pending || !changed || problem !== ""}>
           {c ? "Save" : "Create"}
         </button>
       </div>
@@ -406,7 +403,7 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
         </span>
         <h2>The recorder is not running</h2>
         <p>Countdowns run inside the recorder, so they keep going with this window closed. Start it to create and run timers.</p>
-        <button type="button" className="primary-button" onClick={onStartRecorder} disabled={busy}>
+        <button type="button" className="btn primary" onClick={onStartRecorder} disabled={busy}>
           Start recording
         </button>
       </div>
@@ -423,7 +420,7 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
               </h3>
               <button
                 type="button"
-                className="soft-button small"
+                className="btn small"
                 data-action="new-timer"
                 onClick={() => setCreating(true)}
               >
@@ -502,7 +499,7 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
 
   return (
     <div className="layout timers-layout" data-screen="timers">
-      <main className="main glass">
+      <main className="main card flush">
         <header className="day-head">
           <div className="day-title">
             <h2>{tab === "timers" ? "Timers" : "Tray icon"}</h2>
@@ -514,20 +511,13 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
               </span>
             </p>
           </div>
-          <nav className="segmented" aria-label="Timers sections">
-            <button type="button" aria-pressed={tab === "timers"} data-tab="timers" onClick={() => setTab("timers")}>
-              Timers
-            </button>
-            <button type="button" aria-pressed={tab === "tray"} data-tab="tray" onClick={() => setTab("tray")}>
-              Tray icon
-            </button>
-          </nav>
+          <ToggleBar aria-label="Timers sections" value={tab} onChange={setTab} options={TABS} />
         </header>
 
         {error && tab === "timers" && (
           <div className="banner banner-inset" role="alert">
             <span>{error}</span>
-            <button type="button" className="quiet-button small" onClick={() => setError("")}>
+            <button type="button" className="btn ghost small" onClick={() => setError("")}>
               Dismiss
             </button>
           </div>

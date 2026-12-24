@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TimeField } from "../theme-kit/ui/TimeField";
 import { type Entry, type EntryPatch, type Project, type Tag, USER, timeApi } from "./api";
 import { timeInputValue, withTime } from "./logic";
 import { Dialog, ProjectSelect, errorText } from "./parts";
@@ -35,7 +36,9 @@ export function EntryDialog({ draft, projects, allTags, onSaved, onClose }: Prop
     // Times keep the date they had; an untouched time keeps its seconds.
     const newStart = start === timeInputValue(startTs) ? startTs : withTime(startTs, start);
     const newEnd = running ? null : endTs !== null && end === timeInputValue(endTs) ? endTs : withTime(endTs ?? startTs, end);
-    if (newStart === null || (!running && newEnd === null)) {
+    // A time that cannot be read stays in its field and never reaches `start` or `end`.
+    const unread = document.querySelector('.dialog .time[aria-invalid="true"]') !== null;
+    if (unread || newStart === null || (!running && newEnd === null)) {
       setError("Enter the start and the end as times.");
       return;
     }
@@ -73,15 +76,15 @@ export function EntryDialog({ draft, projects, allTags, onSaved, onClose }: Prop
       footer={
         <>
           {error && (
-            <p className="error" role="alert">
+            <p className="field-problem" role="alert">
               {error}
             </p>
           )}
           <div className="dialog-foot-end">
-            <button type="button" className="soft-button" onClick={onClose}>
+            <button type="button" className="btn" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="primary-button" data-save disabled={saving}>
+            <button type="submit" className="btn primary" data-save disabled={saving}>
               {entry ? "Save" : "Add entry"}
             </button>
           </div>
@@ -90,16 +93,16 @@ export function EntryDialog({ draft, projects, allTags, onSaved, onClose }: Prop
     >
       {entry && entry.owner !== USER && <p className="form-note">This is time {entry.owner} logged for its own work.</p>}
       <div className="form-row">
-        <label className="field field-time">
+        <label className="field" data-autofocus>
           <span>Start</span>
-          <input type="time" required data-autofocus value={start} onChange={(e) => setStart(e.target.value)} />
+          <TimeField value={start} onChange={setStart} />
         </label>
         {running ? (
           <p className="form-note">Still running. Stop the timer to give it an end.</p>
         ) : (
-          <label className="field field-time">
+          <label className="field">
             <span>End</span>
-            <input type="time" required value={end} onChange={(e) => setEnd(e.target.value)} />
+            <TimeField value={end} onChange={setEnd} />
           </label>
         )}
       </div>
@@ -109,7 +112,7 @@ export function EntryDialog({ draft, projects, allTags, onSaved, onClose }: Prop
       </div>
       <label className="field">
         <span>Description</span>
-        <input type="text" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <input type="text" className="input" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
       </label>
       <div className="field">
         <span>Tags</span>

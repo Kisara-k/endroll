@@ -64,7 +64,7 @@ function Ask({ question, busy, onAnswer }: { question: Question; busy: boolean; 
       {question.options.length > 0 && (
         <div className="assistant-actions" role="group" aria-label="Choices">
           {question.options.map((o) => (
-            <button key={o} type="button" className="soft-button small" disabled={busy} onClick={() => onAnswer(o)}>
+            <button key={o} type="button" className="btn small" disabled={busy} onClick={() => onAnswer(o)}>
               {o}
             </button>
           ))}
@@ -77,8 +77,8 @@ function Ask({ question, busy, onAnswer }: { question: Question; busy: boolean; 
           if (answer.trim()) onAnswer(answer);
         }}
       >
-        <input type="text" aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} />
-        <button type="submit" className="soft-button small" disabled={busy || !answer.trim()}>
+        <input type="text" className="input" aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} />
+        <button type="submit" className="btn small" disabled={busy || !answer.trim()}>
           Answer
         </button>
       </form>
@@ -154,7 +154,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
           <h3>{r.text}</h3>
           {r.origin === "franziska" && <p className="muted">From Franziska</p>}
         </div>
-        <span className="chip assistant-state" role="status">
+        <span className="badge assistant-state" role="status">
           {STATE_LABELS[r.state]}
         </span>
       </header>
@@ -179,7 +179,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
       ))}
       {r.state === "stopped" && r.reason && <p className="muted">{r.reason}</p>}
       {r.state === "failed" && r.error && (
-        <p className="error" role="alert">
+        <p className="field-problem" role="alert">
           {r.error.message}
         </p>
       )}
@@ -193,7 +193,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
           <div className="assistant-actions">
             <button
               type="button"
-              className="soft-button small"
+              className="btn small"
               disabled={busy}
               onClick={() => act(() => requestsApi.approve(r.id, q.id, false))}
             >
@@ -201,7 +201,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
             </button>
             <button
               type="button"
-              className="danger-button small"
+              className="btn danger small"
               disabled={busy}
               onClick={() => act(() => requestsApi.approve(r.id, q.id, true))}
             >
@@ -221,7 +221,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
           <div className="assistant-actions">
             <button
               type="button"
-              className="primary-button small"
+              className="btn primary small"
               disabled={busy}
               onClick={() => act(() => requestsApi.review(r.id, true))}
             >
@@ -229,7 +229,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
             </button>
             <button
               type="button"
-              className="soft-button small"
+              className="btn small"
               disabled={busy}
               onClick={() => act(() => requestsApi.review(r.id, false))}
             >
@@ -246,7 +246,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
             {!working && r.history_id !== null && left.length > 1 && (
               <button
                 type="button"
-                className="quiet-button small"
+                className="btn ghost small"
                 disabled={busy}
                 onClick={() => undo(() => historyApi.undoRequest(r.history_id as number))}
               >
@@ -257,7 +257,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
             {!working && left.length === 0 && undone.length > 1 && (
               <button
                 type="button"
-                className="quiet-button small"
+                className="btn ghost small"
                 disabled={busy}
                 onClick={() => undo(() => historyApi.redo(undone.map((c) => c.id)))}
               >
@@ -270,11 +270,11 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
             {changes.map((c) => (
               <li key={c.id} data-undone={c.undone || undefined}>
                 <span>{c.text}</span>
-                {c.undone && <span className="chip">Undone</span>}
+                {c.undone && <span className="badge">Undone</span>}
                 {!c.erased && (
                   <button
                     type="button"
-                    className="quiet-button small"
+                    className="btn ghost small"
                     disabled={busy || working}
                     aria-label={`${c.undone ? "Redo" : "Undo"}: ${c.text}`}
                     onClick={() => undo(() => (c.undone ? historyApi.redo([c.id]) : historyApi.undo([c.id])))}
@@ -290,26 +290,26 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
       )}
 
       {error && (
-        <p className="error" role="alert">
+        <p className="field-problem" role="alert">
           {error}
         </p>
       )}
 
       <footer className="assistant-actions">
         {canStop(r.state) && (
-          <button type="button" className="quiet-button small" disabled={busy} onClick={() => act(() => requestsApi.stop(r.id))}>
+          <button type="button" className="btn ghost small" disabled={busy} onClick={() => act(() => requestsApi.stop(r.id))}>
             <Square size={13} aria-hidden="true" />
             <span>Stop</span>
           </button>
         )}
         {(r.state === "stopped" || r.state === "failed") && (
-          <button type="button" className="soft-button small" disabled={busy} onClick={() => act(() => requestsApi.resume(r.id))}>
+          <button type="button" className="btn small" disabled={busy} onClick={() => act(() => requestsApi.resume(r.id))}>
             <RotateCcw size={14} aria-hidden="true" />
             <span>{r.state === "failed" ? "Try again" : "Continue"}</span>
           </button>
         )}
         {r.state === "done" && (
-          <button type="button" className="quiet-button small" onClick={() => onFollowUp(r)}>
+          <button type="button" className="btn ghost small" onClick={() => onFollowUp(r)}>
             <Reply size={14} aria-hidden="true" />
             <span>Follow up</span>
           </button>

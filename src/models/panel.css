@@ -1,36 +1,37 @@
-/* The shared Models page inside the settings dialog, styled through its --ak variables. */
-.dialog:has(.models-panel) { width: min(860px, 100%); }
+/* The shared Models page inside the settings dialog, drawn like the kit's controls. Its own rules
+   have no layer, so where it has no --ak variable only an important rule wins. */
+@layer app {
+.dialog.framed:has(.models-panel) { --ui-dialog-width: 860px; }
 
 .models-panel {
   margin-top: 8px;
   --ak-bg: transparent;
-  --ak-surface: var(--well);
-  --ak-border: var(--line);
-  --ak-text: var(--text);
-  --ak-muted: var(--muted);
-  --ak-accent: var(--accent);
-  --ak-danger: var(--danger);
-  --ak-radius: 9px;
+  --ak-surface: var(--ui-field-bg);
+  --ak-border: var(--t-line);
+  --ak-text: var(--t-text);
+  --ak-muted: var(--t-text-2);
+  --ak-accent: var(--ui-focus-color);
+  --ak-danger: var(--t-danger);
+  --ak-radius: var(--ui-field-radius);
   --ak-gap: 10px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
-.models-panel h2 { font-size: 13px; font-weight: 660; }
-.models-panel h3 { font-size: 13px; font-weight: 610; }
-/* The library's own box for a provider and for first setup takes the card fill. */
-.models-panel :is(.ak-provider, .ak-setup) { background: var(--card); border-color: transparent; border-radius: 12px; }
-.models-panel :is(button, input, select) { min-height: 32px; }
-/* Keep the app's chevron, which the library's `background` shorthand removes. */
-.models-panel select {
-  padding-right: 28px;
-  background: var(--well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23b4bcb7' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center;
-}
-.models-panel button { background: var(--hover); border-color: transparent; font-weight: 610; }
-.models-panel button:not(:disabled, [aria-disabled="true"]):hover { background: var(--pressed); }
-.models-panel button[type="submit"]:not([aria-disabled="true"]) { background: var(--accent-fill); }
-.models-panel .ak-switch button[aria-pressed="true"] { background: var(--accent-fill); border-color: var(--selected-line); box-shadow: none; }
+.models-panel h2 { font-size: var(--ui-text-md); font-weight: var(--ui-weight-semibold); }
+.models-panel h3 { font-size: var(--ui-text-md); font-weight: var(--ui-weight-medium); }
+/* The library's own box for a provider and for first setup */
+.models-panel :is(.ak-provider, .ak-setup) { background: var(--t-raised) !important; border: 0 !important; border-radius: var(--app-inner-radius) !important; }
+.models-panel .ak-models :is(button, input, select) { min-height: var(--ui-control-height); font-size: var(--ui-control-font-size) !important; }
+.models-panel .ak-models :is(input, select) { border: var(--ui-border-width) solid var(--ui-field-border-color) !important; }
+.models-panel .ak-models select { appearance: none; padding-right: 26px !important; background: var(--ui-field-bg) var(--app-chevron) no-repeat right 8px center / 12px !important; }
+.models-panel .ak-models option { background: var(--t-overlay-solid); color: var(--t-text); }
+.models-panel .ak-models button { background: var(--ui-button-bg) !important; border: var(--ui-border-width) solid var(--ui-button-border-color) !important; border-radius: var(--ui-button-radius) !important; font-weight: var(--ui-weight-medium); }
+.models-panel .ak-models button:not(:disabled, [aria-disabled='true']):hover { background: var(--ui-button-bg-hover) !important; }
+.models-panel .ak-models button[type='submit']:not([aria-disabled='true']) { background: var(--t-accent) !important; color: var(--t-on-accent) !important; }
+.models-panel .ak-models .ak-switch button[aria-pressed='true'] { background: var(--app-selected) !important; border-color: var(--app-selected-line) !important; box-shadow: none !important; }
 
-.titles-question { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--selected-line); }
-.titles-question p { max-width: 70ch; font-size: 12px; user-select: text; }
+.titles-question { display: grid; gap: 8px; padding: 12px; box-shadow: inset 0 0 0 var(--ui-border-width) var(--app-selected-line); }
+.titles-question p { max-width: 70ch; font-size: var(--ui-text-sm); user-select: text; }
 .titles-answers { display: flex; flex-wrap: wrap; gap: 6px; }
+}

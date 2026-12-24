@@ -23,7 +23,7 @@ export function SortNotice({ onReview }: { onReview: () => void }) {
       <p className="notice-text">
         {count === 1 ? "1 group of activity needs a project." : `${count} groups of activity need a project.`}
       </p>
-      <button type="button" className="soft-button small" onClick={onReview}>
+      <button type="button" className="btn small" onClick={onReview}>
         Review in Sort
       </button>
     </div>

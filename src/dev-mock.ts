@@ -1,5 +1,6 @@
 // Sample backend for previewing the UI in a plain browser (`pnpm dev`). Never part of a
 // production build: api.ts only imports it when import.meta.env.DEV is set.
+import devTheme from "./dev-theme.css?raw";
 import { makeFakeCall, sampleData } from "./agent-kit/models/demo";
 import type { ArchiveInfo, DaySummary, Settings, Shot, Status } from "./api";
 import type { Away } from "./countdown/api";
@@ -139,10 +140,55 @@ function currentStatus(): Status | null {
   return status && { ...status, counters: { ...status.counters }, ...mockCountdowns(), away: away && { ...away } };
 }
 
+// The appearance as it looks before the first change (src/dev-theme.css, written by a test in
+// src-tauri/src/theme.rs). The mode can be changed here; every other setting needs the real app.
+const theme = {
+  mode: "system" as "system" | "light" | "dark",
+  accent: "#5fd3a8",
+  surface: "#1e3a30",
+  radius: 17,
+  field_corners: 9,
+  button_corners: 10,
+  panel_border: 30,
+  field_border: "linked",
+  button_border: 0,
+  contrast: "standard",
+  animations: "system",
+  transparency: "system",
+};
+
+function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> }): unknown {
+  if (op === "patch") Object.assign(theme, args?.settings);
+  if (op === "reset") theme.mode = "system";
+  if (op === "css") {
+    // The sample follows the browser. With a fixed mode, the rules of one mode always apply.
+    const always = theme.mode === "system" ? null : theme.mode;
+    const css = always
+      ? devTheme.replace(/\(prefers-color-scheme: (\w+)\)/g, (_, mode) => (mode === always ? "(min-width: 0)" : "(max-width: 0)"))
+      : devTheme;
+    return { css, version: theme.mode };
+  }
+  const { radius, field_corners, button_corners, panel_border, field_border, button_border } = theme;
+  return {
+    settings: { ...theme },
+    effective: { radius, field_corners, button_corners, panel_border, field_border: field_border === "linked" ? panel_border : field_border, button_border },
+    preset: null,
+    synced: false,
+    modified: false,
+    presets: [{ id: "sample", name: "Sample preset", built_in: true, accent: theme.accent, surface: theme.surface }],
+    palette: [],
+    transparency_available: true,
+    warnings: [],
+    version: theme.mode,
+    paths: { settings: "appearance.toml", presets: "presets" },
+  };
+}
+
 export function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
   if (command.startsWith("history_")) return mockHistory(command, args);
   if (command.startsWith("requests_")) return mockRequests(command, args);
   if (command.startsWith("sort_")) return mockSort(command, args);
+  if (command === "theme") return mockTheme(args as { op: string; args?: Record<string, unknown> });
   mockNote(command);
   const all = [...data.values()].flat();
   switch (command) {

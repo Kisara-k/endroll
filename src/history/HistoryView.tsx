@@ -135,16 +135,16 @@ export function HistoryView() {
       <time className="history-time" dateTime={row.at}>
         {clock(row.at)}
       </time>
-      <span className="chip chip-quiet history-who" data-who={row.who.kind}>
+      <span className="badge history-who" data-who={row.who.kind}>
         {whoLabel(row.who)}
       </span>
       <span className="history-text">{row.text}</span>
-      <span className="history-state">{row.undone && <span className="chip">Undone</span>}</span>
+      <span className="history-state">{row.undone && <span className="badge">Undone</span>}</span>
       <span className="history-actions">
         {!row.erased && (
           <button
             type="button"
-            className="quiet-button small"
+            className="btn ghost small"
             disabled={busy}
             aria-label={`${row.undone ? "Redo" : "Undo"}: ${row.text}`}
             onClick={() => run(() => (row.undone ? historyApi.redo([row.id]) : historyApi.undo([row.id])))}
@@ -154,7 +154,7 @@ export function HistoryView() {
           </button>
         )}
         {!row.erased && (
-          <IconButton label="Erase for good" disabled={busy} onClick={() => setErasing(row)}>
+          <IconButton className="small" label="Erase for good" disabled={busy} onClick={() => setErasing(row)}>
             <Eraser size={15} />
           </IconButton>
         )}
@@ -171,7 +171,7 @@ export function HistoryView() {
           <span className="history-lead">
             <button
               type="button"
-              className="icon-button history-toggle"
+              className="btn ghost icon small history-toggle"
               aria-expanded={rows !== undefined}
               aria-label={`Show the changes of: ${item.text}`}
               onClick={() => toggle(item.id)}
@@ -182,7 +182,7 @@ export function HistoryView() {
           <time className="history-time" dateTime={item.at}>
             {clock(item.at)}
           </time>
-          <span className="chip chip-quiet history-who" data-who={item.who.kind}>
+          <span className="badge history-who" data-who={item.who.kind}>
             {whoLabel(item.who)}
           </span>
           <span className="history-text">
@@ -193,14 +193,14 @@ export function HistoryView() {
             </span>
           </span>
           <span className="history-state">
-            {item.state === "open" && <span className="chip">Working</span>}
-            {item.undone > 0 && <span className="chip">{allUndone ? "Undone" : "Partly undone"}</span>}
+            {item.state === "open" && <span className="badge">Working</span>}
+            {item.undone > 0 && <span className="badge">{allUndone ? "Undone" : "Partly undone"}</span>}
           </span>
           <span className="history-actions">
             {!allUndone && (
               <button
                 type="button"
-                className="quiet-button small"
+                className="btn ghost small"
                 disabled={busy || item.state === "open"}
                 aria-label={`Undo all of: ${item.text}`}
                 onClick={() => run(() => historyApi.undoRequest(item.id))}
@@ -212,7 +212,7 @@ export function HistoryView() {
             {allUndone && (
               <button
                 type="button"
-                className="quiet-button small"
+                className="btn ghost small"
                 disabled={busy}
                 aria-label={`Redo all of: ${item.text}`}
                 onClick={() => redoRequest(item.id)}
@@ -239,7 +239,7 @@ export function HistoryView() {
   const pickedUndone = picked.length > 0 && picked.every((r) => r.undone);
 
   return (
-    <main className="main glass history">
+    <main className="main card flush history">
       <header className="day-head">
         <div className="day-title">
           <h2>History</h2>
@@ -250,7 +250,7 @@ export function HistoryView() {
             <span role="status">{picked.length} selected</span>
             <button
               type="button"
-              className="soft-button small"
+              className="btn small"
               disabled={busy}
               onClick={() => {
                 const ids = picked.filter((r) => r.undone === pickedUndone).map((r) => r.id);
@@ -259,7 +259,7 @@ export function HistoryView() {
             >
               {pickedUndone ? "Redo selected" : "Undo selected"}
             </button>
-            <button type="button" className="quiet-button small" onClick={() => setSelected(new Map())}>
+            <button type="button" className="btn ghost small" onClick={() => setSelected(new Map())}>
               Clear
             </button>
           </div>
@@ -270,7 +270,7 @@ export function HistoryView() {
         {error && (
           <div className="banner" role="alert">
             <span>{error}</span>
-            <button type="button" className="quiet-button small" onClick={() => setError("")}>
+            <button type="button" className="btn ghost small" onClick={() => setError("")}>
               Dismiss
             </button>
           </div>
@@ -294,7 +294,7 @@ export function HistoryView() {
           ))
         )}
         {page?.more && (
-          <button type="button" className="soft-button history-more" onClick={() => setLimit(limit + PAGE)}>
+          <button type="button" className="btn history-more" onClick={() => setLimit(limit + PAGE)}>
             Show older
           </button>
         )}

@@ -2,7 +2,7 @@
 // picker and horizontal bars.
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
-import { IconButton } from "../ui";
+import { Choice, IconButton, closesDialog } from "../ui";
 import type { Project } from "./api";
 import { NO_PROJECT_COLOR, barShare, formatLength } from "./logic";
 
@@ -49,29 +49,26 @@ interface ProjectSelectProps {
   onChange: (id: number | null) => void;
   label: string;
   disabled?: boolean;
+  /** What stands for no project. */
+  none?: string;
 }
 
 /** Project picker. Archived projects are offered only while they are the current value. */
-export function ProjectSelect({ projects, value, onChange, label, disabled }: ProjectSelectProps) {
+export function ProjectSelect({ projects, value, onChange, label, disabled, none = "No project" }: ProjectSelectProps) {
   const info = projectInfo(projects, value);
   return (
     <span className="project-select">
       <Dot color={info.color} />
-      <select
+      <Choice
         aria-label={label}
-        value={value ?? ""}
+        value={value === null ? "" : String(value)}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-      >
-        <option value="">No project</option>
-        {projects
-          .filter((p) => !p.archived || p.id === value)
-          .map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-      </select>
+        onChange={(id) => onChange(id === "" ? null : Number(id))}
+        options={[
+          { value: "", label: none },
+          ...projects.filter((p) => !p.archived || p.id === value).map((p) => ({ value: String(p.id), label: p.name })),
+        ]}
+      />
     </span>
   );
 }
@@ -94,14 +91,15 @@ export function Dialog({ title, onClose, children, footer, onSubmit }: DialogPro
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    const first = panel.current?.querySelector<HTMLElement>("[data-autofocus]");
+    // On the control itself, or on the label around it.
+    const first = panel.current?.querySelector<HTMLElement>(":is(input, button)[data-autofocus], [data-autofocus] input");
     (first ?? panel.current)?.focus();
     return () => opener?.focus?.();
   }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (closesDialog(e)) {
         e.stopPropagation();
         close.current();
       }
@@ -111,9 +109,9 @@ export function Dialog({ title, onClose, children, footer, onSubmit }: DialogPro
   }, []);
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
-        className="dialog dialog-small glass"
+        className="dialog framed"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -156,15 +154,15 @@ export function ConfirmDialog(p: ConfirmProps) {
       footer={
         <>
           {p.error && (
-            <p className="error" role="alert">
+            <p className="field-problem" role="alert">
               {p.error}
             </p>
           )}
           <div className="dialog-foot-end">
-            <button type="button" className="soft-button" data-autofocus onClick={p.onClose}>
+            <button type="button" className="btn" data-autofocus onClick={p.onClose}>
               Cancel
             </button>
-            <button type="button" className="danger-button" data-confirm disabled={p.busy} onClick={p.onConfirm}>
+            <button type="button" className="btn danger" data-confirm disabled={p.busy} onClick={p.onConfirm}>
               {p.confirmLabel}
             </button>
           </div>

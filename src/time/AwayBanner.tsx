@@ -37,16 +37,16 @@ export function AwayBanner({ away, onResolved }: Props) {
       <div className="notice-body">
         <p className="notice-text">{awayText(away)}</p>
         {error && (
-          <p className="error" role="alert">
+          <p className="field-problem" role="alert">
             {error}
           </p>
         )}
       </div>
       <div className="notice-actions">
-        <button type="button" className="soft-button small" data-action="discard-away" disabled={busy} onClick={() => answer(true)}>
+        <button type="button" className="btn small" data-action="discard-away" disabled={busy} onClick={() => answer(true)}>
           Discard that time
         </button>
-        <button type="button" className="soft-button small" data-action="keep-away" disabled={busy} onClick={() => answer(false)}>
+        <button type="button" className="btn small" data-action="keep-away" disabled={busy} onClick={() => answer(false)}>
           Keep it
         </button>
       </div>
@@ -60,7 +60,7 @@ export function AwayNotice({ away, onReview }: { away: Away; onReview: () => voi
     <div className="notice notice-compact" role="status" data-away-compact={away.from_ts}>
       <Clock size={15} className="notice-icon" aria-hidden="true" />
       <p className="notice-text">{awayText(away)}</p>
-      <button type="button" className="soft-button small" onClick={onReview}>
+      <button type="button" className="btn small" onClick={onReview}>
         Review in Time
       </button>
     </div>

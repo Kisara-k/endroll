@@ -4,6 +4,8 @@
 import { RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { type Settings, api } from "../api";
+import { NumberField } from "../theme-kit/ui/NumberField";
+import { ToggleBar } from "../theme-kit/ui/ToggleBar";
 import { Switch } from "../ui";
 import {
   type ClickAction,
@@ -45,11 +47,11 @@ const applyDraft = (s: Settings, d: Draft): Settings => {
   return { ...s, countdown: merged, away_prompt, timer_hotkey };
 };
 
-const VISUALS: { id: PreviewVisual; label: string }[] = [
-  { id: "running", label: "Running" },
-  { id: "paused", label: "Paused" },
-  { id: "finished", label: "Finished" },
-  { id: "idle", label: "Idle" },
+const VISUALS: { value: PreviewVisual; label: string }[] = [
+  { value: "running", label: "Running" },
+  { value: "paused", label: "Paused" },
+  { value: "finished", label: "Finished" },
+  { value: "idle", label: "Idle" },
 ];
 
 const STYLES: Option<IndicatorStyle["style"]>[] = [
@@ -108,8 +110,6 @@ const COLORS: { key: keyof IndicatorStyle; label: string }[] = [
   { key: "warning_color", label: "Low time" },
 ];
 
-const percent = (v: number) => `${Math.round(v * 100)}%`;
-
 interface Props {
   settings: Settings;
   /** The tab is on screen; nothing is drawn or loaded while it is not. */
@@ -165,7 +165,7 @@ export function TrayTab({ settings, active, onSaved }: Props) {
   };
 
   const hotkeyOptions = (other: Hotkey): Option<Hotkey>[] =>
-    HOTKEYS.map((h) => ({ id: h.id, label: h.label, disabled: h.id !== "off" && h.id === other }));
+    HOTKEYS.filter((h) => h.id === "off" || h.id !== other);
 
   return (
     <div className="tray-tab" hidden={!active}>
@@ -174,15 +174,15 @@ export function TrayTab({ settings, active, onSaved }: Props) {
           {dirty ? "You have unsaved changes." : "The tray icon follows the saved settings."}
         </p>
         {error && (
-          <p className="error" role="alert">
+          <p className="field-problem" role="alert">
             {error}
           </p>
         )}
         <div className="tray-bar-actions">
-          <button type="button" className="soft-button small" disabled={!dirty || saving} onClick={() => setDraft(saved)}>
+          <button type="button" className="btn small" disabled={!dirty || saving} onClick={() => setDraft(saved)}>
             Revert
           </button>
-          <button type="button" className="primary-button small" disabled={!dirty || saving || collide} onClick={save}>
+          <button type="button" className="btn primary small" disabled={!dirty || saving || collide} onClick={save}>
             Save
           </button>
         </div>
@@ -194,29 +194,25 @@ export function TrayTab({ settings, active, onSaved }: Props) {
             <div className="panel-head">
               <h3>Preview</h3>
             </div>
-            <div className="segmented" role="group" aria-label="State to preview">
-              {VISUALS.map((v) => (
-                <button key={v.id} type="button" aria-pressed={visual === v.id} onClick={() => setVisual(v.id)}>
-                  {v.label}
-                </button>
-              ))}
+            <div>
+              <ToggleBar aria-label="State to preview" value={visual} onChange={setVisual} options={VISUALS} />
             </div>
             <div className="preview-fraction">
               <span>Time left</span>
               <RangeControl
                 label="Time left in the preview"
-                value={Math.round(fraction * 100)}
+                value={fraction}
                 min={0}
                 max={100}
-                step={1}
+                scale={100}
+                unit="%"
                 disabled={visual === "idle" || visual === "finished"}
-                display={(v) => `${v}%`}
-                onChange={(v) => setFraction(v / 100)}
+                onChange={setFraction}
               />
             </div>
             <PreviewSwatches images={images} />
             {previewError && (
-              <p className="error" role="alert">
+              <p className="field-problem" role="alert">
                 {previewError}
               </p>
             )}
@@ -228,7 +224,8 @@ export function TrayTab({ settings, active, onSaved }: Props) {
                 value={themeName || "custom"}
                 options={[
                   ...themes.map((t) => ({ id: t.name, label: t.name })),
-                  { id: "custom", label: "Custom", disabled: themeName !== "" },
+                  // Only while the look matches no theme; it cannot be chosen.
+                  ...(themeName === "" ? [{ id: "custom", label: "Custom" }] : []),
                 ]}
                 onChange={(name) => {
                   const theme = themes.find((t) => t.name === name);
@@ -236,7 +233,7 @@ export function TrayTab({ settings, active, onSaved }: Props) {
                 }}
               />
             </div>
-            <button type="button" className="quiet-button small tray-reset" onClick={resetIndicator}>
+            <button type="button" className="btn ghost small tray-reset" onClick={resetIndicator}>
               <RotateCcw size={14} aria-hidden="true" />
               <span>Reset the indicator to defaults</span>
             </button>
@@ -260,7 +257,7 @@ export function TrayTab({ settings, active, onSaved }: Props) {
                 <SelectControl label="Line ends" value={indicator.line_cap} options={CAPS} onChange={(v) => setInd("line_cap", v)} />
               </SettingRow>
               <SettingRow label="Thickness">
-                <RangeControl label="Thickness" value={indicator.thickness} min={0.04} max={0.5} step={0.01} display={percent} onChange={(v) => setInd("thickness", v)} />
+                <RangeControl label="Thickness" value={indicator.thickness} min={4} max={50} scale={100} unit="%" onChange={(v) => setInd("thickness", v)} />
               </SettingRow>
               <SettingRow label="Start angle" hint="Where a ring or pie starts, clockwise from the top.">
                 <RangeControl
@@ -268,9 +265,8 @@ export function TrayTab({ settings, active, onSaved }: Props) {
                   value={indicator.start_angle}
                   min={0}
                   max={359}
-                  step={1}
+                  unit="°"
                   disabled={indicator.style !== "ring" && indicator.style !== "pie"}
-                  display={(v) => `${Math.round(v)}°`}
                   onChange={(v) => setInd("start_angle", v)}
                 />
               </SettingRow>
@@ -288,15 +284,15 @@ export function TrayTab({ settings, active, onSaved }: Props) {
                   label="Corner radius"
                   value={indicator.corner_radius}
                   min={0}
-                  max={0.5}
-                  step={0.01}
+                  max={50}
+                  scale={100}
+                  unit="%"
                   disabled={indicator.background_shape !== "rounded_square"}
-                  display={percent}
                   onChange={(v) => setInd("corner_radius", v)}
                 />
               </SettingRow>
               <SettingRow label="Padding" hint="Space around the indicator, in pixels at 32 px.">
-                <RangeControl label="Padding" value={indicator.padding} min={0} max={8} step={0.5} display={(v) => `${v} px`} onChange={(v) => setInd("padding", v)} />
+                <RangeControl label="Padding" value={indicator.padding} min={0} max={8} step={0.5} unit="px" onChange={(v) => setInd("padding", v)} />
               </SettingRow>
             </section>
 
@@ -312,7 +308,7 @@ export function TrayTab({ settings, active, onSaved }: Props) {
                   <input
                     type="text"
                     aria-label="Custom text"
-                    className="custom-text"
+                    className="input custom-text"
                     maxLength={3}
                     spellCheck={false}
                     value={indicator.custom_text}
@@ -330,11 +326,12 @@ export function TrayTab({ settings, active, onSaved }: Props) {
                 <RangeControl
                   label="Text size"
                   value={indicator.text_scale}
-                  min={0.2}
-                  max={1}
-                  step={0.05}
+                  min={20}
+                  max={100}
+                  step={5}
+                  scale={100}
+                  unit="%"
                   disabled={indicator.text_auto_size}
-                  display={percent}
                   onChange={(v) => setInd("text_scale", v)}
                 />
               </SettingRow>
@@ -363,17 +360,15 @@ export function TrayTab({ settings, active, onSaved }: Props) {
                 <Switch label="Low-time warning" checked={indicator.warning_enabled} onChange={(v) => setInd("warning_enabled", v)} />
               </SettingRow>
               <SettingRow label="Warn when">
-                <div className="number-field">
-                  <input
-                    type="number"
+                <div className="inline-controls">
+                  <NumberField
                     aria-label="Low-time warning value"
                     disabled={!indicator.warning_enabled}
                     min={1}
                     max={indicator.warning_kind === "percent" ? 99 : 999}
-                    step={1}
-                    style={{ width: "6ch" }}
-                    value={Number.isFinite(indicator.warning_value) ? indicator.warning_value : ""}
-                    onChange={(e) => setInd("warning_value", Number(e.target.value))}
+                    style={{ width: 72 }}
+                    value={indicator.warning_value}
+                    onChange={(v) => setInd("warning_value", v)}
                   />
                   <SelectControl
                     label="Low-time warning unit"
@@ -417,7 +412,7 @@ export function TrayTab({ settings, active, onSaved }: Props) {
               <SettingRow label="Timer shortcut" hint="Starts or stops your time tracking timer.">
                 <SelectControl label="Timer shortcut" value={draft.timer_hotkey} options={hotkeyOptions(draft.hotkey)} onChange={(v) => set("timer_hotkey", v)} />
               </SettingRow>
-              {collide && <p className="error">The two shortcuts cannot be the same key.</p>}
+              {collide && <p className="field-problem">The two shortcuts cannot be the same key.</p>}
               <SettingRow label="Ask about time away" hint="When you return while your timer ran, offer to discard the time away.">
                 <Switch label="Ask about time away" checked={draft.away_prompt} onChange={(v) => set("away_prompt", v)} />
               </SettingRow>

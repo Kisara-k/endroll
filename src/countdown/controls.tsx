@@ -1,6 +1,9 @@
 // Form controls of the indicator and behavior settings.
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Rgba } from "./api";
+import { SavedColorMenu } from "../theme-kit/ui/ColorPicker";
+import { Select } from "../theme-kit/ui/Combobox";
+import { Slider } from "../theme-kit/ui/Slider";
 import { fromPicker, parseHex, pickerValue, toHex } from "./logic";
 
 export function SettingRow({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -18,7 +21,6 @@ export function SettingRow({ label, hint, children }: { label: string; hint?: st
 export interface Option<T extends string> {
   id: T;
   label: string;
-  disabled?: boolean;
 }
 
 export function SelectControl<T extends string>(p: {
@@ -31,41 +33,44 @@ export function SelectControl<T extends string>(p: {
   onChange: (value: T) => void;
 }) {
   return (
-    <select id={p.id} aria-label={p.label} disabled={p.disabled} value={p.value} onChange={(e) => p.onChange(e.target.value as T)}>
-      {p.options.map((o) => (
-        <option key={o.id} value={o.id} disabled={o.disabled}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <Select
+      id={p.id}
+      aria-label={p.label}
+      disabled={p.disabled}
+      value={p.value}
+      onChange={(id) => p.onChange(id as T)}
+      options={p.options.map((o) => ({ value: o.id, label: o.label }))}
+    />
   );
 }
 
-/** A slider with its value beside it. `display` words the value; the stored value is `value`. */
+/** A slider with its value beside it. It shows `value` times `scale`: 100 for a share in percent. */
 export function RangeControl(p: {
   label: string;
   value: number;
   min: number;
   max: number;
-  step: number;
-  display: (value: number) => string;
+  step?: number;
+  scale?: number;
+  unit: string;
   onChange: (value: number) => void;
   disabled?: boolean;
 }) {
+  const scale = p.scale ?? 1;
+  const change = (shown: number) => p.onChange(shown / scale);
   return (
-    <div className="slider">
-      <input
-        type="range"
-        aria-label={p.label}
-        min={p.min}
-        max={p.max}
-        step={p.step}
-        value={p.value}
-        disabled={p.disabled}
-        onChange={(e) => p.onChange(Number(e.target.value))}
-      />
-      <output className="slider-value">{p.display(p.value)}</output>
-    </div>
+    <Slider
+      aria-label={p.label}
+      min={p.min}
+      max={p.max}
+      step={p.step}
+      unit={p.unit}
+      // Without the rounding error of a share: 0.14 is 14, not 14.000000000000002.
+      value={Math.round(p.value * scale * 10) / 10}
+      disabled={p.disabled}
+      onPreview={change}
+      onChange={change}
+    />
   );
 }
 
@@ -91,15 +96,12 @@ export function ColorControl(p: { label: string; value: Rgba; onChange: (value: 
 
   return (
     <div className="color-control">
-      <span className="swatch-chip" aria-hidden="true">
-        <span style={{ background: toHex(p.value) }} />
-      </span>
       <input
         type="text"
         aria-label={`${p.label} as hex`}
         aria-invalid={bad}
         aria-describedby={bad ? errorId : undefined}
-        className="hex-input"
+        className="input hex-input"
         spellCheck={false}
         maxLength={9}
         value={text}
@@ -109,13 +111,12 @@ export function ColorControl(p: { label: string; value: Rgba; onChange: (value: 
           setBad(false);
         }}
       />
-      <input
-        type="color"
-        className="color-picker"
-        aria-label={`${p.label} picker`}
-        value={pickerValue(p.value)}
-        onChange={(e) => {
-          const next = fromPicker(e.target.value, p.value);
+      <SavedColorMenu
+        label={`${p.label} color`}
+        selection={pickerValue(p.value)}
+        seed={pickerValue(p.value)}
+        onSelect={(color) => {
+          const next = fromPicker(color, p.value);
           if (next) p.onChange(next);
         }}
       />
