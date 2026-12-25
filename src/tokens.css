@@ -5,6 +5,10 @@
     --app-gutter: clamp(14px, 2vw, 32px);
     --app-text-clock: calc(34px * var(--ui-text-scale)); /* the time left in the timer editor */
 
+    /* Free space at the end of every page, so that its last row can be scrolled clear of a notice. Always
+       there: the page does not move when a notice comes or goes. A toast with two lines of text, and a gap. */
+    --app-notice-room: calc(2 * var(--ui-line-height) * var(--ui-text-base) + 2 * var(--ui-border-width) + 3 * var(--ui-space-sm));
+
     /* The chosen day, row, picture or request, and what waits for an answer. */
     --app-selected: var(--t-accent-subtle);
     --app-selected-line: color-mix(in srgb, var(--t-accent-text) 35%, transparent);

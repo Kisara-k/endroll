@@ -38,11 +38,13 @@ Three things ignore the appearance on purpose: the tray icon, the two taskbars i
 - `src/ui.tsx` holds the thin wrappers: `IconButton`, `Switch`, and `Choice` (a dropdown that gets a
   search field when the list is long).
 - The app's own, on tokens: the tag field, the time axis (`.axis-seg`), the view switch (the look
-  of a toggle bar, with `aria-current`), presets in two parts, and the Undo notice (the kit's toast
-  has no action).
+  of a toggle bar, with `aria-current`), presets in two parts, and the Undo notice (a toast of the
+  kit, bottom right, in a stack of its own because the kit's toasts take no button).
 - Lists: rows on a transparent ground, `--t-raised` on hover.
 
 ## Layout
+- Every scrolling page ends with `--app-notice-room` of free space, so that a notice never keeps its
+  last row covered and the page does not move when one comes or goes.
 - A top bar (brand, view switch, recorder state and its actions) above a two-column layout: a
   sidebar (days and storage in Screenshots; projects and totals in Time) and the main area,
   with `--gutter` between panels and around the window.

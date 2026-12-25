@@ -84,7 +84,6 @@ export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onM
     estimateSize: (i) => (rows[i].kind === "hour" ? HOUR_ROW : shotRow),
     overscan: 4,
     paddingStart: 4,
-    paddingEnd: PADDING,
   });
 
   useLayoutEffect(() => {

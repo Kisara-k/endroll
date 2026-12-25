@@ -1,7 +1,7 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-25
 branch: main
-history: [2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
+history: [2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
 plan: docs/PLAN.md
 ---
 
@@ -35,6 +35,11 @@ criteria wait for a real day of use and for Franziska herself.
   installed); a countdown undo and the Timers view in this walk (tests only); the recorder running
   beside the walked viewer.
 - AC23 to AC31 are ticked; AC32 and AC33 are open. The M4 and M2 items in PLAN.md still wait.
+
+## State (export by tag, Undo notice, 2026-12-25)
+- [verified, release viewer, temporary home] Export CSV writes the entries of the tag the report shows;
+  the last row of a page can be scrolled clear of the Undo notice, which now is a toast bottom right.
+- [open] When theme-kit's `toast()` takes an action, use it and remove the notice's own stack.
 
 ## State (screenshots optional, 2026-12-23)
 - Screenshots are off at every start of the recorder and turned on in the tray menu or the top bar

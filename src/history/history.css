@@ -28,9 +28,12 @@
 .history-sides tbody th { width: 30%; color: var(--t-text-2); font-weight: 400; }
 .history-choices { flex-wrap: wrap; justify-content: flex-end; }
 
-.undo-host { position: fixed; z-index: var(--ui-layer-toast); left: 50%; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); }
-.undo-host [data-failed] { color: var(--ui-danger); }
-.undo-text { max-width: 56ch; overflow-wrap: anywhere; }
+/* The Undo notice is a toast in a stack of its own, as the kit's toasts take no button. Two lines of
+   text at most, which --app-notice-room counts on; an error is shown whole and stays until dismissed. */
+.undo-notice:not(:empty) { anchor-name: --undo-notice; padding-top: var(--ui-space-sm); }
+.undo-notice [data-kind='success'] .toast-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* The kit's own toasts stand above it. */
+.toasts[popover] { bottom: anchor(--undo-notice top, 16px); }
 
 @media (max-width: 759px) {
   .history-row { grid-template-columns: 30px 5ch minmax(0, 1fr) auto; grid-template-areas: "lead time who state" ". text text text" ". actions actions actions"; }

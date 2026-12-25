@@ -1,5 +1,5 @@
 // The short notice after a change made in the viewer, with Undo.
-import { Undo2, X } from "lucide-react";
+import { AlertTriangle, Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { errorText } from "../time/parts";
 import { IconButton } from "../ui";
@@ -69,24 +69,28 @@ export function UndoNotice() {
     document.dispatchEvent(new Event("visibilitychange"));
   };
 
+  const Icon = notice?.failed ? AlertTriangle : Check;
+
   return (
     <>
-      <div className="undo-host" role="status" aria-live="polite">
+      <div className="toasts undo-notice" role="status" aria-live="polite">
         {notice && (
           <div
             key={notice.key}
             className="toast"
-            data-failed={notice.failed || undefined}
+            data-kind={notice.failed ? "error" : "success"}
             onPointerEnter={() => setHeld(true)}
             onPointerLeave={() => setHeld(false)}
             onFocus={() => setHeld(true)}
             onBlur={() => setHeld(false)}
           >
-            <span className="undo-text">{notice.text}</span>
+            <Icon className="toast-icon" aria-hidden="true" />
+            <span className="toast-text" title={notice.text}>
+              {notice.text}
+            </span>
             {notice.ids.length > 0 && (
               <button type="button" className="btn small" disabled={busy} onClick={() => undo(notice.ids)}>
-                <Undo2 size={14} aria-hidden="true" />
-                <span>Undo</span>
+                Undo
               </button>
             )}
             <IconButton className="small" label="Dismiss" onClick={() => setNotice(null)}>
