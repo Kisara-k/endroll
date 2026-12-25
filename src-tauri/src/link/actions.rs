@@ -484,7 +484,7 @@ pub(super) fn run(engine: &Engine, call: ActionArgs) -> Outcome {
                     "That file exists. Name a new one; Endroll overwrites nothing for you.",
                 ));
             }
-            let rows = engine.export_csv(days.start, days.end, &path)?;
+            let rows = engine.export_csv(days.start, days.end, None, &path)?;
             Ok(json!({ "rows": rows, "path": path }))
         }
         "import_csv" => {

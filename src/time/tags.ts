@@ -51,16 +51,21 @@ export function awayText(away: Pick<Away, "from_ts" | "to_ts">): string {
   return `You were away from ${formatClock(away.from_ts)} to ${formatClock(away.to_ts)} (${length}) while the timer ran.`;
 }
 
-/** "endroll-2026-12-07_2026-12-13.csv" for a range of whole days (`to` is exclusive). */
-export function exportFileName(range: Range): string {
+/**
+ * "endroll-2026-12-07_2026-12-13.csv" for a range of whole days (`to` is exclusive); with a tag,
+ * "endroll-2026-12-07_2026-12-13-Client.csv". What Windows allows in no file name becomes "-".
+ */
+export function exportFileName(range: Range, tag: string): string {
   const last = Math.max(range.from, range.to - 1);
-  return `endroll-${dateInputValue(range.from)}_${dateInputValue(last)}.csv`;
+  const tagged = tag && `-${tag.replace(/[\\/:*?"<>|]/g, "-")}`;
+  return `endroll-${dateInputValue(range.from)}_${dateInputValue(last)}${tagged}.csv`;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The line shown after an export. */
-export const exportSummary = (rows: number) => `Exported ${plural(rows, "entry", "entries")}`;
+export const exportSummary = (rows: number, tag: string) =>
+  `Exported ${plural(rows, "entry", "entries")}${tag && ` tagged ${tag}`}`;
 
 /** The lines shown after an import: what was added and skipped, what was created, the row errors apart. */
 export function importSummary(report: ImportReport): { lines: string[]; errors: string[] } {

@@ -65,15 +65,17 @@ describe("away notice", () => {
 
 describe("CSV", () => {
   it("names the file after the first and the last day of the range", () => {
-    expect(exportFileName({ from: dayRange(20261207).from, to: dayRange(20261213).to })).toBe("endroll-2026-12-07_2026-12-13.csv");
+    expect(exportFileName({ from: dayRange(20261207).from, to: dayRange(20261213).to }, "")).toBe("endroll-2026-12-07_2026-12-13.csv");
     const day = dayRange(dateToDay(new Date(2026, 0, 5)));
-    expect(exportFileName(day)).toBe("endroll-2026-01-05_2026-01-05.csv");
+    expect(exportFileName(day, "")).toBe("endroll-2026-01-05_2026-01-05.csv");
+    expect(exportFileName(day, "Client A/B: 50%?")).toBe("endroll-2026-01-05_2026-01-05-Client A-B- 50%-.csv");
   });
 
   it("words the export result", () => {
-    expect(exportSummary(12)).toBe("Exported 12 entries");
-    expect(exportSummary(1)).toBe("Exported 1 entry");
-    expect(exportSummary(0)).toBe("Exported 0 entries");
+    expect(exportSummary(12, "")).toBe("Exported 12 entries");
+    expect(exportSummary(1, "")).toBe("Exported 1 entry");
+    expect(exportSummary(0, "")).toBe("Exported 0 entries");
+    expect(exportSummary(1, "Client")).toBe("Exported 1 entry tagged Client");
   });
 
   it("words the import result, leaving out what did not happen", () => {

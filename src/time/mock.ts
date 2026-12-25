@@ -481,7 +481,7 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
     }
     case "time_export_csv": {
       if (!args.path) throw new Error("The file could not be created.");
-      return entriesIn(range).filter((e) => e.owner === USER && e.end_ts !== null).length;
+      return entriesIn(range, args.tag as string | null).filter((e) => e.owner === USER && e.end_ts !== null).length;
     }
     case "time_import_csv":
       if (!args.path) throw new Error("The file could not be opened.");

@@ -113,9 +113,13 @@ pub(crate) fn export_in<Tz: TimeZone>(
     tz: &Tz,
     from: i64,
     to: i64,
+    tag: Option<&str>,
     out: &mut dyn Write,
 ) -> Result<u64> {
-    let filter = EntryFilter::owner(OwnerFilter::User);
+    let filter = EntryFilter {
+        owner: OwnerFilter::User,
+        tag: tag.map(str::to_string),
+    };
     let entries = db.entries_filtered(from, to, &filter)?;
     let names: std::collections::HashMap<i64, String> = db
         .projects(true)?
@@ -411,11 +415,17 @@ pub(crate) fn import_in<Tz: TimeZone>(
 }
 
 impl TimeDb {
-    /// Write the user's finished entries that overlap `[from, to)` as a Toggl Track style CSV
-    /// file, oldest first, in local time; returns how many. See the module comment for the
-    /// layout.
-    pub fn export_csv(&self, from: i64, to: i64, out: &mut dyn Write) -> Result<u64> {
-        export_in(self, &chrono::Local, from, to, out)
+    /// Write the user's finished entries that overlap `[from, to)`, with `tag` only those that
+    /// carry it, as a Toggl Track style CSV file, oldest first, in local time; returns how many.
+    /// See the module comment for the layout.
+    pub fn export_csv(
+        &self,
+        from: i64,
+        to: i64,
+        tag: Option<&str>,
+        out: &mut dyn Write,
+    ) -> Result<u64> {
+        export_in(self, &chrono::Local, from, to, tag, out)
     }
 
     /// Add the entries of a Toggl Track style CSV file as the user's own, created by
@@ -477,7 +487,7 @@ mod tests {
 
     fn export(db: &TimeDb) -> String {
         let mut out = Vec::new();
-        export_in(db, &Berlin, i64::MIN / 2, i64::MAX / 2, &mut out).unwrap();
+        export_in(db, &Berlin, i64::MIN / 2, i64::MAX / 2, None, &mut out).unwrap();
         String::from_utf8(out).unwrap()
     }
 
@@ -558,6 +568,7 @@ mod tests {
             &Berlin,
             utc(2026, 6, 15, 0, 0, 0),
             utc(2026, 6, 16, 0, 0, 0),
+            None,
             &mut out,
         )
         .unwrap();
@@ -578,6 +589,7 @@ mod tests {
             &Berlin,
             utc(2026, 6, 20, 0, 0, 0),
             utc(2026, 6, 21, 0, 0, 0),
+            None,
             &mut none,
         )
         .unwrap();
@@ -854,7 +866,7 @@ mod tests {
             &["t"],
         );
         let mut out = Vec::new();
-        assert_eq!(db.export_csv(0, i64::MAX / 2, &mut out).unwrap(), 1);
+        assert_eq!(db.export_csv(0, i64::MAX / 2, None, &mut out).unwrap(), 1);
         let report = db.import_csv(&mut out.as_slice(), "me", 1).unwrap();
         assert_eq!((report.added, report.skipped), (0, 1));
         let (_d2, empty) = open();

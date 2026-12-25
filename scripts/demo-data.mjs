@@ -334,7 +334,6 @@ function archiveStory() {
   const plain = mockInvoke;
   mockInvoke = (command, args) => {
     if (command.startsWith("time_") || command === "save_settings") globalThis.demo.call = { args, before: globalThis.demo.save() };
-    if (command === "time_export_csv") return globalThis.demo.entries().filter((e) => e.owner === "user" && e.end_ts > args.from && e.end_ts <= args.to).length;
     return plain(command, args);
   };
 }

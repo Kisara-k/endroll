@@ -96,11 +96,17 @@ fn file_error(what: &str, path: &Path, e: std::io::Error) -> Error {
     Error::Invalid(format!("{what} {}: {e}", path.display()))
 }
 
-fn export_to(db: &TimeDb, from: i64, to: i64, path: &Path) -> end_time::Result<u64> {
+fn export_to(
+    db: &TimeDb,
+    from: i64,
+    to: i64,
+    tag: Option<&str>,
+    path: &Path,
+) -> end_time::Result<u64> {
     let file =
         File::create(path).map_err(|e| file_error("the file could not be created:", path, e))?;
     let mut out = BufWriter::new(file);
-    let rows = db.export_csv(from, to, &mut out);
+    let rows = db.export_csv(from, to, tag, &mut out);
     let flushed = out.flush();
     match (rows, flushed) {
         (Ok(rows), Ok(())) => Ok(rows),
@@ -292,10 +298,11 @@ impl Engine {
         self.remove(&[Data::Tags, Data::Entries], |db| db.tag_delete(id))
     }
 
-    /// Write the user's finished entries overlapping `[from, to)` to `path` as a Toggl Track
-    /// style CSV file; returns how many rows were written.
-    pub fn export_csv(&self, from: i64, to: i64, path: &Path) -> Result<u64> {
-        self.time(|db| export_to(db, from, to, path))
+    /// Write the user's finished entries overlapping `[from, to)`, with `tag` only those that
+    /// carry it, to `path` as a Toggl Track style CSV file; returns how many rows were written.
+    pub fn export_csv(&self, from: i64, to: i64, tag: Option<String>, path: &Path) -> Result<u64> {
+        let tag = clean_filter(tag);
+        self.time(|db| export_to(db, from, to, tag.as_deref(), path))
     }
 
     /// Add the entries of a CSV file to the user's time record.
@@ -545,11 +552,40 @@ mod tests {
                 Ok(())
             })
             .unwrap();
-        let rows = t.engine.export_csv(0, 2_000_000_000_000, &path).unwrap();
+        let rows = t
+            .engine
+            .export_csv(0, 2_000_000_000_000, None, &path)
+            .unwrap();
         assert_eq!(rows, 1, "agent entries are not exported");
         let report = t.engine.import_csv(Caller::VIEWER, &path).unwrap();
         assert_eq!((report.added, report.skipped), (0, 1));
         assert!(report.errors.is_empty());
+    }
+
+    #[test]
+    fn export_with_a_tag_writes_the_entries_the_report_counts() {
+        let t = engine();
+        t.engine
+            .time(|db| {
+                tagged(db, 0, 60_000, USER, &["Client"]);
+                tagged(db, 100_000, 220_000, USER, &["Other"]);
+                Ok(())
+            })
+            .unwrap();
+        let path = t.dir.path().join("client.csv");
+        for (tag, rows) in [("client", 1), (" ", 2)] {
+            let tag = Some(tag.to_string());
+            let written = t
+                .engine
+                .export_csv(0, 1_000_000, tag.clone(), &path)
+                .unwrap();
+            let counted = t.engine.entry_summary(0, 1_000_000, tag).unwrap();
+            assert_eq!(written, rows);
+            assert_eq!(counted.iter().map(|c| c.count).sum::<u64>(), rows);
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(text.lines().count() as u64, rows + 1);
+            assert!(text.contains("Client"));
+        }
     }
 
     #[test]
@@ -562,7 +598,7 @@ mod tests {
             "{error}"
         );
         // A directory cannot be written as a file.
-        let error = t.engine.export_csv(0, 1, t.dir.path()).unwrap_err();
+        let error = t.engine.export_csv(0, 1, None, t.dir.path()).unwrap_err();
         assert!(
             error.starts_with("The file could not be created:"),
             "{error}"

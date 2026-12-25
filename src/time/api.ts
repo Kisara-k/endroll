@@ -192,8 +192,9 @@ export const timeApi = {
   tags: () => call<Tag[]>("time_tags"),
   tagRename: (id: number, name: string) => call<Tag>("time_tag_rename", { id, name }),
   tagDelete: (id: number) => call<boolean>("time_tag_delete", { id }),
-  /** Writes the user's finished entries in `[from, to)` to `path`; the number of rows. */
-  exportCsv: (from: number, to: number, path: string) => call<number>("time_export_csv", { from, to, path }),
+  /** Writes the user's finished entries in `[from, to)` to `path`, with `tag` only those that carry it; the number of rows. */
+  exportCsv: (from: number, to: number, tag: string, path: string) =>
+    call<number>("time_export_csv", { from, to, tag: tag || null, path }),
   importCsv: (path: string) => call<ImportReport>("time_import_csv", { path }),
   timerStop: () => call<Entry | null>("time_timer_stop"),
   running: () => call<Entry[]>("time_running"),

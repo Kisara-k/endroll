@@ -57,7 +57,8 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   removes, `Esc` closes. Filter by application, text in the window title, or time of day.
 - **Reports**: totals per project and per day from your entries, and per application from
   activity, for a day, a week, a month or any range, optionally narrowed to a tag. Agents' own
-  time is listed apart from yours. Export CSV writes the range in Toggl Track's import layout
+  time is listed apart from yours. Export CSV writes your entries of the range, with a tag chosen only
+  those that carry it, in Toggl Track's import layout
   (set the Email column to your Toggl address before uploading there); Import CSV reads such a
   file, creates missing projects and tags and skips entries you already have.
 - **Projects**: names, colors, archiving, and rules that assign activity to a project by

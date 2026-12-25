@@ -225,7 +225,7 @@ await demo(
       await step("Read the hours per project, and how they spread over the days.", { at: '[data-report="projects"]' });
       await page.locator('[data-action="export-csv"]').click();
       await page.locator('[data-notice="export"]').waitFor();
-      await step("Export CSV saves all entries of that time as a table, also those without the tag.", { at: '[data-notice="export"]' });
+      await step("Export CSV saves those same entries as a table: that time, that tag.", { at: '[data-notice="export"]' });
     });
 
     await d.steps("24-take-it-back", { viewport, title: "Take a change back", text: "Deleted the wrong thing, or did the Assistant go too far? History has every change." }, async (page, step) => {

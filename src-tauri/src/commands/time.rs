@@ -124,8 +124,14 @@ pub fn time_tag_delete(engine: State<Engine>, id: i64) -> Result<bool> {
 }
 
 #[tauri::command]
-pub fn time_export_csv(engine: State<Engine>, from: i64, to: i64, path: String) -> Result<u64> {
-    engine.export_csv(from, to, Path::new(&path))
+pub fn time_export_csv(
+    engine: State<Engine>,
+    from: i64,
+    to: i64,
+    tag: Option<String>,
+    path: String,
+) -> Result<u64> {
+    engine.export_csv(from, to, tag, Path::new(&path))
 }
 
 #[tauri::command]

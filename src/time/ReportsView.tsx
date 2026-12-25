@@ -123,10 +123,10 @@ export function ReportsView(_props: ViewProps) {
     if (!shownRange) return;
     setFileBusy(true);
     try {
-      const path = await pickSavePath(exportFileName(shownRange));
+      const path = await pickSavePath(exportFileName(shownRange, tagFilter));
       if (path === null) return;
-      const rows = await timeApi.exportCsv(shownRange.from, shownRange.to, path);
-      setNotice({ kind: "export", lines: [exportSummary(rows)], errors: [] });
+      const rows = await timeApi.exportCsv(shownRange.from, shownRange.to, tagFilter, path);
+      setNotice({ kind: "export", lines: [exportSummary(rows, tagFilter)], errors: [] });
     } catch (e) {
       setNotice({ kind: "error", lines: [`The export failed. ${errorText(e)}`], errors: [] });
     } finally {
@@ -242,7 +242,7 @@ export function ReportsView(_props: ViewProps) {
             The file follows Toggl Track's import layout. To import it into Toggl, change the Email column to your account's address.
           </p>
           {tagFilter !== "" && (
-            <p className="report-help">Entry totals and days show only entries tagged {tagFilter}. Activity is not narrowed by tag.</p>
+            <p className="report-help">Entry totals, days and Export CSV take only entries tagged {tagFilter}. Activity is not narrowed by tag.</p>
           )}
         </section>
 
