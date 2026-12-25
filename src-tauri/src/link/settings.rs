@@ -19,7 +19,7 @@ use crate::engine::{Engine, HistoryPage, UndoResult};
 
 const PRESET: &str = "preset.";
 const AUTOSTART: &str = "autostart";
-const ACCESS: &str = "franziska_access";
+const ACCESS: &str = "agent_access";
 /// Settings only the owner changes, in Endroll's window.
 const OWNER_ONLY: [&str; 4] = [
     "excluded_apps",
@@ -55,7 +55,7 @@ fn description(key: &str) -> &str {
         "timer_hotkey" => "Global shortcut of the timer.",
         "countdown" => "Countdown timers: tray indicator, presets, notification, shortcut.",
         AUTOSTART => "Whether Endroll starts with Windows.",
-        ACCESS => "Whether Franziska can use Endroll.",
+        ACCESS => "Whether connected agents can use Endroll.",
         other => other,
     }
 }
@@ -98,7 +98,7 @@ pub(super) fn current(engine: &Engine) -> Outcome<Vec<SettingInfo>> {
         .map(|(key, current)| info_of(&key, current))
         .collect();
     out.push(info_of(AUTOSTART, json!(engine.autostart())));
-    out.push(info_of(ACCESS, json!(engine.franziska_access()?)));
+    out.push(info_of(ACCESS, json!(engine.agent_access()?)));
     Ok(out)
 }
 

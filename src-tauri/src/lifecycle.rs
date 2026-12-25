@@ -1,7 +1,7 @@
 //! When the viewer shows a window and when it ends.
 //!
 //! A normal start shows a window; `--background` starts none, and no WebView with it. Closing the
-//! window destroys it. The process then ends, unless it was started for Franziska or work is
+//! window destroys it. The process then ends, unless it was started for a connected agent or work is
 //! running; in those cases it stays without a window and ends after [`IDLE_EXIT`] without one. `--quit` closes the
 //! window of a running viewer and ends it, as soon as no work is running.
 

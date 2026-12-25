@@ -1,5 +1,5 @@
 //! Viewer backend: the engine over `end-core` and `end-time`, the Tauri commands that call it,
-//! the `shot://` image protocol, the window's lifecycle and the connection for Franziska.
+//! the `shot://` image protocol, the window's lifecycle and the connection for agents.
 
 mod ai;
 mod autostart;
@@ -143,7 +143,7 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            // A second start (tray "Open viewer") shows the window; one made for Franziska
+            // A second start (tray "Open viewer") shows the window; one made for a connected agent
             // does not.
             if lifecycle::asks_to_quit(&args) {
                 quit(app);
@@ -257,8 +257,8 @@ pub fn run() {
             commands::reports::time_daily_totals,
             commands::reports::time_range_totals,
             commands::reports::time_suggestions,
-            commands::link::franziska_status,
-            commands::link::franziska_access_set,
+            commands::link::agent_status,
+            commands::link::agent_access_set,
             link::open_pending,
             commands::models::models_ui,
             commands::history::history_list,
@@ -300,7 +300,7 @@ pub fn run() {
             }
         }
         RunEvent::Exit => {
-            // Clears the registration, so Franziska knows Endroll is closed.
+            // Clears the registration, so a connected agent knows Endroll is closed.
             if let Some(link) = app.try_state::<Arc<Link>>() {
                 tauri::async_runtime::block_on(link.close());
             }

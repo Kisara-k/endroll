@@ -200,10 +200,10 @@ async fn connect_registers_needs_the_token_and_describes_and_the_switch_removes_
     assert!(AppClient::connect(&stranger, "Helper").await.is_err());
 
     // The owner says no: nothing is served and nothing is left to start.
-    f.engine.set_franziska_access(false).unwrap();
+    f.engine.set_agent_access(false).unwrap();
     f.link.sync().await;
     assert_eq!(f.registration(), None);
-    f.engine.set_franziska_access(true).unwrap();
+    f.engine.set_agent_access(true).unwrap();
     f.link.sync().await;
     assert!(f.registration().unwrap().token.is_some());
     // A closed program stays registered, so that an agent can start it.
@@ -464,7 +464,7 @@ async fn connect_a_setting_is_changed_and_undone_and_the_switches_are_refused() 
         ("excluded_apps", json!([])),
         ("agent_window_titles", json!(true)),
         ("ai_window_titles", json!(true)),
-        ("franziska_access", json!(false)),
+        ("agent_access", json!(false)),
     ] {
         let refusal = refused(
             &client,
@@ -487,7 +487,7 @@ async fn connect_a_setting_is_changed_and_undone_and_the_switches_are_refused() 
         .await;
     }
     assert_eq!(f.engine.settings().unwrap(), before);
-    assert_eq!(f.engine.franziska_access(), Ok(true));
+    assert_eq!(f.engine.agent_access(), Ok(true));
 
     // Nor does an undo of its own put a privacy switch back.
     let mut settings = before;

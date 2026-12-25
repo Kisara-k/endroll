@@ -10,11 +10,11 @@ Status: implemented (hardware confirmation of touchpad, lock and sleep is open, 
 ## Context and scope
 Three executables for one Windows user session, built from one Cargo workspace:
 `endroll.exe` (recorder, always running, no UI toolkit), `endroll-viewer.exe` (Tauri viewer and
-the home of Endroll's AI and of the connection for Franziska; runs while its window is open, while
-a request is working or while it was started for her) and `endroll-cli.exe` (agent access: an MCP
+the home of Endroll's AI and of the connection for agents; runs while its window is open, while
+a request is working or while it was started for it) and `endroll-cli.exe` (agent access: an MCP
 server over standard input and output, and one-shot JSON commands; runs only while an agent uses
 it). Outside: the Windows input, window, session and GDI APIs, the file system, the user, agents
-that start the command-line program, Franziska over the local connection, and the model providers
+that start the command-line program, a connected agent over the local connection, and the model providers
 of the user's presets (the Claude Code program, OpenRouter, Ollama).
 
 ## Overview
@@ -118,13 +118,13 @@ days are sorted, so an undone sorting is not made again, and the same sorting on
 rule. It runs when asked (Sort view, the Assistant's tool, the connection's workflow) and, for
 finished days not yet sorted, at the start of the viewer program.
 
-### The connection for Franziska
+### The connection for agents
 `link` serves the nine functions of `agent-kit`'s `connect` on 127.0.0.1 with a token, and writes
 the registration `<shared folder>/apps/endroll.json` (`endroll.dev` in `<ENDROLL_HOME>/shared` when
-`ENDROLL_HOME` is set and no shared folder is named). It runs while the switch "Franziska can use
+`ENDROLL_HOME` is set and no shared folder is named). It runs while the switch "Connected agents can use
 Endroll" is on (kept in `viewer.json`); switched off, the server stops and the registration file is
 removed. It is split by function: `functions` (the nine, progress, `open`, the `sort_activity`
-workflow), `read` (the kinds of `read`), `actions` (what she does directly), `settings`
+workflow), `read` (the kinds of `read`), `actions` (what the agent does directly), `settings`
 (`settings` and `history`) and `approval`. What needs the owner's yes (deleting a screenshot,
 deleting more than five records, lowering a retention limit) is saved as a request in
 `needs_approval` holding the one call; only the window's approval command reaches it, and the call
@@ -146,7 +146,7 @@ so when the recorder is not running.
 | `theme-kit` | Copied shared library (never edited here): appearance settings and presets, the stylesheet made from them, the web controls and the Appearance panel. | `crates/theme-kit/`, `src/theme-kit/` |
 | `end-recorder` | Process lifecycle, tray (icon, menu, notifications, shortcuts), countdown host, input hooks and key classification, touchpad Raw Input, capture, encode pipeline, activity tracker and time away, the tray's timer controls, IPC server. | `crates/recorder/` |
 | `end-cli` | Tool registry over `end-time` and, for countdowns, the control pipe; MCP server (stdio), one-shot JSON commands, agent identity. No direct SQL. | `crates/cli/` |
-| viewer backend | `engine` (every operation, over `end-core` and `end-time`), `requests` (queue and its `state.db`), `ai` (model seam, Assistant, Sort activity), `link` (connection for Franziska), thin Tauri `commands`, `shot` URI scheme, window lifecycle, autostart. No capture logic; its only SQL is `state.db`. | `src-tauri/` |
+| viewer backend | `engine` (every operation, over `end-core` and `end-time`), `requests` (queue and its `state.db`), `ai` (model seam, Assistant, Sort activity), `link` (connection for agents), thin Tauri `commands`, `shot` URI scheme, window lifecycle, autostart. No capture logic; its only SQL is `state.db`. | `src-tauri/` |
 | viewer frontend | React UI: Assistant, Sort, Time, Timers (countdowns and the tray icon), Screenshots, Reports, Projects and History views, lightbox, settings with the Models page. | `src/` |
 
 ## Dependencies
@@ -174,14 +174,14 @@ so when the recorder is not running.
 | Agent tools | `end-cli` | MCP clients, scripts, other applications | tool names, input schemas and result shapes in `crates/cli/src/tools.rs`; `endroll-cli tools` prints them | draft |
 | Tauri commands and events | `src-tauri/src/commands/` | the `api.ts` file of each view folder, `src/api.ts` | mirrored TypeScript types | draft |
 | History `history.db` | `end-time` (with `agent-kit` history) | recorder (tray, pipe), viewer, command-line program | targets `entry`, `project`, `tag`, `rule`, `assignment`, `countdown`, `setting`; `crates/time/src/changes.rs` | draft |
-| Connection for Franziska | `src-tauri/src/link/` | Franziska | `agent-kit` `connect::protocol`; `describe` lists reads, the workflow, actions and settings | draft |
+| Connection for agents | `src-tauri/src/link/` | A connected agent | `agent-kit` `connect::protocol`; `describe` lists reads, the workflow, actions and settings | draft |
 | Appearance `appearance.toml`, command `theme`, event `theme-version` | `src-tauri/src/theme.rs` (with `theme-kit`) | `src/appearance.ts` | operations of `theme_kit::service`; first look in `theme-kit.json`; presets in the shared folder, or `AGENTIC_PRESETS_DIR` | draft |
 | `shot` URI scheme | `src-tauri/src/lib.rs` | `src/api.ts` | `/thumb/<id>` and `/image/<id>`; ids only, no file paths | draft |
 
 ## Data and state
 - App home: `%APPDATA%\Endroll\` holds `settings.json`, `appearance.toml`, `recorder.log`, `time.db`,
   `countdowns.json`, `history.db`, `state.db` (requests, reviews, Sort activity's memory),
-  `viewer.json` (the Franziska switch) and `countdown-ids.json`. The
+  `viewer.json` (the switch for connected agents) and `countdown-ids.json`. The
   `ENDROLL_HOME` environment variable overrides it and also gives the recorder a separate
   instance name (mutex and pipe), so tests never touch a real recorder or the real time record.
 - Archive directory (setting; default `%LOCALAPPDATA%\Endroll\archive`): `archive.db`
@@ -226,8 +226,8 @@ so when the recorder is not running.
   at capture time and stored as unnamed periods. What agents see passes one redaction function in
   `end-time`: titles removed unless the `agent_window_titles` setting is on. Endroll's AI gets
   titles and application names only while `ai_window_titles` is on, and no screenshot ever.
-  Franziska reads everything the window shows, titles and screenshot file paths included; the two
-  title switches do not limit her. She cannot change them, the excluded list or her own access.
+  A connected agent reads everything the window shows, titles and screenshot file paths included; the two
+  title switches do not limit it. It cannot change them, the excluded list or its own access.
 - Configuration: the viewer writes `settings.json` atomically and sends `reload`.
 - Suspension: session lock, sleep, display off and pausing everything clear the scheduler, stop
   capture and close the open period. Pausing screenshots alone keeps the hooks and the tracker;
@@ -277,7 +277,7 @@ Current outcome only; reasoning, alternatives and superseded decisions are in th
 | D9 | Every change is recorded and can be undone | accepted | 2026-12-22-track-and-undo |
 | D10 | Two AI tasks; titles only when allowed, never excluded applications or screenshots | accepted | 2026-12-22-ai-tasks-and-what-a-model-sees |
 | D11 | Models are user presets over three providers | accepted | 2026-12-22-models-are-settings |
-| D12 | An interface for Franziska with everything the user can read | accepted | 2026-12-22-franziska-full-access |
+| D12 | An interface for connected agents with everything the user can read | accepted | 2026-12-22-franziska-full-access |
 | D13 | Appearance and controls come from theme-kit | accepted | 2026-12-24-appearance-from-theme-kit |
 
 ## Risks and open questions

@@ -159,12 +159,12 @@ export interface DataChanged {
 
 /** Payload of `settings-changed`. */
 export interface SettingsChanged {
-  what: "settings" | "autostart" | "franziska_access";
+  what: "settings" | "autostart" | "agent_access";
 }
 
-export interface FranziskaStatus {
+export interface AgentStatus {
   allowed: boolean;
-  /** Why she cannot reach Endroll although she is allowed to. */
+  /** Why agents cannot reach Endroll although they are allowed to. */
   failure: string | null;
 }
 
@@ -183,8 +183,8 @@ export const api = {
   reportMissing: (id: number) => call<boolean>("report_missing", { id }),
   getAutostart: () => call<boolean>("get_autostart"),
   setAutostart: (enabled: boolean) => call<void>("set_autostart", { enabled }),
-  franziskaStatus: () => call<FranziskaStatus>("franziska_status"),
-  setFranziskaAccess: (allowed: boolean) => call<void>("franziska_access_set", { allowed }),
+  agentStatus: () => call<AgentStatus>("agent_status"),
+  setAgentAccess: (allowed: boolean) => call<void>("agent_access_set", { allowed }),
   openArchiveFolder: () => call<void>("open_archive_folder"),
   pickFolder: async (): Promise<string | null> => {
     if (!inTauri) return null;

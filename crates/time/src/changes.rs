@@ -295,6 +295,10 @@ impl TimeDb {
             return Ok(journal);
         }
         let journal = Journal::open(&self.journal_path).map_err(journal_error)?;
+        // What the setting `agent_access` was called before.
+        journal
+            .rename_setting("setting", "franziska_access", "agent_access")
+            .map_err(journal_error)?;
         Ok(self.journal.get_or_init(|| journal))
     }
 

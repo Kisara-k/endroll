@@ -124,7 +124,7 @@ export default function App() {
     refreshArchive();
   }, [refreshArchive, fail]);
 
-  // What the connection for Franziska asked to see. The backend keeps it until it is taken, so
+  // What the connection for agents asked to see. The backend keeps it until it is taken, so
   // that a window created for it finds it too.
   const [opened, setOpened] = useState<{ view: View | "settings"; ts: number | null } | null>(null);
   useEffect(() => {

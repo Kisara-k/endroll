@@ -1,6 +1,6 @@
-//! The connection for Franziska: serves the nine functions of `agent-kit`'s `connect` on
-//! 127.0.0.1 while the owner allows it, and registers Endroll so she can find and start it.
-//! What she reads and does goes through the engine; what she cannot do alone waits for the
+//! The connection for agents: serves the nine functions of `agent-kit`'s `connect` on
+//! 127.0.0.1 while the owner allows it, and registers Endroll so an agent can find and start it.
+//! What it reads and does goes through the engine; what it cannot do alone waits for the
 //! owner's yes in Endroll's window (`approval`).
 
 mod actions;
@@ -118,7 +118,7 @@ impl Link {
         if server.closed {
             return;
         }
-        let allowed = self.engine.franziska_access();
+        let allowed = self.engine.agent_access();
         let outcome = match allowed {
             Ok(true) if server.handle.is_none() => {
                 self.serve().await.map(|h| server.handle = Some(h))
@@ -134,7 +134,7 @@ impl Link {
             }
         };
         if let Err(message) = &outcome {
-            eprintln!("The connection for Franziska did not start: {message}");
+            eprintln!("The connection for agents did not start: {message}");
         }
         *lock(&self.failure) = outcome.err();
     }
@@ -157,7 +157,7 @@ impl Link {
 
     /// Removes the registration (`<shared>/apps/<name>.json`, as the library documents it). A
     /// stopped server leaves it behind so that a closed Endroll can be started; with the switch
-    /// off Franziska must find nothing, or she would start an Endroll that will not answer her.
+    /// off a connected agent must find nothing, or it would start an Endroll that will not answer it.
     fn unregister(&self) {
         if let Some(shared) = &self.shared {
             let _ = std::fs::remove_file(shared.join("apps").join(format!("{}.json", self.name)));

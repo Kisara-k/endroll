@@ -6,10 +6,10 @@ change) and notes which application and window was in front for how long. Its tr
 as a countdown indicator: a ring (or pie, bar or tile) drains as a countdown runs. The viewer
 shows the day, runs timers against projects with tags, reports totals, carries out instructions
 with its own AI and can undo every change. A command-line program lets agents you trust read and
-manage the time record and the countdowns, and Franziska has her own connection to the viewer. It
+manage the time record and the countdowns, and other apps can connect to the viewer. It
 is not a video recorder and not a keylogger: the characters you type are never stored. Nothing
 leaves the computer unless you use an AI task with a model that runs elsewhere (see "AI, history
-and Franziska").
+and connected agents").
 
 ## Quick start
 Needs Rust (stable), Node.js with pnpm, and the WebView2 runtime that ships with Windows 11.
@@ -74,7 +74,7 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   `--resume` and `--exit` control the running recorder. `endroll-viewer.exe --quit` closes only the
   viewer.
 
-## AI, history and Franziska
+## AI, history and connected agents
 Models are chosen on the Models page in the settings: presets over Claude (the Claude Code program
 with your subscription), OpenRouter (your key, stored by Windows) or Ollama (on this computer).
 Without a model everything else works.
@@ -85,14 +85,14 @@ Without a model everything else works.
   goes to the provider of the preset the task uses.
 - **What it can do**: change the time record and the timer, and put Sort activity in line. It has
   no tool for settings, screenshots or erasing history.
-- **What Franziska can read**, while "Franziska can use Endroll" is on: everything the window shows,
+- **What a connected agent can read**, while its switch in the settings is on: everything the window shows,
   including window titles whatever the two title switches say, the screenshot list with each image
-  by the path of its file, and the excluded applications list. What she reads goes to her own model
-  by her own settings.
-- **What she can do**: what you can do by hand, start Sort activity and hand requests to Endroll's
+  by the path of its file, and the excluded applications list. What it reads goes to its own model
+  by its own settings.
+- **What it can do**: what you can do by hand, start Sort activity and hand requests to Endroll's
   AI. Deleting screenshots, deleting more than five records at once and lowering how long things
   are kept wait for your yes in Endroll's window. The excluded applications, both title switches
-  and her own access are changed by you only.
+  and the app's own access are changed by you only.
 - The connection listens on this computer only and needs a token, which any program running as
   your Windows user can read from the registration file.
 
@@ -110,8 +110,6 @@ results, not protection against an agent that can read your files directly.
   every tool with its arguments.
 - `endroll-cli.exe call countdown_add "{\"name\":\"Tea\",\"minutes\":3,\"start\":true}"` starts a
   countdown; `call status` shows running timers and countdowns.
-- Franziska Studio uses the same program: turn on her Endroll module and point it at
-  `endroll-cli.exe`.
 - An agent logs its own work under its name (`--agent <name>` or `ENDROLL_AGENT`); that time is
   never mixed with yours.
 

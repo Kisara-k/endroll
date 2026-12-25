@@ -925,13 +925,13 @@ mod tests {
         assert!(!t.engine.settings().unwrap().agent_window_titles);
         assert!(
             t.engine
-                .acting(agent(), None, |e| e.set_franziska_access(false))
+                .acting(agent(), None, |e| e.set_agent_access(false))
                 .is_err()
         );
         assert!(page(&t).is_empty());
 
         t.engine.save_settings(settings).unwrap();
-        t.engine.set_franziska_access(false).unwrap();
+        t.engine.set_agent_access(false).unwrap();
         let access = change(&page(&t)[0]).clone();
         assert_eq!(access.text, "Changed access for connected agents: off");
         let titles = change(&page(&t)[1]).id;
@@ -942,9 +942,9 @@ mod tests {
                 .unwrap_err();
             assert!(refused.contains("Only you"), "{refused}");
         }
-        assert_eq!(t.engine.franziska_access(), Ok(false));
+        assert_eq!(t.engine.agent_access(), Ok(false));
         t.engine.history_undo(&[access.id, titles]).unwrap();
-        assert_eq!(t.engine.franziska_access(), Ok(true));
+        assert_eq!(t.engine.agent_access(), Ok(true));
         assert!(!t.engine.settings().unwrap().agent_window_titles);
 
         // Other settings are the agent's to change, and recorded as its own.

@@ -20,14 +20,14 @@ const SETTINGS_FILE: &str = "settings.json";
 /// Target kind of a setting in the history.
 pub(super) const SETTING: &str = "setting";
 const AUTOSTART: &str = "autostart";
-const FRANZISKA_ACCESS: &str = "franziska_access";
+const AGENT_ACCESS: &str = "agent_access";
 /// Only the person at the viewer's window changes these, also by undo: the privacy switches and
 /// the agents' access. They are recorded like every other setting.
 pub(super) const OWNER_ONLY: [&str; 4] = [
     "excluded_apps",
     "agent_window_titles",
     "ai_window_titles",
-    FRANZISKA_ACCESS,
+    AGENT_ACCESS,
 ];
 /// Settings of the viewer alone. `settings.json` drops keys its struct does not know.
 const VIEWER_FILE: &str = "viewer.json";
@@ -35,14 +35,13 @@ const VIEWER_FILE: &str = "viewer.json";
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct ViewerSettings {
-    franziska_access: bool,
+    #[serde(alias = "franziska_access")]
+    agent_access: bool,
 }
 
 impl Default for ViewerSettings {
     fn default() -> Self {
-        Self {
-            franziska_access: true,
-        }
+        Self { agent_access: true }
     }
 }
 
@@ -99,7 +98,7 @@ pub(super) fn setting_name(key: &str) -> String {
         "timer_hotkey" => "timer shortcut",
         "countdown" => "countdown timers",
         AUTOSTART => "Start with Windows",
-        FRANZISKA_ACCESS => "access for connected agents",
+        AGENT_ACCESS => "access for connected agents",
         other => return other.replace('_', " "),
     }
     .to_string()
@@ -265,7 +264,7 @@ impl Engine {
     pub(super) fn setting_content(&self, key: &str) -> Result<Option<String>> {
         Ok(match key {
             AUTOSTART => Some(Value::Bool(self.autostart()).to_string()),
-            FRANZISKA_ACCESS => Some(Value::Bool(self.franziska_access()?).to_string()),
+            AGENT_ACCESS => Some(Value::Bool(self.agent_access()?).to_string()),
             _ => fields(&read_settings(&self.inner.home.join(SETTINGS_FILE))?)?
                 .get(key)
                 .map(Value::to_string),
@@ -279,7 +278,7 @@ impl Engine {
         let value: Value = serde_json::from_str(content.ok_or_else(gone)?).map_err(|_| unfit())?;
         match key {
             AUTOSTART => autostart::set_enabled(value.as_bool().ok_or_else(unfit)?),
-            FRANZISKA_ACCESS => self.write_franziska_access(value.as_bool().ok_or_else(unfit)?),
+            AGENT_ACCESS => self.write_agent_access(value.as_bool().ok_or_else(unfit)?),
             _ => {
                 let mut map = fields(&read_settings(&self.inner.home.join(SETTINGS_FILE))?)?;
                 *map.get_mut(key).ok_or_else(gone)? = value;
@@ -311,29 +310,29 @@ impl Engine {
         Ok(())
     }
 
-    pub fn franziska_access(&self) -> Result<bool> {
+    pub fn agent_access(&self) -> Result<bool> {
         Ok(
             read_json::<ViewerSettings>(&self.inner.home.join(VIEWER_FILE))?
                 .unwrap_or_default()
-                .franziska_access,
+                .agent_access,
         )
     }
 
     /// Only the viewer's own window calls this.
-    pub fn set_franziska_access(&self, allowed: bool) -> Result<()> {
-        let before = self.franziska_access()?;
-        let noted = self.record_settings(switch(FRANZISKA_ACCESS, before, allowed), || {
-            self.write_franziska_access(allowed)
+    pub fn set_agent_access(&self, allowed: bool) -> Result<()> {
+        let before = self.agent_access()?;
+        let noted = self.record_settings(switch(AGENT_ACCESS, before, allowed), || {
+            self.write_agent_access(allowed)
         })?;
-        self.settings_changed(FRANZISKA_ACCESS);
+        self.settings_changed(AGENT_ACCESS);
         self.history_noted(noted);
         Ok(())
     }
 
-    fn write_franziska_access(&self, allowed: bool) -> Result<()> {
+    fn write_agent_access(&self, allowed: bool) -> Result<()> {
         let path = self.inner.home.join(VIEWER_FILE);
         let settings = ViewerSettings {
-            franziska_access: allowed,
+            agent_access: allowed,
         };
         let save = || -> io::Result<()> {
             std::fs::create_dir_all(&self.inner.home)?;
@@ -400,11 +399,37 @@ mod tests {
     #[test]
     fn agents_are_allowed_until_the_owner_says_no() {
         let t = engine();
-        assert_eq!(t.engine.franziska_access(), Ok(true));
-        t.engine.set_franziska_access(false).unwrap();
-        assert_eq!(t.engine.franziska_access(), Ok(false));
-        assert_eq!(t.events.take()[0].1["what"], "franziska_access");
+        assert_eq!(t.engine.agent_access(), Ok(true));
+        t.engine.set_agent_access(false).unwrap();
+        assert_eq!(t.engine.agent_access(), Ok(false));
+        assert_eq!(t.events.take()[0].1["what"], "agent_access");
         std::fs::write(t.dir.path().join(VIEWER_FILE), b"?").unwrap();
-        assert!(t.engine.franziska_access().is_err());
+        assert!(t.engine.agent_access().is_err());
+    }
+
+    #[test]
+    fn access_saved_under_its_earlier_name_is_kept_and_can_be_undone() {
+        use end_time::history::{Journal, NewChange, Origin, Target};
+        let t = engine();
+        std::fs::write(
+            t.dir.path().join(VIEWER_FILE),
+            r#"{"franziska_access":false}"#,
+        )
+        .unwrap();
+        let id = Journal::open(&t.dir.path().join("history.db"))
+            .unwrap()
+            .record(NewChange {
+                request: None,
+                origin: Origin::User,
+                target: Target::new(SETTING, "franziska_access"),
+                before: Some("true".into()),
+                after: Some("false".into()),
+                label: "Changed access".into(),
+                depends_on: None,
+            })
+            .unwrap();
+        assert_eq!(t.engine.agent_access(), Ok(false));
+        t.engine.history_undo(&[id.0]).unwrap();
+        assert_eq!(t.engine.agent_access(), Ok(true));
     }
 }

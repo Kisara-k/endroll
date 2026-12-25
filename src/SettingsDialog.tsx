@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type ArchiveInfo, type FranziskaStatus, type Settings, type Status, api } from "./api";
+import { type ArchiveInfo, type AgentStatus, type Settings, type Status, api } from "./api";
 import { formatCount } from "./format";
 import { ModelsPanel } from "./models/ModelsPanel";
 import { AppearanceSettings } from "./theme-kit/ui/AppearanceSettings";
@@ -71,7 +71,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
   const [draft, setDraft] = useState<Settings>(settings);
   const [excluded, setExcluded] = useState(settings.excluded_apps.join(", "));
   const [autostart, setAutostart] = useState<boolean | null>(null);
-  const [franziska, setFranziska] = useState<FranziskaStatus | null>(null);
+  const [agents, setAgents] = useState<AgentStatus | null>(null);
   // Whole minutes read as minutes, anything else as seconds.
   const [idleUnit, setIdleUnit] = useState<"min" | "s">(settings.idle_after_s % 60 === 0 ? "min" : "s");
   const [error, setError] = useState("");
@@ -95,7 +95,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
     const opener = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     api.getAutostart().then(setAutostart, () => setAutostart(false));
-    api.franziskaStatus().then(setFranziska, (e) => setError(String(e)));
+    api.agentStatus().then(setAgents, (e) => setError(String(e)));
     return () => opener?.focus?.();
   }, []);
 
@@ -141,10 +141,10 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
     }
   };
 
-  const toggleFranziska = async (allowed: boolean) => {
+  const toggleAgents = async (allowed: boolean) => {
     try {
-      await api.setFranziskaAccess(allowed);
-      setFranziska(await api.franziskaStatus());
+      await api.setAgentAccess(allowed);
+      setAgents(await api.agentStatus());
       setError("");
     } catch (e) {
       setError(String(e));
@@ -302,7 +302,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
               <NumberField aria-label="Keep activity for" value={draft.activity_retention_days} unit="days" max={36500} min={0}
                 onChange={(v) => set("activity_retention_days", v)} />
             </Row>
-            <Row label="Agents may read window titles" hint="Off, agents see applications and times only. Agents never get screenshots.">
+            <Row label="Agents may read window titles" hint="For agents that use Endroll's command-line program. Off, they see applications and times only. They never get screenshots.">
               <Switch label="Agents may read window titles" checked={draft.agent_window_titles} onChange={(v) => set("agent_window_titles", v)} />
             </Row>
           </div>
@@ -310,19 +310,19 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
           <h2 className="group-title" id="settings-models">Assistant and models</h2>
           <div className="panel rows">
             <Row
-              label="Franziska can use Endroll"
-              hint="She can read your time record and ask Endroll to make changes. Changes are in History and can be undone."
+              label="Connected agents can use Endroll"
+              hint="They can read your time record, window titles and screenshots included, and ask Endroll to make changes. Changes are in History and can be undone."
             >
               <Switch
-                label="Franziska can use Endroll"
-                checked={franziska?.allowed ?? false}
-                disabled={franziska === null}
-                onChange={toggleFranziska}
+                label="Connected agents can use Endroll"
+                checked={agents?.allowed ?? false}
+                disabled={agents === null}
+                onChange={toggleAgents}
               />
             </Row>
-            {franziska?.failure && (
+            {agents?.failure && (
               <p className="field-problem" role="alert">
-                Franziska cannot reach Endroll: {franziska.failure}
+                Connected agents cannot reach Endroll: {agents.failure}
               </p>
             )}
           </div>

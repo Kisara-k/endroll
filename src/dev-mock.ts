@@ -90,7 +90,7 @@ let settings: Settings = {
   countdown: defaultCountdownSettings(),
 };
 let autostart = false;
-let franziskaAllowed = true;
+let agentAllowed = true;
 const task = (name: string, description: string, preset: string) => ({ app: "endroll", name, description, starts_at: preset, needs: [], preset });
 const models = makeFakeCall({
   ...sampleData(),
@@ -280,10 +280,10 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
       return false;
     case "models_ui":
       return models.call(args!.cmd as string, args!.args as object);
-    case "franziska_status":
-      return { allowed: franziskaAllowed, failure: null };
-    case "franziska_access_set":
-      franziskaAllowed = args!.allowed as boolean;
+    case "agent_status":
+      return { allowed: agentAllowed, failure: null };
+    case "agent_access_set":
+      agentAllowed = args!.allowed as boolean;
       return null;
     case "get_autostart":
       return autostart;
