@@ -23,6 +23,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Display;
 
+use agent_kit::AgentName;
 use agent_kit::history::{
     Applier, ChangeId, Journal, Merge, NewChange, Origin, RequestId, RequestState, Target,
 };
@@ -43,7 +44,7 @@ pub const TARGET_KINDS: [&str; 5] = ["entry", "project", "tag", "rule", "assignm
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Actor {
     pub origin: Origin,
-    /// The program or agent. It leads the label of an agent's and of Franziska's changes, and
+    /// The program or agent. It leads the label of an agent's changes, and
     /// `tray` marks the user's changes made from the tray.
     pub name: String,
 }
@@ -56,20 +57,25 @@ impl Actor {
         }
     }
 
+    /// An agent, by the name it gave.
+    pub fn agent(name: &str) -> Self {
+        let name = AgentName::new(name);
+        Self::new(Origin::Agent(name), name.to_string())
+    }
+
     /// How this actor is written in the `source` of rules and assignments.
     fn source(&self) -> &'static str {
         match self.origin {
             Origin::User => "user",
             Origin::AppAi => "app_ai",
-            Origin::Franziska => "franziska",
-            Origin::Agent => "agent",
+            Origin::Agent(_) => "agent",
         }
     }
 
     fn label(&self, what: &str) -> String {
         let name = self.name.trim();
         match self.origin {
-            Origin::Agent | Origin::Franziska if !name.is_empty() => format!("{name}: {what}"),
+            Origin::Agent(_) if !name.is_empty() => format!("{name}: {what}"),
             Origin::User if name == "tray" => format!("Tray: {what}"),
             _ => what.to_string(),
         }
@@ -270,14 +276,14 @@ impl Drop for Restore<'_> {
 
 impl TimeDb {
     /// Say who makes the changes from here on. A program calls this once after opening; one that
-    /// acts for several (the viewer for the user, its AI and Franziska) calls it before each.
+    /// acts for several (the viewer for the user, its AI and a connected agent) calls it before each.
     /// Without it the changes are the user's, made in the viewer.
     pub fn set_actor(&self, actor: Actor) {
         *self.recording.actor.borrow_mut() = actor;
     }
 
-    /// The current actor as the `source` of a rule or an assignment: `user`, `app_ai`,
-    /// `franziska` or `agent`.
+    /// The current actor as the `source` of a rule or an assignment: `user`, `app_ai`
+    /// or `agent`.
     pub fn source(&self) -> &'static str {
         self.recording.actor.borrow().source()
     }

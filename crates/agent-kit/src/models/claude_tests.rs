@@ -77,6 +77,21 @@ fn the_child_loses_anthropic_variables() {
     assert!(dropped_variable("Anthropic_Api_Key"));
     assert!(!dropped_variable("CLAUDE_CODE_DISABLE_CLAUDE_MDS"));
     assert!(!dropped_variable("PATH"));
+    assert!(dropped_variable("CLAUDE_CODE_USE_BEDROCK"));
+}
+
+#[test]
+fn a_session_with_other_tools_or_a_key_is_refused() {
+    let init = |tools: &[&str], key: &str| json!({"tools": tools, "apiKeySource": key});
+    assert_eq!(
+        wrong_session(&init(&["mcp__app__a", FORM_TOOL], "none"), false),
+        None
+    );
+    assert_eq!(wrong_session(&init(&["WebSearch"], "none"), true), None);
+    let why = wrong_session(&init(&["mcp__app__a", "Bash", "WebSearch"], "none"), false);
+    assert!(why.unwrap().contains("Bash, WebSearch"));
+    let why = wrong_session(&init(&[], "ANTHROPIC_API_KEY"), false);
+    assert!(why.unwrap().contains("API key"));
 }
 
 fn message(role: Role, content: &str) -> Message {
@@ -470,6 +485,47 @@ async fn live_claude_web_search_and_limits() {
         ),
         Err(e) => println!("max_output_tokens 20: {} {e}", e.kind()),
     }
+}
+
+/// A host whose one tool returns only a picture: a red square.
+struct Album;
+
+const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsItw/dMZxQi+hcEKLNO+FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBywLQTQDx3uY1cQAAAABJRU5ErkJggg==";
+
+#[async_trait::async_trait]
+impl ToolHost for Album {
+    fn tools(&self) -> Vec<ToolDef> {
+        vec![ToolDef {
+            name: "look".into(),
+            description: "Shows the picture.".into(),
+            schema: json!({"type": "object", "properties": {}}),
+        }]
+    }
+    async fn call(&self, _: &str, _: Value) -> ToolResult {
+        ToolResult::ok("The picture:").with_images(vec![crate::Image {
+            mime_type: "image/png".into(),
+            data: RED.into(),
+        }])
+    }
+}
+
+#[tokio::test]
+#[ignore = "calls Claude"]
+async fn live_claude_sees_a_picture_from_a_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let models = on_claude(&dir, None, "haiku").await;
+    let request = RunRequest {
+        tools: Arc::new(Album),
+        web_search: false,
+        messages: vec![message(
+            Role::User,
+            "Look at the picture. Which one color fills it? Answer with the color only.",
+        )],
+        ..searching(Limits::default(), Arc::default())
+    };
+    let outcome = models.run("test.ask", request).await.unwrap();
+    println!("text {:?}", outcome.text);
+    assert!(outcome.text.to_lowercase().contains("red"));
 }
 
 /// A host with one tool that returns a word the model cannot know.

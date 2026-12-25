@@ -2,7 +2,7 @@
 // src-tauri/src/engine/history.rs and the engine's events. Change both sides together.
 import { call, inTauri } from "../api";
 
-export type WhoKind = "you" | "tray" | "app_ai" | "franziska" | "agent";
+export type WhoKind = "you" | "tray" | "app_ai" | "agent";
 
 export interface Who {
   kind: WhoKind;

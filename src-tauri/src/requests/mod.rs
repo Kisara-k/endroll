@@ -75,16 +75,9 @@ impl State {
     }
 }
 
-/// Who handed the request over.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Requester {
-    /// The user, in Endroll's instruction box.
-    #[default]
-    User,
-    /// Franziska, in the user's name.
-    Franziska,
-}
+/// Who handed the request over: the user, in Endroll's instruction box, or a connected agent, in the
+/// user's name.
+pub use end_time::history::Origin as Requester;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -391,7 +384,7 @@ impl Engine {
         let user_words = new.user_words.unwrap_or_else(|| match new.origin {
             Requester::User => text.clone(),
             // Without the user's words nothing counts as named.
-            Requester::Franziska => String::new(),
+            Requester::Agent(_) | Requester::AppAi => String::new(),
         });
         let store = self.request_store()?;
         let at = now();
@@ -433,7 +426,7 @@ impl Engine {
             .collect()
     }
 
-    /// One request, for the connection for Franziska.
+    /// One request, for the connection for agents.
     pub fn request(&self, id: i64) -> Result<RequestView> {
         let store = self.request_store()?;
         let request = store.get(id)?;
@@ -484,7 +477,7 @@ impl Engine {
 
     /// The user's yes or no to something destructive. Only the viewer's window calls this.
     pub fn request_approve(&self, id: i64, question: &str, yes: bool) -> Result<RequestView> {
-        // A call the connection for Franziska holds is carried out there, without the Assistant.
+        // A call the connection for agents holds is carried out there, without the Assistant.
         if let Some(view) = self.approve_direct(id, question, yes)? {
             return Ok(view);
         }

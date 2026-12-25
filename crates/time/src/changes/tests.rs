@@ -141,11 +141,15 @@ fn history_each_write_is_recorded_with_before_after_and_who_made_it() {
     let actors = [
         (Actor::default(), Origin::User, ""),
         (Actor::new(Origin::User, "tray"), Origin::User, "Tray: "),
-        (Actor::new(Origin::Agent, "codex"), Origin::Agent, "codex: "),
         (
-            Actor::new(Origin::Franziska, "Franziska"),
-            Origin::Franziska,
-            "Franziska: ",
+            Actor::agent("codex"),
+            Origin::Agent(AgentName::new("codex")),
+            "codex: ",
+        ),
+        (
+            Actor::agent(""),
+            Origin::Agent(AgentName::default()),
+            "An agent: ",
         ),
         (Actor::new(Origin::AppAi, "assistant"), Origin::AppAi, ""),
     ];
@@ -513,8 +517,7 @@ fn history_rules_are_marked_with_the_actor() {
     for (origin, source) in [
         (Origin::User, "user"),
         (Origin::AppAi, "app_ai"),
-        (Origin::Franziska, "franziska"),
-        (Origin::Agent, "agent"),
+        (Origin::Agent(AgentName::new("n")), "agent"),
     ] {
         db.set_actor(Actor::new(origin, "n"));
         assert_eq!(db.source(), source);
@@ -525,7 +528,7 @@ fn history_rules_are_marked_with_the_actor() {
 #[test]
 fn history_a_scope_groups_writes_and_leaves_no_empty_request() {
     let (_d, db) = open();
-    db.set_actor(Actor::new(Origin::Agent, "codex"));
+    db.set_actor(Actor::agent("codex"));
     db.in_request("Nothing", |_| Ok::<_, Error>(())).unwrap();
     assert!(requests(&db).is_empty());
 
@@ -640,7 +643,7 @@ fn history_three_programs_record_at_once() {
     let handles: Vec<_> = [
         Actor::default(),
         Actor::new(Origin::User, "tray"),
-        Actor::new(Origin::Agent, "codex"),
+        Actor::agent("codex"),
     ]
     .into_iter()
     .map(|actor| {

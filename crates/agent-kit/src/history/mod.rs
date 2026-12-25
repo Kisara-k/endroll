@@ -6,6 +6,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
+use crate::AgentName;
+
 mod merge;
 mod store;
 mod undo;
@@ -48,14 +50,35 @@ pub struct RequestId(pub i64);
 #[serde(transparent)]
 pub struct ChangeId(pub i64);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// Stored and sent as `user`, `app_ai`, `agent:<name>` or `agent`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "String", from = "String")]
 pub enum Origin {
+    #[default]
     User,
     AppAi,
-    Franziska,
-    /// Another program acting for the user (a command-line agent); its name leads the label.
-    Agent,
+    /// Another program acting for the user.
+    Agent(AgentName),
+}
+
+impl From<Origin> for String {
+    fn from(origin: Origin) -> Self {
+        match origin {
+            Origin::User => "user".into(),
+            Origin::AppAi => "app_ai".into(),
+            Origin::Agent(name) => name.into(),
+        }
+    }
+}
+
+impl From<String> for Origin {
+    fn from(text: String) -> Self {
+        match AgentName::from_origin(&text) {
+            Some(name) => Origin::Agent(name),
+            None if text == "app_ai" => Origin::AppAi,
+            None => Origin::User,
+        }
+    }
 }
 
 /// What changed, for example `("note", "Ideas/Spacing.md")` or `("setting", "vault_parent")`.
@@ -231,7 +254,7 @@ impl Journal {
                 "INSERT INTO requests (at, origin, text, state) VALUES ({}, ?1, ?2, 'open')",
                 store::NOW
             ),
-            params![store::origin_name(origin), text],
+            params![String::from(origin), text],
         )
         .db()?;
         Ok(RequestId(conn.last_insert_rowid()))
@@ -274,6 +297,25 @@ impl Journal {
         }
         tx.commit().db()?;
         Ok(ids)
+    }
+
+    /// Follows a setting the app renamed, so that older changes of it can still be undone: as the
+    /// target of a change, and as a key in the JSON texts of targets of that kind. Safe to repeat.
+    pub fn rename_setting(&self, kind: &str, from: &str, to: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE changes SET target = ?3 WHERE kind = ?1 AND target = ?2",
+            params![kind, from, to],
+        )
+        .db()?;
+        conn.execute(
+            "UPDATE changes SET before = replace(before, ?2, ?3), after = replace(after, ?2, ?3), \
+             prev_after = replace(prev_after, ?2, ?3) WHERE kind = ?1 AND \
+             instr(coalesce(before, '') || coalesce(after, '') || coalesce(prev_after, ''), ?2) > 0",
+            params![kind, format!("\"{from}\":"), format!("\"{to}\":")],
+        )
+        .db()?;
+        Ok(())
     }
 
     /// The texts of a change: what was there before and after. Both are `None` once erased.
@@ -391,7 +433,7 @@ impl Journal {
                 Ok(RequestRow {
                     id: RequestId(r.get(0)?),
                     at: r.get(1)?,
-                    origin: store::origin_of(&r.get::<_, String>(2)?),
+                    origin: r.get::<_, String>(2)?.into(),
                     text: r.get(3)?,
                     state,
                     changes: r.get::<_, i64>(6)? as usize,

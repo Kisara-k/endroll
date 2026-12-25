@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use agent_kit::AgentName;
 use agent_kit::connect::protocol::Describe;
 use agent_kit::connect::{AppClient, Registration};
 use agent_kit::models::SecretStore;
@@ -75,7 +76,7 @@ impl Fixture {
     async fn client(&self) -> AppClient {
         self.link.sync().await;
         assert_eq!(self.link.failure(), None);
-        AppClient::connect(&self.registration().unwrap())
+        AppClient::connect(&self.registration().unwrap(), "Helper")
             .await
             .unwrap()
     }
@@ -196,7 +197,7 @@ async fn connect_registers_needs_the_token_and_describes_and_the_switch_removes_
 
     let mut stranger = registration.clone();
     stranger.token = Some("wrong".into());
-    assert!(AppClient::connect(&stranger).await.is_err());
+    assert!(AppClient::connect(&stranger, "Helper").await.is_err());
 
     // The owner says no: nothing is served and nothing is left to start.
     f.engine.set_franziska_access(false).unwrap();
@@ -205,7 +206,7 @@ async fn connect_registers_needs_the_token_and_describes_and_the_switch_removes_
     f.engine.set_franziska_access(true).unwrap();
     f.link.sync().await;
     assert!(f.registration().unwrap().token.is_some());
-    // A closed program stays registered, so that she can start it.
+    // A closed program stays registered, so that an agent can start it.
     f.link.close().await;
     assert_eq!(f.registration().unwrap().pid, None);
     f.link.sync().await;
@@ -313,13 +314,13 @@ async fn connect_a_timer_is_recorded_as_hers_and_can_be_undone() {
     let f = Fixture::new(vec![]);
     let client = f.client().await;
     let started = action(&client, "timer_start", json!({ "description": "Review" })).await;
-    assert_eq!(started["created_by"], "franziska");
+    assert_eq!(started["created_by"], "Helper");
     let stopped = action(&client, "timer_stop", json!({})).await;
     assert!(stopped["end"].is_string(), "{stopped}");
 
     let history = ok(&client, "history", json!({ "op": "list" })).await;
     let newest = &history["items"][0];
-    assert_eq!(newest["who"]["kind"], "franziska", "{history}");
+    assert_eq!(newest["who"]["name"], "Helper", "{history}");
     ok(
         &client,
         "history",
@@ -372,7 +373,10 @@ async fn connect_the_sort_workflow_queues_sort_activity_as_hers() {
     let accepted = ok(&client, "workflow", call).await;
     let id = accepted["request_id"].as_str().unwrap().parse().unwrap();
     let saved = f.engine.request(id).unwrap();
-    assert_eq!(saved.origin, crate::requests::Requester::Franziska);
+    assert_eq!(
+        saved.origin,
+        crate::requests::Requester::Agent(AgentName::new("Helper"))
+    );
     assert!(saved.text.starts_with("Sort activity, "), "{}", saved.text);
 
     // What it was not sure about waits, and the summary says what Sort activity said.
@@ -418,7 +422,10 @@ async fn connect_a_handed_over_request_is_followed_to_done() {
         .engine
         .request(id.as_str().unwrap().parse().unwrap())
         .unwrap();
-    assert_eq!(saved.origin, crate::requests::Requester::Franziska);
+    assert_eq!(
+        saved.origin,
+        crate::requests::Requester::Agent(AgentName::new("Helper"))
+    );
     let listed = ok(
         &client,
         "history",
@@ -482,7 +489,7 @@ async fn connect_a_setting_is_changed_and_undone_and_the_switches_are_refused() 
     assert_eq!(f.engine.settings().unwrap(), before);
     assert_eq!(f.engine.franziska_access(), Ok(true));
 
-    // Nor does an undo of hers put a privacy switch back.
+    // Nor does an undo of its own put a privacy switch back.
     let mut settings = before;
     settings.agent_window_titles = true;
     f.engine.save_settings(settings).unwrap();

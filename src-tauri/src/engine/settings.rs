@@ -1,4 +1,4 @@
-//! The settings file, "Start with Windows" and whether Franziska may use Endroll. Every change is
+//! The settings file, "Start with Windows" and whether a connected agent may use Endroll. Every change is
 //! recorded in the history as `setting/<key>` with the value before and after.
 
 use std::io;
@@ -22,7 +22,7 @@ pub(super) const SETTING: &str = "setting";
 const AUTOSTART: &str = "autostart";
 const FRANZISKA_ACCESS: &str = "franziska_access";
 /// Only the person at the viewer's window changes these, also by undo: the privacy switches and
-/// Franziska's access. They are recorded like every other setting.
+/// the agents' access. They are recorded like every other setting.
 pub(super) const OWNER_ONLY: [&str; 4] = [
     "excluded_apps",
     "agent_window_titles",
@@ -99,7 +99,7 @@ pub(super) fn setting_name(key: &str) -> String {
         "timer_hotkey" => "timer shortcut",
         "countdown" => "countdown timers",
         AUTOSTART => "Start with Windows",
-        FRANZISKA_ACCESS => "access for Franziska",
+        FRANZISKA_ACCESS => "access for connected agents",
         other => return other.replace('_', " "),
     }
     .to_string()
@@ -195,10 +195,7 @@ impl Engine {
         }
         let acting = current_acting();
         let prefix = match &acting {
-            Some(a)
-                if matches!(origin, Origin::Agent | Origin::Franziska)
-                    && !a.actor.name.is_empty() =>
-            {
+            Some(a) if matches!(origin, Origin::Agent(_)) && !a.actor.name.is_empty() => {
                 format!("{}: ", a.actor.name)
             }
             _ => String::new(),
@@ -282,7 +279,7 @@ impl Engine {
         let value: Value = serde_json::from_str(content.ok_or_else(gone)?).map_err(|_| unfit())?;
         match key {
             AUTOSTART => autostart::set_enabled(value.as_bool().ok_or_else(unfit)?),
-            FRANZISKA_ACCESS => self.write_franziska(value.as_bool().ok_or_else(unfit)?),
+            FRANZISKA_ACCESS => self.write_franziska_access(value.as_bool().ok_or_else(unfit)?),
             _ => {
                 let mut map = fields(&read_settings(&self.inner.home.join(SETTINGS_FILE))?)?;
                 *map.get_mut(key).ok_or_else(gone)? = value;
@@ -326,14 +323,14 @@ impl Engine {
     pub fn set_franziska_access(&self, allowed: bool) -> Result<()> {
         let before = self.franziska_access()?;
         let noted = self.record_settings(switch(FRANZISKA_ACCESS, before, allowed), || {
-            self.write_franziska(allowed)
+            self.write_franziska_access(allowed)
         })?;
         self.settings_changed(FRANZISKA_ACCESS);
         self.history_noted(noted);
         Ok(())
     }
 
-    fn write_franziska(&self, allowed: bool) -> Result<()> {
+    fn write_franziska_access(&self, allowed: bool) -> Result<()> {
         let path = self.inner.home.join(VIEWER_FILE);
         let settings = ViewerSettings {
             franziska_access: allowed,
@@ -401,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn franziska_is_allowed_until_the_owner_says_no() {
+    fn agents_are_allowed_until_the_owner_says_no() {
         let t = engine();
         assert_eq!(t.engine.franziska_access(), Ok(true));
         t.engine.set_franziska_access(false).unwrap();

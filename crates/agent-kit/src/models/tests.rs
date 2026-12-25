@@ -389,6 +389,52 @@ async fn openrouter_runs_tools_over_several_steps() {
     );
 }
 
+/// Pictures of a tool reach both providers in a message after the tool results.
+#[tokio::test]
+async fn pictures_follow_the_tool_results() {
+    let call = json!({"function": {"name": "look", "arguments": {}}});
+    let server = Server::start(move |seen| {
+        if let Some(reply) = ollama_about(&seen.path, &["completion", "tools"]) {
+            return reply;
+        }
+        let messages = seen.body["messages"].as_array().unwrap();
+        if messages.iter().any(|m| m["role"] == "tool") {
+            return Reply::lines(&[line("A photo.", true)]);
+        }
+        Reply::lines(&[json!({"message": {"role": "assistant", "content": "",
+            "tool_calls": [call]}, "done": true})])
+    })
+    .await;
+    let (_dir, models) = ollama(&server, None).await;
+    let (req, _) = request(Arc::new(Tools::default()));
+    models.run(TASK, req).await.unwrap();
+    let body = server.requests("/api/chat").pop().unwrap().body;
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages[messages.len() - 2]["role"], "tool");
+    assert_eq!(messages.last().unwrap()["images"], json!(["AAAA"]));
+
+    let server = Server::start(|seen| {
+        let messages = seen.body["messages"].as_array();
+        if seen.path == "/models" {
+            return Reply::json(json!({"data": []}));
+        }
+        if messages.is_some_and(|m| m.iter().any(|m| m["role"] == "tool")) {
+            return Reply::events(&[json!({"choices": [{"delta": {"content": "A photo."}}]})]);
+        }
+        Reply::events(&[json!({"choices": [{"delta": {"tool_calls": [{"index": 0,
+            "id": "c1", "function": {"name": "look", "arguments": "{}"}}]}}]})])
+    })
+    .await;
+    let (_dir, models) = openrouter(&server, None).await;
+    let (req, _) = request(Arc::new(Tools::default()));
+    models.run(TASK, req).await.unwrap();
+    let body = server.requests("/chat/completions").pop().unwrap().body;
+    assert_eq!(
+        body["messages"].as_array().unwrap().last().unwrap()["content"][1],
+        json!({"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}})
+    );
+}
+
 #[tokio::test]
 async fn openrouter_asks_for_the_form_after_the_tools_and_searches_the_web() {
     let server = Server::start(|seen| {

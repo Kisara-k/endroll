@@ -1,6 +1,6 @@
-//! What Franziska reads: everything the window shows. Each kind is an engine method; durations and
-//! totals come from the counting code. Window titles are given to her whatever the two title
-//! switches say: they limit other programs and Endroll's own AI, not her (R52).
+//! What a connected agent reads: everything the window shows. Each kind is an engine method; durations and
+//! totals come from the counting code. Window titles are given to it whatever the two title
+//! switches say: they limit other programs and Endroll's own AI, not it (R52).
 
 use std::collections::HashMap;
 use std::path::PathBuf;

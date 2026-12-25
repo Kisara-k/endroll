@@ -1,6 +1,6 @@
 //! The application below its callers: the settings, the two stores and the pipe to the recorder,
 //! with every operation as a plain method. The window's commands, the Assistant's tools and the
-//! connection for Franziska all call these. Knows nothing of Tauri; events leave through
+//! connection for agents all call these. Knows nothing of Tauri; events leave through
 //! [`EventSink`]. No lock is held across an await.
 
 mod activity;

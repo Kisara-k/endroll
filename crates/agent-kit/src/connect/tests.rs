@@ -28,6 +28,11 @@ impl ToolHost for Host {
         self.started.fetch_add(1, Ordering::SeqCst);
         let result = match name {
             "echo" => ToolResult::ok(args["text"].as_str().unwrap_or("")),
+            "caller" => ToolResult::ok(caller().as_str()),
+            "picture" => ToolResult::ok("one").with_images(vec![crate::Image {
+                mime_type: "image/png".into(),
+                data: "iVBORw0KGgo=".into(),
+            }]),
             "big" => ToolResult::ok("x".repeat(1024 * 1024)),
             "huge" => ToolResult::ok("x".repeat(17 * 1024 * 1024)),
             "slow" => {
@@ -54,7 +59,7 @@ async fn served() -> (tempfile::TempDir, Apps, Arc<Host>, ServerHandle) {
 
 async fn connected(apps: &Apps) -> AppClient {
     let r = apps.find("test.dev").unwrap().unwrap();
-    AppClient::connect(&r).await.unwrap()
+    AppClient::connect(&r, "Test agent").await.unwrap()
 }
 
 #[tokio::test]
@@ -70,12 +75,21 @@ async fn round_trip_with_tool_error_and_large_result() {
     assert_eq!(server.token().len(), 64);
     assert!(apps.is_running(&r).await);
 
-    let client = AppClient::connect(&r).await.unwrap();
+    let client = AppClient::connect(&r, "Test agent").await.unwrap();
     assert_eq!(client.tools().await.unwrap(), host.tools());
     let echoed = client.call("echo", json!({ "text": "hi" })).await.unwrap();
     assert_eq!(echoed, ToolResult::ok("hi"));
+    let named = client.call("caller", json!({})).await.unwrap();
+    assert_eq!(named.content, "Test agent");
+    let nameless = AppClient::connect(&r, "").await.unwrap();
+    let unnamed = nameless.call("caller", json!({})).await.unwrap();
+    assert_eq!(unnamed.content, "");
     let failed = client.call("fail", Value::Null).await.unwrap();
     assert_eq!(failed, ToolResult::error("no luck"));
+    let picture = client.call("picture", json!({})).await.unwrap();
+    assert_eq!(picture.content, "one");
+    assert_eq!(picture.images[0].mime_type, "image/png");
+    assert_eq!(picture.images[0].data, "iVBORw0KGgo=");
     let big = client.call("big", json!({})).await.unwrap();
     assert_eq!(big.content.len(), 1024 * 1024);
     let too_big = json!({ "text": "x".repeat(4 * 1024 * 1024) });
@@ -127,7 +141,7 @@ async fn missing_or_wrong_token_is_refused() {
 
     let mut r = apps.find("test.dev").unwrap().unwrap();
     r.token = Some("0".repeat(64));
-    let error = AppClient::connect(&r).await.err().unwrap();
+    let error = AppClient::connect(&r, "Test agent").await.err().unwrap();
     assert_eq!(error.kind(), "unauthorized");
     server.stop().await;
 }

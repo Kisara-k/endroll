@@ -15,7 +15,7 @@
 .history-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
 .history-time { color: var(--t-text-2); font-size: var(--ui-text-sm); font-variant-numeric: tabular-nums; }
 .history-who { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.history-who[data-who='app_ai'], .history-who[data-who='franziska'], .history-who[data-who='agent'] { color: var(--t-accent-text); }
+.history-who[data-who='app_ai'], .history-who[data-who='agent'] { color: var(--t-accent-text); }
 .history-text { min-width: 0; overflow-wrap: anywhere; user-select: text; }
 .history-count { margin-left: 8px; color: var(--t-text-2); font-size: var(--ui-text-sm); }
 .history-row[data-undone] .history-text { color: var(--t-text-2); text-decoration: line-through; }

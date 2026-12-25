@@ -40,7 +40,7 @@ function add(minutes: number, who: Who, text: string, request: number | null = n
 if (!params.has("empty")) {
   const day = 24 * 60;
   add(2 * day + 40, YOU, "Changed image quality to 80");
-  add(day + 300, { kind: "franziska", name: "" }, "Added the project Hearthvale");
+  add(day + 300, { kind: "agent", name: "Helper" }, "Added the project Hearthvale");
   requests.push({ id: 1, at: ago(day + 90), who: YOU, text: "Deleted the tag blender", state: "done", reason: null });
   add(day + 90, YOU, "Changed an entry on Endroll: Modelling the mill", 1);
   add(day + 90, YOU, "Changed an entry on Endroll: UV unwrap", 1);

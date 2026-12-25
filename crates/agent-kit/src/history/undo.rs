@@ -54,7 +54,7 @@ fn new_request(conn: &Connection, origin: Origin, text: &str) -> Result<i64> {
              VALUES ({}, ?1, ?2, 'done', 1)",
             store::NOW
         ),
-        params![store::origin_name(origin), text],
+        params![String::from(origin), text],
     )
     .db()?;
     Ok(conn.last_insert_rowid())

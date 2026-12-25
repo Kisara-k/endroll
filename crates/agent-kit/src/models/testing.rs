@@ -9,7 +9,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_util::sync::CancellationToken;
 
 use super::{Result, SecretStore};
-use crate::{ToolDef, ToolHost, ToolResult};
+use crate::{Image, ToolDef, ToolHost, ToolResult};
 
 #[derive(Default)]
 pub struct Memory(Mutex<HashMap<String, String>>);
@@ -184,6 +184,11 @@ impl ToolHost for Tools {
         *self.finished.lock().unwrap() += 1;
         if name == "add" {
             ToolResult::ok("3")
+        } else if name == "look" {
+            ToolResult::ok("a photo").with_images(vec![Image {
+                mime_type: "image/png".into(),
+                data: "AAAA".into(),
+            }])
         } else {
             ToolResult::error("no such tool")
         }

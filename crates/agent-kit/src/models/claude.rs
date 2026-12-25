@@ -99,7 +99,8 @@ pub(super) fn command(program: &Path) -> Command {
 
 fn dropped_variable(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
-    name == "CLAUDECODE" || name.starts_with("ANTHROPIC_")
+    // CLAUDE_CODE_USE_*: another company's cloud instead of the sign-in.
+    name == "CLAUDECODE" || name.starts_with("ANTHROPIC_") || name.starts_with("CLAUDE_CODE_USE_")
 }
 
 pub(super) struct Args<'a> {
@@ -147,6 +148,31 @@ pub(super) fn arguments(args: &Args<'_>) -> Vec<OsString> {
     out
 }
 
+/// Why the session may not go on: it has a tool that was not given to it, or runs on an API key
+/// instead of the subscription. The flags should prevent both; a newer Claude Code may not.
+fn wrong_session(init: &Value, web_search: bool) -> Option<String> {
+    let ours = format!("mcp__{SERVER}__");
+    let stray: Vec<&str> = init["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|t| !t.starts_with(&ours) && *t != FORM_TOOL && !(web_search && *t == "WebSearch"))
+        .collect();
+    if !stray.is_empty() {
+        return Some(format!(
+            "Claude Code offered tools it was not given: {}. Nothing was run.",
+            stray.join(", ")
+        ));
+    }
+    match init["apiKeySource"].as_str() {
+        None | Some("none" | "oauth") => None,
+        Some(source) => Some(format!(
+            "Claude Code would use an API key ({source}) instead of your subscription."
+        )),
+    }
+}
+
 /// The text for stdin: the last user message, after any earlier ones as a marked transcript.
 pub(super) fn prompt(messages: &[Message]) -> String {
     let (earlier, last) = match messages.split_last() {
@@ -179,6 +205,8 @@ pub(super) fn prompt(messages: &[Message]) -> String {
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Signal {
+    /// The session is open: its tools and sign-in.
+    Init(Value),
     /// A new model turn started.
     Turn,
     Text(String),
@@ -237,6 +265,7 @@ impl Stream {
             return Vec::new();
         }
         match value["type"].as_str() {
+            Some("system") if value["subtype"] == "init" => vec![Signal::Init(value)],
             Some("stream_event") => self.event(&value["event"]),
             Some("assistant") => self.assistant(&value["message"]),
             Some("result") => {
@@ -513,6 +542,7 @@ pub(super) async fn run(req: Request<'_>) -> Result<Outcome> {
             sink(event);
         }
     };
+    let mut refused = None;
     let stop = 'read: loop {
         let line = tokio::select! {
             biased;
@@ -523,6 +553,12 @@ pub(super) async fn run(req: Request<'_>) -> Result<Outcome> {
         let Some(line) = line else { break Stop::Done };
         for signal in stream.line(&String::from_utf8_lossy(&line)) {
             match signal {
+                Signal::Init(init) => {
+                    refused = wrong_session(&init, req.web_search);
+                    if refused.is_some() {
+                        break 'read Stop::Cancelled;
+                    }
+                }
                 Signal::Turn if stream.steps > req.max_steps && !stream.closing_form() => {
                     stream.steps = req.max_steps;
                     break 'read Stop::StepLimit;
@@ -548,6 +584,9 @@ pub(super) async fn run(req: Request<'_>) -> Result<Outcome> {
         server.stop().await;
     }
 
+    if let Some(why) = refused {
+        return Err(Error::Provider(why));
+    }
     if stop == Stop::Done {
         match &stream.result {
             Some(Ok(())) => {}

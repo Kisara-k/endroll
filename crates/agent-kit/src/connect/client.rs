@@ -2,6 +2,7 @@
 use std::time::Duration;
 
 use connect_reqwest as reqwest;
+use connect_reqwest::header::{HeaderName, HeaderValue};
 use rmcp::ServiceExt;
 use rmcp::model::{CallToolRequestParams, ContentBlock};
 use rmcp::service::{ClientInitializeError, RoleClient, RunningService, ServiceError};
@@ -13,9 +14,9 @@ use rmcp::transport::{DynamicTransportError, StreamableHttpClientTransport};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::server::MAX_REQUEST_BYTES;
+use super::server::{AGENT_HEADER, MAX_REQUEST_BYTES};
 use super::{Error, Result};
-use crate::{ToolDef, ToolResult};
+use crate::{AgentName, Image, ToolDef, ToolResult};
 
 pub(super) type Service = RunningService<RoleClient, ()>;
 
@@ -46,10 +47,17 @@ pub(super) async fn health(port: u16) -> Option<Health> {
     serde_json::from_slice(&response.bytes().await.ok()?).ok()
 }
 
-pub(super) async fn connect(port: u16, token: &str) -> Result<Service> {
+pub(super) async fn connect(port: u16, token: &str, agent: AgentName) -> Result<Service> {
     let mut config =
         StreamableHttpClientTransportConfig::with_uri(format!("http://127.0.0.1:{port}/mcp"))
             .auth_header(token);
+    if !agent.as_str().is_empty() {
+        let name = HeaderValue::from_bytes(agent.as_str().as_bytes())
+            .map_err(|_| Error::Protocol("The agent's name cannot be sent.".into()))?;
+        config
+            .custom_headers
+            .insert(HeaderName::from_static(AGENT_HEADER), name);
+    }
     // Never reconnect a broken response stream: the caller is told it was lost.
     let mut retry = FixedInterval::default();
     retry.max_times = Some(0);
@@ -128,5 +136,14 @@ pub(super) async fn call(service: &Service, tool: &str, args: Value) -> Result<T
             .map(|t| t.text.as_str())
             .collect(),
         is_error: result.is_error.unwrap_or(false),
+        images: result
+            .content
+            .iter()
+            .filter_map(ContentBlock::as_image)
+            .map(|i| Image {
+                mime_type: i.mime_type.clone(),
+                data: i.data.clone(),
+            })
+            .collect(),
     })
 }

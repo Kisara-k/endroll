@@ -1,9 +1,11 @@
-//! What Franziska does directly: what the owner can do by hand. Each change is recorded as hers.
+//! What a connected agent does directly: what the owner can do by hand. Each change is recorded as its own.
 //! Deleting a screenshot, and deleting more than [`DELETE_LIMIT`] records in one call, wait for
 //! the owner (`approval`).
 
 use std::path::{Path, PathBuf};
 
+use agent_kit::AgentName;
+use agent_kit::connect::caller;
 use agent_kit::connect::protocol::{self, ActionArgs};
 use end_core::ipc::CountdownAction;
 use end_time::history::{Origin, RequestId, RequestState};
@@ -17,16 +19,20 @@ use super::functions::{Fail, Outcome, needs_approval, parse, value};
 use super::read::{item, parse_day, project_names, range, shot, stamp, time_of};
 use crate::engine::{Caller, DELETE_LIMIT, Engine, Guard, Target, Verdict};
 
-pub(super) const FRANZISKA: Caller = Caller {
-    created_by: "franziska",
-    source: "franziska",
-};
+/// How the time record stores what the calling agent makes.
+fn maker() -> Caller {
+    Caller {
+        created_by: match caller().as_str() {
+            "" => "agent",
+            name => name,
+        },
+        source: "agent",
+    }
+}
 
-const NAME: &str = "Franziska";
-
-/// Run `f` with its changes recorded as hers.
-pub(super) fn hers<T>(engine: &Engine, f: impl FnOnce(&Engine) -> T) -> T {
-    engine.acting(Actor::new(Origin::Franziska, NAME), None, f)
+/// Run `f` with its changes recorded as the calling agent's.
+pub(super) fn as_caller<T>(engine: &Engine, f: impl FnOnce(&Engine) -> T) -> T {
+    engine.acting(Actor::agent(caller().as_str()), None, f)
 }
 
 /// The history of the time record, through a connection of its own.
@@ -180,9 +186,14 @@ fn plural(kind: &str, count: usize) -> String {
     }
 }
 
-/// Delete `ids` of one kind as hers, several as one request in the history. Returns how many went
+/// Delete `ids` of one kind as `agent`, several as one request in the history. Returns how many went
 /// and that request.
-pub(super) fn delete(engine: &Engine, kind: &str, ids: &[i64]) -> Outcome<(usize, Option<i64>)> {
+pub(super) fn delete(
+    engine: &Engine,
+    agent: AgentName,
+    kind: &str,
+    ids: &[i64],
+) -> Outcome<(usize, Option<i64>)> {
     let remove = |e: &Engine, id| match kind {
         "entry" => e.entry_delete(id),
         "project" => e.project_delete(id),
@@ -194,17 +205,17 @@ pub(super) fn delete(engine: &Engine, kind: &str, ids: &[i64]) -> Outcome<(usize
     let group = match ids.len() {
         0 | 1 => None,
         n => {
-            let title = format!("{NAME}: Deleted {}", plural(kind, n));
+            let title = format!("{agent}: Deleted {}", plural(kind, n));
             let db = time_db(engine)?;
             let id = db
                 .journal()
                 .map_err(|e| Fail::new("io", e.to_string()))?
-                .begin_request(Origin::Franziska, &title)
+                .begin_request(Origin::Agent(agent), &title)
                 .map_err(|e| Fail::new("io", e.to_string()))?;
             Some(id.0)
         }
     };
-    let actor = Actor::new(Origin::Franziska, NAME);
+    let actor = Actor::agent(agent.as_str());
     let done = engine.acting(actor, group.map(RequestId), |e| {
         ids.iter()
             .try_fold(0, |n, id| remove(e, *id).map(|gone| n + usize::from(gone)))
@@ -235,11 +246,12 @@ fn delete_action(engine: &Engine, kind: &str, args: &Value) -> Outcome {
             ),
         };
         let question = format!(
-            "Franziska asks to delete {what}. That is more than {DELETE_LIMIT} things at once. \
-             You can undo it afterwards."
+            "{} asks to delete {what}. That is more than {DELETE_LIMIT} things at once. \
+             You can undo it afterwards.",
+            caller()
         );
         let request = engine.hold_for_approval(
-            format!("Franziska: delete {what}"),
+            format!("{}: delete {what}", caller()),
             DELETE,
             json!({ "kind": kind, "ids": ids }),
             question,
@@ -247,19 +259,20 @@ fn delete_action(engine: &Engine, kind: &str, args: &Value) -> Outcome {
         )?;
         return Ok(needs_approval(request));
     }
-    let (deleted, _) = delete(engine, kind, &ids)?;
+    let (deleted, _) = delete(engine, caller(), kind, &ids)?;
     Ok(json!({ "deleted": deleted }))
 }
 
 fn delete_screenshot(engine: &Engine, args: &Value) -> Outcome {
     let found = shot(engine, &id(args)?.to_string())?;
     let question = format!(
-        "Franziska asks to delete the screenshot of {} ({}). This cannot be undone.",
+        "{} asks to delete the screenshot of {} ({}). This cannot be undone.",
+        caller(),
         stamp(found.ts),
         found.app_name
     );
     let request = engine.hold_for_approval(
-        "Franziska: delete a screenshot".to_string(),
+        format!("{}: delete a screenshot", caller()),
         DELETE_SCREENSHOT,
         json!({ "id": found.id }),
         question,
@@ -282,18 +295,18 @@ fn timer(engine: &Engine, name: &str, args: &Value) -> Outcome {
         "timer_start" => {
             let project = project_field(engine, args)?.flatten();
             let description = args["description"].as_str().unwrap_or_default().to_string();
-            let entry = hers(engine, |e| {
-                e.timer_start(FRANZISKA, project, description, words(args, "tags"))
+            let entry = as_caller(engine, |e| {
+                e.timer_start(maker(), project, description, words(args, "tags"))
             })?;
             item(entry, &names(engine)?)
         }
-        "timer_stop" => match hers(engine, |e| e.timer_stop())? {
+        "timer_stop" => match as_caller(engine, |e| e.timer_stop())? {
             Some(entry) => item(entry, &names(engine)?),
             None => Ok(json!({ "stopped": null })),
         },
         _ => {
             let id = id(args)?;
-            let entry = hers(engine, |e| e.entry_continue(FRANZISKA, id))?;
+            let entry = as_caller(engine, |e| e.entry_continue(maker(), id))?;
             item(entry, &names(engine)?)
         }
     }
@@ -306,9 +319,9 @@ fn entry(engine: &Engine, name: &str, args: &Value) -> Outcome {
             let end = time_of(&args["end"])?;
             let project = project_field(engine, args)?.flatten();
             let description = args["description"].as_str().unwrap_or_default().to_string();
-            hers(engine, |e| {
+            as_caller(engine, |e| {
                 e.entry_add(
-                    FRANZISKA,
+                    maker(),
                     start,
                     end,
                     project,
@@ -331,7 +344,7 @@ fn entry(engine: &Engine, name: &str, args: &Value) -> Outcome {
                 project_id: project_field(engine, args)?,
                 tags: args["tags"].is_array().then(|| words(args, "tags")),
             };
-            hers(engine, |e| e.entry_update(id, &patch))?
+            as_caller(engine, |e| e.entry_update(id, &patch))?
         }
         _ => {
             let start = time_of(&args["start"])?;
@@ -347,9 +360,9 @@ fn entry(engine: &Engine, name: &str, args: &Value) -> Outcome {
                     Fail::not_found("There is no such suggestion. Read suggestions again.")
                 })?;
             let description = args["description"].as_str().unwrap_or_default().to_string();
-            hers(engine, |e| {
+            as_caller(engine, |e| {
                 e.entry_add(
-                    FRANZISKA,
+                    maker(),
                     found.start_ts,
                     found.end_ts,
                     Some(found.project_id),
@@ -366,7 +379,7 @@ fn organise(engine: &Engine, name: &str, args: &Value) -> Outcome {
     match name {
         "project_create" => {
             let title = text(args, "name")?;
-            value(hers(engine, |e| {
+            value(as_caller(engine, |e| {
                 e.project_create(title, optional(args, "color"))
             })?)
         }
@@ -377,12 +390,12 @@ fn organise(engine: &Engine, name: &str, args: &Value) -> Outcome {
                 color: optional(args, "color").map(str::to_string),
                 archived: args["archived"].as_bool(),
             };
-            value(hers(engine, |e| e.project_update(id, &patch))?)
+            value(as_caller(engine, |e| e.project_update(id, &patch))?)
         }
         "tag_rename" => {
             let id = id(args)?;
             let title = text(args, "name")?;
-            value(hers(engine, |e| e.tag_rename(id, title))?)
+            value(as_caller(engine, |e| e.tag_rename(id, title))?)
         }
         "rule_create" => {
             let project_id = project(engine, &args["project"])?;
@@ -402,7 +415,9 @@ fn organise(engine: &Engine, name: &str, args: &Value) -> Outcome {
                     .unwrap_or_else(|| first.map_or(0, |p| p.saturating_sub(1))),
                 enabled: args["enabled"].as_bool().unwrap_or(true),
             };
-            value(hers(engine, |e| e.rule_create(FRANZISKA, &rule, from_ts))?)
+            value(as_caller(engine, |e| {
+                e.rule_create(maker(), &rule, from_ts)
+            })?)
         }
         "rule_update" => {
             let id = id(args)?;
@@ -416,7 +431,7 @@ fn organise(engine: &Engine, name: &str, args: &Value) -> Outcome {
                     .then(|| rule_start(&args["from"]))
                     .transpose()?,
             };
-            value(hers(engine, |e| e.rule_update(id, &patch))?)
+            value(as_caller(engine, |e| e.rule_update(id, &patch))?)
         }
         _ => {
             let assignment = NewAssignment {
@@ -427,8 +442,8 @@ fn organise(engine: &Engine, name: &str, args: &Value) -> Outcome {
                 project_id: project(engine, &args["project"])?,
                 source: String::new(),
             };
-            value(hers(engine, |e| {
-                e.assignment_create(FRANZISKA, assignment)
+            value(as_caller(engine, |e| {
+                e.assignment_create(maker(), assignment)
             })?)
         }
     }
@@ -472,7 +487,7 @@ pub(super) fn run(engine: &Engine, call: ActionArgs) -> Outcome {
         "delete_screenshot" => delete_screenshot(engine, &args),
         "countdown" => {
             let action: CountdownAction = parse(args)?;
-            let status = hers(engine, |e| e.countdown_action(action))?;
+            let status = as_caller(engine, |e| e.countdown_action(action))?;
             Ok(json!({ "countdowns": value(status.countdowns)? }))
         }
         "recorder" => recorder(engine, &args),
@@ -489,7 +504,7 @@ pub(super) fn run(engine: &Engine, call: ActionArgs) -> Outcome {
         }
         "import_csv" => {
             let path = absolute(&args)?;
-            value(hers(engine, |e| e.import_csv(FRANZISKA, &path))?)
+            value(as_caller(engine, |e| e.import_csv(maker(), &path))?)
         }
         "resolve_away" => {
             let discard = args["discard"]
@@ -499,7 +514,7 @@ pub(super) fn run(engine: &Engine, call: ActionArgs) -> Outcome {
             let from_ts = status["away"]["from_ts"]
                 .as_i64()
                 .ok_or_else(|| Fail::not_found("No time away waits for an answer."))?;
-            value(hers(engine, |e| e.resolve_away(from_ts, discard))?)
+            value(as_caller(engine, |e| e.resolve_away(from_ts, discard))?)
         }
         other => Err(Fail::not_found(format!("There is no action {other}."))),
     }

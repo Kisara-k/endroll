@@ -152,7 +152,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
             </p>
           )}
           <h3>{r.text}</h3>
-          {r.origin === "franziska" && <p className="muted">From Franziska</p>}
+          {r.origin !== "user" && <p className="muted">From {r.origin.slice("agent:".length) || "an agent"}</p>}
         </div>
         <span className="badge assistant-state" role="status">
           {STATE_LABELS[r.state]}

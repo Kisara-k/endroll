@@ -223,7 +223,7 @@ fn autosave_extends_the_newest_row() {
         .journal
         .record(NewChange {
             request: None,
-            origin: Origin::Franziska,
+            origin: Origin::Agent(AgentName::new("codex")),
             target: a.clone(),
             before: some("3"),
             after: some("4"),
@@ -741,4 +741,47 @@ fn many_are_recorded_together_and_texts_are_read() {
     ]);
     assert!(bad.is_err());
     assert!(bed.contents(&note("c.md")).is_empty());
+}
+
+#[test]
+fn origins_name_the_agent_and_older_rows_still_say_who() {
+    let bed = Bed::new();
+    let a = Target::new("note", "a.md");
+    bed.edit(None, &a, Some("x"), None);
+    for (stored, origin) in [
+        ("franziska", Origin::Agent(AgentName::new("Franziska"))),
+        ("agent", Origin::Agent(AgentName::default())),
+        ("agent:codex", Origin::Agent(AgentName::new("codex"))),
+        ("app_ai", Origin::AppAi),
+        ("user", Origin::User),
+    ] {
+        bed.sql(&format!("UPDATE changes SET origin = '{stored}'"));
+        let rows = bed.journal.list(Filter::default()).unwrap();
+        assert_eq!(rows[0].origin, origin);
+    }
+}
+
+#[test]
+fn a_renamed_setting_keeps_its_history() {
+    let bed = Bed::new();
+    let old = Target::new("setting", "old_name");
+    let all = Target::new("setting", "all");
+    bed.edit(None, &old, Some("true"), None);
+    bed.edit(
+        None,
+        &all,
+        Some(r#"{"old_name":true,"text":"old_name"}"#),
+        None,
+    );
+    for _ in 0..2 {
+        bed.journal
+            .rename_setting("setting", "old_name", "new_name")
+            .unwrap();
+    }
+    let rows = bed.journal.list(Filter::default()).unwrap();
+    assert_eq!(rows[1].target.id, "new_name");
+    assert_eq!(
+        bed.journal.texts(rows[0].id).unwrap().1.as_deref(),
+        Some(r#"{"new_name":true,"text":"old_name"}"#)
+    );
 }

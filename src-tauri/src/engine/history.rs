@@ -65,7 +65,6 @@ pub enum WhoKind {
     You,
     Tray,
     AppAi,
-    Franziska,
     Agent,
 }
 
@@ -172,7 +171,7 @@ fn history_error(e: end_time::history::Error) -> Error {
 /// The text without the name its actor was written with.
 fn strip_actor(text: &str, origin: Origin, undo: bool) -> (&str, Option<&str>) {
     match origin {
-        Origin::Agent | Origin::Franziska if !undo => match text.split_once(": ") {
+        Origin::Agent(_) if !undo => match text.split_once(": ") {
             Some((name, rest)) => (rest, Some(name)),
             None => (text, None),
         },
@@ -200,8 +199,14 @@ fn who(origin: Origin, label: &str) -> Who {
         Origin::User if depth == 0 && name == Some("tray") => (WhoKind::Tray, ""),
         Origin::User => (WhoKind::You, ""),
         Origin::AppAi => (WhoKind::AppAi, ""),
-        Origin::Franziska => (WhoKind::Franziska, ""),
-        Origin::Agent => (WhoKind::Agent, name.unwrap_or("An agent")),
+        // Changes from before the origin held the name have it in their label only.
+        Origin::Agent(agent) => (
+            WhoKind::Agent,
+            match agent.as_str() {
+                "" => name.unwrap_or("An agent"),
+                given => given,
+            },
+        ),
     };
     Who {
         kind,
@@ -473,7 +478,7 @@ fn refuse_busy(journal: &Journal, requests: &HashSet<RequestId>) -> end_time::Re
 
 impl Engine {
     /// Run `f` with its changes made by `actor`, inside `request` when given: how the Assistant
-    /// and the connection for Franziska call the engine's methods. `f` runs on this thread.
+    /// and the connection for agents call the engine's methods. `f` runs on this thread.
     pub fn acting<T>(
         &self,
         actor: Actor,
@@ -909,18 +914,18 @@ mod tests {
     #[test]
     fn history_only_the_window_changes_the_privacy_switches_and_access() {
         let t = engine();
-        let franziska = || Actor::new(Origin::Franziska, "Franziska");
+        let agent = || Actor::agent("Helper");
         let mut settings = t.engine.settings().unwrap();
         settings.agent_window_titles = true;
         let refused = t
             .engine
-            .acting(franziska(), None, |e| e.save_settings(settings.clone()))
+            .acting(agent(), None, |e| e.save_settings(settings.clone()))
             .unwrap_err();
         assert_eq!(refused, "Only you can change that, in Endroll's window.");
         assert!(!t.engine.settings().unwrap().agent_window_titles);
         assert!(
             t.engine
-                .acting(franziska(), None, |e| e.set_franziska_access(false))
+                .acting(agent(), None, |e| e.set_franziska_access(false))
                 .is_err()
         );
         assert!(page(&t).is_empty());
@@ -928,12 +933,12 @@ mod tests {
         t.engine.save_settings(settings).unwrap();
         t.engine.set_franziska_access(false).unwrap();
         let access = change(&page(&t)[0]).clone();
-        assert_eq!(access.text, "Changed access for Franziska: off");
+        assert_eq!(access.text, "Changed access for connected agents: off");
         let titles = change(&page(&t)[1]).id;
         for id in [access.id, titles] {
             let refused = t
                 .engine
-                .acting(franziska(), None, |e| e.history_undo(&[id]))
+                .acting(agent(), None, |e| e.history_undo(&[id]))
                 .unwrap_err();
             assert!(refused.contains("Only you"), "{refused}");
         }
@@ -942,14 +947,14 @@ mod tests {
         assert_eq!(t.engine.franziska_access(), Ok(true));
         assert!(!t.engine.settings().unwrap().agent_window_titles);
 
-        // Other settings are hers to change, and recorded as hers.
+        // Other settings are the agent's to change, and recorded as its own.
         let mut settings = t.engine.settings().unwrap();
         settings.quality = 50;
         t.engine
-            .acting(franziska(), None, |e| e.save_settings(settings))
+            .acting(agent(), None, |e| e.save_settings(settings))
             .unwrap();
         let newest = change(&page(&t)[0]).clone();
-        assert_eq!(newest.who.kind, WhoKind::Franziska);
+        assert_eq!(newest.who.name, "Helper");
         assert_eq!(newest.text, "Changed image quality to 50");
     }
 
@@ -968,7 +973,7 @@ mod tests {
         };
         tray.timer_start(&timer, 1_000).unwrap();
         tray.timer_stop(end_time::USER, 2_000).unwrap();
-        let cli = other(&t, Origin::Agent, "claude");
+        let cli = other(&t, Actor::agent("claude").origin, "claude");
         cli.project_create("Scratch", None, 3_000).unwrap();
 
         let items = page(&t);
@@ -1180,7 +1185,7 @@ mod tests {
         assert!(t.engine.projects(true).is_ok());
         assert!(t.engine.timer_stop().unwrap().is_none());
         assert!(noted(&t).is_empty(), "reading announces nothing");
-        let actor = Actor::new(Origin::Franziska, "Franziska");
+        let actor = Actor::agent("Helper");
         t.engine
             .acting(actor, None, |e| e.project_create("Sound", None))
             .unwrap();
@@ -1195,7 +1200,7 @@ mod tests {
             "Stopped the timer on A"
         );
         assert_eq!(
-            plain("claude: Deleted tag x", Origin::Agent, None),
+            plain("claude: Deleted tag x", Actor::agent("claude").origin, None),
             "Deleted the tag x"
         );
         assert_eq!(

@@ -51,7 +51,8 @@ export interface Planned {
 export interface RequestView {
   id: number;
   text: string;
-  origin: "user" | "franziska";
+  /** The user, or a connected agent by the name it gave; `agent` when it gave none. */
+  origin: "user" | "agent" | `agent:${string}`;
   options: Options;
   follows: number | null;
   state: RequestState;

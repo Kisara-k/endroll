@@ -1,13 +1,16 @@
-//! `settings` and `history` for Franziska. The privacy switches and her own access are refused
-//! (R53), lowering how long things are kept waits for the owner, and no undo of hers writes any
+//! `settings` and `history` for a connected agent. The privacy switches and its own access are refused
+//! (R53), lowering how long things are kept waits for the owner, and no undo of its own writes any
 //! of these.
 
+use agent_kit::AgentName;
+use agent_kit::connect::caller;
 use agent_kit::connect::protocol::{HistoryArgs, SettingInfo, SettingsArgs};
 use end_core::Settings;
+use end_time::Actor;
 use end_time::history::{Filter, Target as Record};
 use serde_json::{Map, Value, json};
 
-use super::actions::{hers, time_db};
+use super::actions::{as_caller, time_db};
 use super::approval::SET_SETTING;
 use super::functions::{Fail, Outcome, needs_approval, request_number, value};
 use super::read::page;
@@ -43,7 +46,9 @@ fn description(key: &str) -> &str {
         "max_storage_mb" => "Most space the screenshots take, in MB; 0 means no limit.",
         "activity_retention_days" => "Activity older than this many days is deleted; 0 keeps it.",
         "excluded_apps" => "Applications that are never captured or named.",
-        "agent_window_titles" => "Whether other agents may read window titles.",
+        "agent_window_titles" => {
+            "Whether agents using the command-line program may read window titles."
+        }
         "ai_window_titles" => "Whether Endroll's own AI may receive window titles.",
         "track_activity" => "Whether activity periods are recorded.",
         "idle_after_s" => "Seconds without input that end an activity period.",
@@ -182,11 +187,13 @@ fn lowers(before: &Value, after: &Value) -> bool {
     after != 0 && (before == 0 || after < before)
 }
 
-/// Apply one key of the settings file as hers. Also what an approved lowering does.
-pub(super) fn apply(engine: &Engine, key: &str, given: Value) -> Outcome {
+/// Apply one key of the settings file as `agent`. Also what an approved lowering does.
+pub(super) fn apply(engine: &Engine, agent: AgentName, key: &str, given: Value) -> Outcome {
     let before = fields(&engine.settings()?)?.get(key).cloned();
     let settings = changed(engine, key, given)?;
-    let saved = hers(engine, |e| e.save_settings(settings))?;
+    let saved = engine.acting(Actor::agent(agent.as_str()), None, |e| {
+        e.save_settings(settings)
+    })?;
     let after = fields(&saved)?.get(key).cloned();
     let change_id = if before == after {
         None
@@ -222,7 +229,7 @@ async fn set(engine: &Engine, key: &str, given: Value) -> Outcome {
             .as_bool()
             .ok_or_else(|| Fail::invalid("Give true or false."))?;
         let before = engine.autostart();
-        hers(engine, |e| e.set_autostart(on))?;
+        as_caller(engine, |e| e.set_autostart(on))?;
         let change_id = if before == on {
             None
         } else {
@@ -235,12 +242,13 @@ async fn set(engine: &Engine, key: &str, given: Value) -> Outcome {
         let after = fields(&changed(engine, key, given.clone())?)?[key].clone();
         if lowers(&before, &after) {
             let question = format!(
-                "Franziska asks to change {} from {before} to {after} (0 keeps everything). \
+                "{} asks to change {} from {before} to {after} (0 keeps everything). \
                  What is older or larger is deleted and cannot be brought back.",
+                caller(),
                 key.replace('_', " ")
             );
             let request = engine.hold_for_approval(
-                format!("Franziska: change {}", key.replace('_', " ")),
+                format!("{}: change {}", caller(), key.replace('_', " ")),
                 SET_SETTING,
                 json!({ "key": key, "value": after }),
                 question,
@@ -249,7 +257,7 @@ async fn set(engine: &Engine, key: &str, given: Value) -> Outcome {
             return Ok(needs_approval(request));
         }
     }
-    apply(engine, key, given)
+    apply(engine, caller(), key, given)
 }
 
 pub(super) async fn settings(engine: &Engine, args: SettingsArgs) -> Outcome {
@@ -351,7 +359,7 @@ pub(super) fn history_list(
     Ok(out)
 }
 
-/// Refused when an undo of these changes would write a setting that is not hers to write.
+/// Refused when an undo of these changes would write a setting that is not its own to write.
 fn guard_undo(engine: &Engine, changes: &[i64], request: Option<i64>) -> Outcome<()> {
     let db = time_db(engine)?;
     let rows = db
@@ -434,7 +442,7 @@ pub(super) async fn history(engine: &Engine, args: HistoryArgs) -> Outcome {
             let id = needed(args.request_id.as_deref(), "request_id")?;
             let request = journal_request(engine, &id)?;
             guard_undo(engine, &[], Some(request))?;
-            return outcome(hers(engine, |e| e.history_undo_request(request))?);
+            return outcome(as_caller(engine, |e| e.history_undo_request(request))?);
         }
         other => {
             return Err(Fail::invalid(format!("history has no operation {other}.")));
@@ -444,5 +452,5 @@ pub(super) async fn history(engine: &Engine, args: HistoryArgs) -> Outcome {
         return Err(Fail::invalid("Give the changes in \"ids\"."));
     }
     guard_undo(engine, &ids, None)?;
-    outcome(hers(engine, |e| e.history_undo(&ids))?)
+    outcome(as_caller(engine, |e| e.history_undo(&ids))?)
 }

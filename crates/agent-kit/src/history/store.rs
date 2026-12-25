@@ -70,24 +70,6 @@ pub(super) fn open(conn: &Connection) -> Result<()> {
     conn.execute_batch(SCHEMA).db()
 }
 
-pub(super) fn origin_name(origin: Origin) -> &'static str {
-    match origin {
-        Origin::User => "user",
-        Origin::AppAi => "app_ai",
-        Origin::Franziska => "franziska",
-        Origin::Agent => "agent",
-    }
-}
-
-pub(super) fn origin_of(name: &str) -> Origin {
-    match name {
-        "app_ai" => Origin::AppAi,
-        "franziska" => Origin::Franziska,
-        "agent" => Origin::Agent,
-        _ => Origin::User,
-    }
-}
-
 /// A change without its texts.
 #[derive(Debug, Clone)]
 pub(super) struct Meta {
@@ -115,7 +97,7 @@ impl Meta {
             id: row.get(0)?,
             request: row.get(1)?,
             at: row.get(2)?,
-            origin: origin_of(&row.get::<_, String>(3)?),
+            origin: row.get::<_, String>(3)?.into(),
             kind: row.get(4)?,
             target: row.get(5)?,
             label: row.get(6)?,
@@ -215,7 +197,7 @@ pub(super) fn insert(conn: &Connection, c: Insert) -> Result<i64> {
         ),
         params![
             c.request,
-            origin_name(c.origin),
+            String::from(c.origin),
             c.kind,
             c.target,
             c.before,

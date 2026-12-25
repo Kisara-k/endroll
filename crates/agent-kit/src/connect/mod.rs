@@ -1,4 +1,4 @@
-//! Connect: the MCP server an app offers and the client Franziska uses.
+//! Connect: the MCP server an app offers and the client another program uses to call it.
 //! Contract: `docs/INTERFACES.md` section 4. Public items here are frozen; bodies are the connect worker's.
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use tokio::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{ToolDef, ToolHost, ToolResult};
+use crate::{AgentName, ToolDef, ToolHost, ToolResult};
 
 mod client;
 pub mod protocol;
@@ -193,6 +193,16 @@ pub async fn serve_tools(handler: Arc<dyn ToolHost>) -> Result<ServerHandle> {
     })
 }
 
+tokio::task_local! {
+    static CALLER: AgentName;
+}
+
+/// Which program made the call a `ToolHost` is answering, by the name it connected with. Known in
+/// the task that runs `ToolHost::call`; work it hands to another task or thread is given the name.
+pub fn caller() -> AgentName {
+    CALLER.try_with(|name| *name).unwrap_or_default()
+}
+
 /// Serving ends with `stop` or when the handle is dropped. Only `stop` clears the registration.
 pub struct ServerHandle {
     server: server::Running,
@@ -229,12 +239,13 @@ pub struct AppClient {
 }
 
 impl AppClient {
-    pub async fn connect(r: &Registration) -> Result<Self> {
+    /// `agent` is the name of the program that calls, as the app's history shows it.
+    pub async fn connect(r: &Registration, agent: &str) -> Result<Self> {
         let (Some(port), Some(token)) = (r.port, r.token.as_deref()) else {
             return Err(Error::Disconnected);
         };
         Ok(Self {
-            service: client::connect(port, token).await?,
+            service: client::connect(port, token, AgentName::new(agent)).await?,
         })
     }
     pub async fn tools(&self) -> Result<Vec<ToolDef>> {

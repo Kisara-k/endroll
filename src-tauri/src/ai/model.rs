@@ -491,10 +491,7 @@ mod tests {
         }
         async fn call(&self, name: &str, _args: Value) -> ToolResult {
             self.0.lock().unwrap().push(name.to_string());
-            ToolResult {
-                content: "done".into(),
-                is_error: false,
-            }
+            ToolResult::ok("done")
         }
     }
 

@@ -26,11 +26,14 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use super::{Error, Result};
-use crate::ToolHost;
+use super::{CALLER, Error, Result};
+use crate::{AgentName, ToolHost};
 
 /// Requests up to 4 MB; larger ones get 413.
 pub(super) const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
+
+/// The name the calling program gives itself, on every request.
+pub(super) const AGENT_HEADER: &str = "x-agent-name";
 
 pub(super) struct Running {
     pub port: u16,
@@ -166,16 +169,29 @@ impl ServerHandler for Tools {
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> std::result::Result<CallToolResponse, ErrorData> {
         let host = self.0.clone();
         let args = Value::Object(request.arguments.unwrap_or_default());
+        let agent = context
+            .extensions
+            .get::<axum::http::request::Parts>()
+            .and_then(|parts| parts.headers.get(AGENT_HEADER))
+            .map(|name| AgentName::new(&String::from_utf8_lossy(name.as_bytes())))
+            .unwrap_or_default();
         // Its own task: a client that goes away never stops a tool halfway.
-        let call = tokio::spawn(async move { host.call(&request.name, args).await });
+        let call =
+            tokio::spawn(CALLER.scope(agent, async move { host.call(&request.name, args).await }));
         let result = call
             .await
             .map_err(|_| ErrorData::internal_error("The tool stopped unexpectedly.", None))?;
-        let content = vec![ContentBlock::text(result.content)];
+        let mut content = vec![ContentBlock::text(result.content)];
+        content.extend(
+            result
+                .images
+                .into_iter()
+                .map(|i| ContentBlock::image(i.data, i.mime_type)),
+        );
         Ok(if result.is_error {
             CallToolResult::error(content)
         } else {

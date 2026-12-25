@@ -9,10 +9,22 @@ pub struct ToolDef {
     pub schema: serde_json::Value,
 }
 
+/// A picture for the model.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Image {
+    /// For example `image/png`.
+    pub mime_type: String,
+    /// Base64.
+    pub data: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ToolResult {
     pub content: String,
     pub is_error: bool,
+    /// Follow the text, in this order. The model needs to be one that sees pictures.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<Image>,
 }
 
 impl ToolResult {
@@ -20,12 +32,17 @@ impl ToolResult {
         Self {
             content: content.into(),
             is_error: false,
+            images: Vec::new(),
         }
+    }
+    pub fn with_images(self, images: Vec<Image>) -> Self {
+        Self { images, ..self }
     }
     pub fn error(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
             is_error: true,
+            images: Vec::new(),
         }
     }
 }

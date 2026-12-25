@@ -283,7 +283,6 @@ mod tests {
     use crate::engine::{Engine, Pipe};
     use end_core::ipc::CountdownPhase;
     use end_time::Actor;
-    use end_time::history::Origin;
     use std::sync::{Arc, Mutex};
 
     /// A recorder stand-in that keeps countdowns as the real one does: ids are never reused,
@@ -446,7 +445,7 @@ mod tests {
     #[test]
     fn history_countdown_says_who_and_needs_the_recorder_to_undo() {
         let t = Fake::new();
-        let actor = Actor::new(Origin::Franziska, "Franziska");
+        let actor = Actor::agent("Helper");
         t.engine
             .acting(actor, None, |e| e.countdown_action(add("Tea", 60_000)))
             .unwrap();
@@ -456,8 +455,8 @@ mod tests {
             .time(|db| Ok(db.journal().unwrap().list(Default::default()).unwrap()))
             .unwrap()
             .remove(0);
-        assert_eq!(row.origin, Origin::Franziska);
-        assert_eq!(row.label, "Franziska: Added the countdown Tea");
+        assert_eq!(row.origin, Actor::agent("Helper").origin);
+        assert_eq!(row.label, "Helper: Added the countdown Tea");
 
         t.recorder.lock().unwrap().stopped = true;
         let refused = t.engine.history_undo(&[change]).unwrap_err();

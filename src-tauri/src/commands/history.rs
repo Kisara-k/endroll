@@ -18,7 +18,7 @@ pub fn history_request(engine: State<Engine>, id: i64) -> Result<Vec<ChangeView>
     engine.history_request(id)
 }
 
-// An undo may put back whether Franziska may use Endroll, so the connection follows it.
+// An undo may put back whether a connected agent may use Endroll, so the connection follows it.
 
 #[tauri::command]
 pub async fn history_undo(

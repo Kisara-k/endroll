@@ -1,9 +1,10 @@
 //! The nine functions. Nothing here calls a model: what needs one becomes a request to Endroll's
-//! Assistant, and what Franziska sends is only the text of such a request or the argument of one
+//! Assistant, and what a connected agent sends is only the text of such a request or the argument of one
 //! of the direct operations.
 
 use std::time::Duration;
 
+use agent_kit::connect::caller;
 use agent_kit::connect::protocol::{
     self, ActionArgs, HistoryArgs, OpenArgs, ProgressArgs, ReadArgs, RequestArgs, SettingsArgs,
     WorkflowArgs,
@@ -230,9 +231,9 @@ impl Functions {
     fn submit(&self, handover: Handover) -> Outcome {
         let view = self.engine.request_submit(NewRequest {
             text: handover.text,
-            // Always given: without it the engine would take her wording for the owner's.
+            // Always given: without it the engine would take its wording for the owner's.
             user_words: Some(handover.user_words),
-            origin: Requester::Franziska,
+            origin: Requester::Agent(caller()),
             options: Options {
                 check_first: handover.review == Some(protocol::Review::Ask),
                 preset: handover.preset,
@@ -287,7 +288,7 @@ impl Functions {
         let days: SortInput = parse(args.input)?;
         let view = self
             .engine
-            .sort_submit(&days.from, &days.to, Requester::Franziska)?;
+            .sort_submit(&days.from, &days.to, Requester::Agent(caller()))?;
         value(protocol::Accepted {
             request_id: view.id.to_string(),
         })

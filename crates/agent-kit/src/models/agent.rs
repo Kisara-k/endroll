@@ -466,6 +466,7 @@ async fn run_http(
             }
             break Stop::Done;
         }
+        let mut images = Vec::new();
         for call in &turn.calls {
             if let Some(stop) = halted() {
                 break 'steps stop;
@@ -486,6 +487,10 @@ async fn run_http(
                 Err(_) => ToolResult::error("The arguments were not a JSON object."),
             };
             messages.push(http.tool_message(call, &result));
+            images.extend(result.images);
+        }
+        if !images.is_empty() {
+            messages.push(http.image_message(&images));
         }
     };
     Ok(RunOutcome {

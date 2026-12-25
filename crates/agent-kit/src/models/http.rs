@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{Error, Result, Usage, ollama, openrouter};
-use crate::{ToolDef, ToolResult};
+use crate::{Image, ToolDef, ToolResult};
 
 pub(super) struct TurnRequest<'a> {
     pub model: &'a str,
@@ -83,6 +83,27 @@ impl Http {
             }
             Http::Ollama(_) => {
                 json!({"role": "tool", "tool_name": call.name, "content": content})
+            }
+        }
+    }
+}
+
+impl Http {
+    /// Tool messages hold only text with these two, so pictures follow as a message of their own.
+    pub fn image_message(&self, images: &[Image]) -> Value {
+        let text = "The pictures from the tool results above, in their order.";
+        match self {
+            Http::OpenRouter(_) => {
+                let mut content = vec![json!({"type": "text", "text": text})];
+                content.extend(images.iter().map(|i| {
+                    let url = format!("data:{};base64,{}", i.mime_type, i.data);
+                    json!({"type": "image_url", "image_url": {"url": url}})
+                }));
+                json!({"role": "user", "content": content})
+            }
+            Http::Ollama(_) => {
+                let data: Vec<&str> = images.iter().map(|i| i.data.as_str()).collect();
+                json!({"role": "user", "content": text, "images": data})
             }
         }
     }

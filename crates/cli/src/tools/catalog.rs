@@ -170,7 +170,7 @@ fn rule_json(r: &Rule, projects: &Projects) -> Value {
 
 pub(super) const RULES_LIST: Tool = Tool {
     name: "rules_list",
-    description: "List the rules that assign recorded activity to projects, in the order they are tried. A rule matches when its pattern is part of the application's name (field \"app\") or of the window title (field \"title\"), ignoring case; the first enabled match decides. A rule with a \"from\" time applies only to activity from then on, and \"source\" says who made it (user, app_ai, franziska or agent). Rules drive activity_summary by project and suggest_entries. Rules on window titles are listed only when the user shares window titles with agents. Example: {}",
+    description: "List the rules that assign recorded activity to projects, in the order they are tried. A rule matches when its pattern is part of the application's name (field \"app\") or of the window title (field \"title\"), ignoring case; the first enabled match decides. A rule with a \"from\" time applies only to activity from then on, and \"source\" says who made it (user, app_ai or agent). Rules drive activity_summary by project and suggest_entries. Rules on window titles are listed only when the user shares window titles with agents. Example: {}",
     read_only: true,
     schema: || schema(vec![], &[]),
     run: rules_list,

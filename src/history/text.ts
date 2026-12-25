@@ -5,7 +5,6 @@ const WHO: Record<Exclude<Who["kind"], "agent">, string> = {
   you: "You",
   tray: "Tray",
   app_ai: "Endroll's AI",
-  franziska: "Franziska",
 };
 
 export const whoLabel = (who: Who) => (who.kind === "agent" ? who.name : WHO[who.kind]);

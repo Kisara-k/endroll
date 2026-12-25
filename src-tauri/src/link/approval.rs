@@ -1,7 +1,9 @@
-//! What Franziska asks for that only the owner may allow. It waits in the queue as a request that
+//! What a connected agent asks for that only the owner may allow. It waits in the queue as a request that
 //! needs approval, so the window shows the question; the owner's yes carries it out here, without
 //! a model. Only the window's approval command reaches [`Engine::approve_direct`].
 
+use agent_kit::AgentName;
+use agent_kit::connect::caller;
 use serde_json::Value;
 
 use super::actions;
@@ -26,7 +28,7 @@ fn is_direct(request: &Request) -> bool {
 }
 
 /// Carries out an approved call. Returns the sentence about it and the history request, if any.
-fn carry_out(engine: &Engine, call: &Call) -> Outcome<(String, Option<i64>)> {
+fn carry_out(engine: &Engine, agent: AgentName, call: &Call) -> Outcome<(String, Option<i64>)> {
     let args = &call.args;
     let number = |v: &Value| v.as_i64().unwrap_or_default();
     Ok(match call.name.as_str() {
@@ -38,7 +40,7 @@ fn carry_out(engine: &Engine, call: &Call) -> Outcome<(String, Option<i64>)> {
                 .map(number)
                 .collect();
             let kind = args["kind"].as_str().unwrap_or_default();
-            let (deleted, history) = actions::delete(engine, kind, &ids)?;
+            let (deleted, history) = actions::delete(engine, agent, kind, &ids)?;
             (format!("Deleted {deleted}."), history)
         }
         DELETE_SCREENSHOT => {
@@ -50,7 +52,7 @@ fn carry_out(engine: &Engine, call: &Call) -> Outcome<(String, Option<i64>)> {
         }
         SET_SETTING => {
             let key = args["key"].as_str().unwrap_or_default();
-            settings::apply(engine, key, args["value"].clone())?;
+            settings::apply(engine, agent, key, args["value"].clone())?;
             ("The setting is changed.".to_string(), None)
         }
         other => return Err(Fail::invalid(format!("Endroll has no call {other}."))),
@@ -73,7 +75,7 @@ impl Engine {
             text,
             // Nothing here is the owner's own words.
             user_words: String::new(),
-            origin: Requester::Franziska,
+            origin: Requester::Agent(caller()),
             options: Default::default(),
             follows: None,
             job: None,
@@ -123,7 +125,7 @@ impl Engine {
             return Ok(None);
         }
         let _work = self.begin_work();
-        let (_, held) = self.request_update(id, |r| {
+        let (view, held) = self.request_update(id, |r| {
             let open = r
                 .open_question()
                 .is_some_and(|q| q.id == question && q.kind == QuestionKind::Approval);
@@ -143,7 +145,12 @@ impl Engine {
             Ok(held)
         })?;
         if let Some(call) = held {
-            let done = carry_out(self, &call);
+            // The owner said yes to what this agent asked, so it stays the agent's change.
+            let agent = match view.origin {
+                Requester::Agent(name) => name,
+                _ => AgentName::default(),
+            };
+            let done = carry_out(self, agent, &call);
             self.request_update(id, |r| {
                 match done {
                     Ok((text, history)) => {

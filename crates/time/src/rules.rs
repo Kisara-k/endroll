@@ -355,18 +355,15 @@ mod tests {
             priority: 0,
             enabled: true,
         };
-        let r = db.rule_create_from(&new, Some(T0), " franziska ").unwrap();
-        assert_eq!((r.from_ts, r.source.as_str()), (Some(T0), "franziska"));
+        let r = db.rule_create_from(&new, Some(T0), " helper ").unwrap();
+        assert_eq!((r.from_ts, r.source.as_str()), (Some(T0), "helper"));
         assert!(db.rule_create_from(&new, None, " ").is_err());
         // A patch without the key leaves it; `null` clears it.
         let leave: RulePatch = serde_json::from_str(r#"{"priority":1}"#).unwrap();
         assert_eq!(db.rule_update(r.id, &leave).unwrap().from_ts, Some(T0));
         let clear: RulePatch = serde_json::from_str(r#"{"from_ts":null}"#).unwrap();
         let cleared = db.rule_update(r.id, &clear).unwrap();
-        assert_eq!(
-            (cleared.from_ts, cleared.source.as_str()),
-            (None, "franziska")
-        );
+        assert_eq!((cleared.from_ts, cleared.source.as_str()), (None, "helper"));
         assert_eq!(db.rules().unwrap(), vec![cleared]);
     }
 

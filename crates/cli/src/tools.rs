@@ -22,7 +22,6 @@ use std::path::PathBuf;
 
 use end_core::settings::Settings;
 use end_core::{ipc, paths};
-use end_time::history::Origin;
 use end_time::{Actor, Entry, MAX_NAME_CHARS, OwnerFilter, Project, TimeDb, USER};
 use serde_json::{Map, Value, json};
 
@@ -524,13 +523,9 @@ pub(crate) fn created_by(ctx: &Ctx, args: &Args) -> Result<String, ToolError> {
     })
 }
 
-/// Who the changes of this program are recorded as: the agent of this name, or Franziska.
+/// Who the changes of this program are recorded as: the agent of this name.
 fn actor(name: &str) -> Actor {
-    if name.eq_ignore_ascii_case("franziska") {
-        Actor::new(Origin::Franziska, "Franziska")
-    } else {
-        Actor::new(Origin::Agent, name)
-    }
+    Actor::agent(name)
 }
 
 /// The owner a writing tool acts for: `user`, or `self` (the explicit agent name).
@@ -726,6 +721,7 @@ pub(crate) fn entry_json(e: &Entry, projects: &Projects, now: i64) -> Value {
 mod tests {
     use super::testkit::{HOUR, Home};
     use super::*;
+    use end_time::history::Origin;
 
     #[test]
     fn the_registry_lists_every_tool_once_with_a_schema() {
@@ -877,7 +873,7 @@ mod tests {
             json!({ "project": "Site", "pattern": "code" }),
         );
         let rows = history(&home);
-        assert!(rows.iter().all(|r| r.origin == Origin::Agent));
+        assert!(rows.iter().all(|r| matches!(r.origin, Origin::Agent(_))));
         let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(
             labels,
@@ -898,7 +894,7 @@ mod tests {
     }
 
     #[test]
-    fn history_the_agent_argument_the_client_and_franziska_say_who() {
+    fn history_the_agent_argument_and_the_client_say_who() {
         let home = Home::new();
         let add = |args: Value| {
             home.call("entry_add", args).unwrap();
@@ -907,14 +903,10 @@ mod tests {
         let named = add(json!({ "owner": "user", "start": "09:00", "end": "10:00",
                                 "agent": "reviewer" }));
         assert_eq!(named.label, "reviewer: Added entry");
-        let franziska = add(json!({ "owner": "user", "start": "10:00", "end": "11:00",
-                                    "agent": "Franziska" }));
-        assert_eq!(franziska.origin, Origin::Franziska);
-        assert_eq!(franziska.label, "Franziska: Added entry");
         let unnamed = add(json!({ "owner": "user", "start": "11:00", "end": "12:00" }));
         assert_eq!(
             (unnamed.origin, unnamed.label.as_str()),
-            (Origin::Agent, "agent: Added entry")
+            (actor("agent").origin, "agent: Added entry")
         );
 
         // A name nobody may use does not stop reading.
