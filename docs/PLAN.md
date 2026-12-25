@@ -35,11 +35,12 @@ here only tracks progress. [ARCHITECTURE.md](ARCHITECTURE.md) describes what is 
 - [x] D1 [P] Sort activity - needs: C1; verify: `cargo test -p endroll-viewer sort_`
 - [x] D2 [P] Connection for Franziska - needs: C1; verify: `cargo test -p endroll-viewer connect_`
 - [ ] E1 Live walk, release build and documents - needs: D1, D2, B3, B4; verify: runtime walks, `pnpm build:all`
-  (built, walked on seeded data and documented on 2026-12-22; what is left is the two items below)
+  (built, walked on seeded data and documented on 2026-12-22; what is left is T12 and T13 below)
 
 ## Waiting: M5
 - [ ] T12 Rest of AC32 - done when: Sort activity is run and its review answered on a real day of recorded activity; verify: by hand in the built viewer, titles allowed
 - [ ] T13 AC33 - done when: Franziska starts Endroll when closed without a window, starts a timer, hands over "fix last week's timesheet" and opens the History view; verify: runtime walk with both applications
+- [ ] T14 Filter what agents get - done when: window titles and screenshots reach agents only filtered, over the viewer's connection (`link`, unfiltered today) and over MCP (no screenshots today), and SPEC R31 and R52 say so; verify: tests of both interfaces
 
 M4 is built and checked. What remains of it needs a person at the machine and is listed below.
 

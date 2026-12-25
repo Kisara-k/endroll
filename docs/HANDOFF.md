@@ -92,8 +92,7 @@ None is accepted by the owner.
 - A preset named for one request does not apply to a sort it starts.
 - Reports calls a section "Activity per project, by rules"; assignments count in it too.
 - The model's words round a timer under a minute to "0 min" beside a figure of some seconds.
-- `AGENTS.md` still says "Agents get no screenshots": true for the command-line program, not for
-  Franziska's connection (R52). Its wording is the owner's to change.
+- What agents get is not filtered yet as `AGENTS.md` requires: [PLAN.md](PLAN.md), T14.
 
 ## Older open questions
 - Activity periods and their titles are kept until a retention is set. Keep forever by default?

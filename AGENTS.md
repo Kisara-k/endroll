@@ -15,7 +15,7 @@ From the repository root.
 ## Rules
 - Requirements only in `docs/SPEC.md`, design in `docs/ARCHITECTURE.md`, visual tokens in `docs/DESIGN.md`; link, don't restate.
 - Key codes never leave the hook callback: only their class is sent on. Hook callbacks do no I/O.
-- The CLI/MCP server gives agents no screenshots, and window titles only through `end_time::redact`. Franziska's connection (viewer, `link`) reads what the owner can see, screenshot files included, while her access switch is on.
+- Agents get window titles and screenshots only filtered.
 - Tests and scripts set `ENDROLL_HOME` or pass a temporary path so they never touch real data; no test calls `open_default`.
 - Meaningful change: follow `docs/DEVELOPMENT.md`. Over 3 substantive files: plan first.
 - Done means the check ran; report command and result, labelled verified, reported, proposed or unknown.
