@@ -1,10 +1,15 @@
 //! The main thread: a hidden window that owns the tray icon and receives session, power and
 //! shutdown notifications.
 //!
-//! One icon. While the shown countdown is running, paused or finished it is the countdown's
-//! indicator, else the recording or paused icon. The same window runs the countdown timer (one
-//! `SetTimer`, armed only while something runs or blinks), the countdown shortcut and the
-//! balloon notifications. Nothing that can block runs while the host lock is held.
+//! One icon. While a focus session runs or is paused it is the session's indicator, else while
+//! the shown countdown is running, paused or finished that countdown's, else the recording or
+//! paused icon. The same window runs the timer (one `SetTimer`, armed only while something will
+//! change), the countdown shortcut and the balloon notifications, and hosts the prompt window.
+//! Nothing that can block runs while the host lock is held.
+
+mod focus;
+
+use std::cell::RefCell;
 
 use std::ptr::{null, null_mut};
 use std::sync::atomic::Ordering;
@@ -15,8 +20,9 @@ use end_core::Settings;
 use end_core::countdown::indicator::{self, Fonts};
 use end_core::countdown::settings::{ClickAction, Hotkey, Preset};
 use end_core::countdown::timer::TimerCommand;
+use end_core::focus::{FocusStatus, Session};
 use end_core::ipc::{Away, CountdownAction, CountdownPhase, CountdownView};
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, SYSTEMTIME, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Power::{
@@ -25,6 +31,7 @@ use windows_sys::Win32::System::Power::{
 use windows_sys::Win32::System::RemoteDesktop::{
     NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
 };
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -49,7 +56,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::countdown::{Announcement, Shown, clock_text, display_name, duration_text, status_text};
+use crate::focus::FocusMsg;
 use crate::log::log;
+use crate::prompt::Prompts;
 use crate::shared::{SUSPEND_ASLEEP, SUSPEND_DISPLAY_OFF, SUSPEND_LOCKED, Shared};
 use crate::timer::TimerInfo;
 use crate::win::wide;
@@ -75,7 +84,7 @@ const ADD_TIME_MS: [u64; 3] = [60_000, 300_000, 600_000];
 enum IconKind {
     Recording,
     Paused,
-    /// The indicator of the shown countdown: straight-alpha RGBA, `size` x `size`.
+    /// The indicator of the session or the shown countdown: straight-alpha RGBA, `size` x `size`.
     Countdown {
         size: u32,
         pixels: Vec<u8>,
@@ -94,6 +103,8 @@ struct TrayState {
     countdown_icon: Option<isize>,
     hotkeys: Vec<(i32, Hotkey)>,
     last_hover: Option<Instant>,
+    /// The planned start the user was told about: schedule and day.
+    told: Option<(i64, u32)>,
 }
 
 struct Tray {
@@ -103,6 +114,8 @@ struct Tray {
     icon_paused: HICON,
     fonts: Fonts,
     state: Mutex<TrayState>,
+    /// The prompt window, made once the tray window exists. Main thread only.
+    prompts: RefCell<Option<Prompts>>,
 }
 
 impl Tray {
@@ -304,6 +317,28 @@ fn tooltip_text(state: &str, shown: Option<&Shown>) -> String {
     fit_units(&format!("{state}\n{}", countdown_text(shown)), TIP_UNITS)
 }
 
+/// The session that runs or is paused.
+fn active(status: &FocusStatus) -> Option<&Session> {
+    let session = &status.current.as_ref()?.session;
+    session.status.is_active().then_some(session)
+}
+
+/// Tooltip with a session: the recording state, the session, then the countdown, whose name gives
+/// way so that its time stays readable.
+fn session_tooltip(state: &str, session: &str, shown: Option<&Shown>) -> String {
+    let head = format!("{state}\n{session}");
+    let Some(shown) = shown else {
+        return fit_units(&head, TIP_UNITS);
+    };
+    let mut shown = shown.clone();
+    loop {
+        let tip = format!("{head}\n{}", status_text(&shown));
+        if tip.encode_utf16().count() <= TIP_UNITS || shown.name.pop().is_none() {
+            return fit_units(&tip, TIP_UNITS);
+        }
+    }
+}
+
 /// First line of the menu: the same two facts on one line.
 fn menu_status_line(state: &str, shown: Option<&Shown>) -> String {
     format!(
@@ -362,6 +397,21 @@ fn away_text(away: &Away) -> (String, String) {
     )
 }
 
+/// The minute of the local day at `ts`, counted from the local time of `now`.
+fn local_minute(ts: i64, now: i64) -> u32 {
+    // SAFETY: the structure is filled by the call.
+    let time = unsafe {
+        let mut time: SYSTEMTIME = std::mem::zeroed();
+        GetLocalTime(&mut time);
+        time
+    };
+    let seconds = u32::from(time.wHour) * 3600 + u32::from(time.wMinute) * 60;
+    let of_day =
+        i64::from(seconds + u32::from(time.wSecond)) * 1000 + i64::from(time.wMilliseconds);
+    // Rounded: the two clocks are read a moment apart.
+    ((of_day + ts - now + 500).rem_euclid(86_400_000) / 60_000) as u32
+}
+
 // ----- menu -----------------------------------------------------------------------------------
 
 /// What a menu item does. Countdown commands act on the countdown that was shown when the menu
@@ -379,6 +429,8 @@ enum MenuAction {
     TimerToggle,
     /// Continue the n-th recent entry offered when the menu was opened.
     Continue(usize),
+    /// About focus sessions and the current prompt.
+    Focus(focus::Choice),
 }
 
 const CONTINUE_BASE: usize = 100;
@@ -396,6 +448,7 @@ impl MenuAction {
             MenuAction::TimerToggle => 4,
             MenuAction::ToggleScreenshots => 5,
             MenuAction::Continue(i) => CONTINUE_BASE + i,
+            MenuAction::Focus(choice) => choice.id(),
             MenuAction::Countdown(TimerCommand::Start) => 10,
             MenuAction::Countdown(TimerCommand::Pause) => 11,
             MenuAction::Countdown(TimerCommand::Resume) => 12,
@@ -435,7 +488,7 @@ impl MenuAction {
             }
             i if (PRESET_BASE..SHOW_BASE).contains(&i) => MenuAction::Preset(i - PRESET_BASE),
             i if i >= SHOW_BASE => MenuAction::Show((i - SHOW_BASE) as u64),
-            _ => return None,
+            i => MenuAction::Focus(focus::Choice::from_id(i)?),
         })
     }
 }
@@ -671,7 +724,20 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
     let timer = db
         .as_ref()
         .and_then(|db| crate::timer::info(db).map_err(|e| log(&e.to_string())).ok());
-    let model = menu_model(&MenuInput {
+    let now = end_core::now_ms();
+    let status = shared.focus_status();
+    let last = db.as_ref().and_then(|db| {
+        db.session_last_settings()
+            .map_err(|e| log(&e.to_string()))
+            .ok()
+            .flatten()
+    });
+    let prompt = tray
+        .prompts
+        .borrow()
+        .as_ref()
+        .and_then(|prompts| prompts.current());
+    let mut model = menu_model(&MenuInput {
         state: state_line(shared),
         shown: shown.as_ref(),
         views: &views,
@@ -679,8 +745,21 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         paused,
         screenshots,
         timer: timer.as_ref(),
-        now_ts: end_core::now_ms(),
+        now_ts: now,
     });
+    let sessions = focus::menu(&focus::MenuInput {
+        status: &status,
+        last: last.as_ref(),
+        prompt: prompt.as_ref(),
+        now,
+        today: end_core::storage::day_of(now),
+        next_minute: status
+            .next
+            .as_ref()
+            .map_or(0, |next| local_minute(next.start_ts, now)),
+    });
+    // Below the status line and its separator.
+    model.splice(2..2, sessions);
     // SAFETY: the menu is created, shown and destroyed here; strings outlive the calls.
     let chosen = unsafe {
         let menu = realize(&model);
@@ -712,6 +791,23 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         MenuAction::Exit => {
             // SAFETY: destroying our own window ends the message loop and the recorder.
             unsafe { DestroyWindow(hwnd) };
+        }
+        MenuAction::Focus(focus::Choice::Answer(i)) => {
+            if let Some((model, _)) = &prompt
+                && let Some(button) = model.buttons.get(i)
+                && let Ok(mut prompts) = tray.prompts.try_borrow_mut()
+                && let Some(prompts) = prompts.as_mut()
+            {
+                prompts.choose(model.id, button.id);
+            }
+        }
+        MenuAction::Focus(choice) => {
+            if let Some((session, change)) = focus::change(choice, &status, last.as_ref())
+                && let Err(message) = crate::focus::call(shared, session, None, change)
+            {
+                log(&message);
+                balloon(hwnd, "Endroll", &fit_units(&message, 255), true);
+            }
         }
         MenuAction::Countdown(command) => {
             if let Some(shown) = shown {
@@ -826,6 +922,23 @@ fn desired_icon(tray: &Tray, settings: &Settings) -> (IconKind, String) {
         let host = shared.host();
         (host.shown(), host.indicator_input(style.blink_finished))
     };
+    let status = shared.focus_status();
+    let session = active(&status);
+    let now = end_core::now_ms();
+    let tip = match session {
+        Some(session) => session_tooltip(
+            state_line(shared),
+            &focus::session_text(session, now),
+            shown.as_ref(),
+        ),
+        None => tooltip_text(state_line(shared), shown.as_ref()),
+    };
+    if let Some(session) = session {
+        let size = small_icon_size();
+        let (style, input) = focus::indicator(style, session, now);
+        let pixels = indicator::render(&style, &input, size, &tray.fonts);
+        return (IconKind::Countdown { size, pixels }, tip);
+    }
     let kind = match (&shown, input) {
         (Some(shown), Some(input)) if shown.phase != CountdownPhase::Idle => {
             let size = small_icon_size();
@@ -837,7 +950,7 @@ fn desired_icon(tray: &Tray, settings: &Settings) -> (IconKind, String) {
         _ if shared.is_recording() => IconKind::Recording,
         _ => IconKind::Paused,
     };
-    (kind, tooltip_text(state_line(shared), shown.as_ref()))
+    (kind, tip)
 }
 
 /// Add the icon (`add`) or bring it up to date. Nothing is sent when neither the pixels nor
@@ -935,15 +1048,45 @@ fn flush_notices(hwnd: HWND, tray: &Tray, settings: &Settings) {
         let (title, text) = away_text(&away);
         balloon(hwnd, &title, &text, true);
     }
+    let status = shared.focus_status();
+    let told = tray.state().told;
+    if let Some(next) = &status.next
+        && let focus::Notice::Tell(text) = focus::notice(
+            Some(next),
+            settings.focus_notice_min,
+            end_core::now_ms(),
+            told,
+        )
+        && balloon(hwnd, "Focus session soon", &fit_units(&text, 255), false)
+    {
+        tray.state().told = Some((next.schedule_id, next.day));
+    }
 }
 
 fn arm_timer(hwnd: HWND, tray: &Tray, settings: &Settings, asleep: bool, hidden: bool) {
     let delay = if asleep {
         None
     } else {
-        tray.shared
+        let status = tray.shared.focus_status();
+        let session = active(&status);
+        let style = &settings.countdown.indicator;
+        let size = small_icon_size();
+        let now = end_core::now_ms();
+        // Behind a session's icon only the countdowns' ends matter.
+        let countdown = tray
+            .shared
             .host()
-            .next_wake_ms(&settings.countdown.indicator, small_icon_size(), hidden)
+            .next_wake_ms(style, size, hidden || session.is_some());
+        let icon = session
+            .filter(|_| !hidden)
+            .and_then(|s| focus::icon_wake_ms(style, s, now, size));
+        let told = tray.state().told;
+        let notice = match focus::notice(status.next.as_ref(), settings.focus_notice_min, now, told)
+        {
+            focus::Notice::In(ms) => Some(ms),
+            _ => None,
+        };
+        [countdown, icon, notice].into_iter().flatten().min()
     };
     // SAFETY: plain timer calls on our own window.
     unsafe {
@@ -954,6 +1097,18 @@ fn arm_timer(hwnd: HWND, tray: &Tray, settings: &Settings, asleep: bool, hidden:
             None => {
                 KillTimer(hwnd, TIMER_WAKE);
             }
+        }
+    }
+}
+
+/// Hand the prompt window what was asked of it.
+fn take_asks(tray: &Tray) {
+    // Busy means this is a message of the prompt's own call: the outer one goes on.
+    if let Ok(mut prompts) = tray.prompts.try_borrow_mut()
+        && let Some(prompts) = prompts.as_mut()
+    {
+        for ask in tray.shared.take_asks() {
+            prompts.handle(ask);
         }
     }
 }
@@ -980,6 +1135,7 @@ fn refresh(hwnd: HWND, tray: &Tray) {
         sync_icon(hwnd, tray, &settings, false);
     }
     flush_notices(hwnd, tray, &settings);
+    take_asks(tray);
     arm_timer(hwnd, tray, &settings, asleep, hidden);
 }
 
@@ -1109,6 +1265,7 @@ unsafe extern "system" fn wnd_proc(
             0
         }
         WM_TIMECHANGE => {
+            shared.send_focus(FocusMsg::ClockChanged);
             // The wall clock was set: the saved end times are wall-clock times, so write them
             // again, and look whether a countdown has ended.
             shared.save_countdowns();
@@ -1178,6 +1335,9 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_DESTROY => {
             release_hotkeys(hwnd, tray);
+            if let Ok(mut prompts) = tray.prompts.try_borrow_mut() {
+                prompts.take();
+            }
             // SAFETY: removing our own icon and timer, unregistering what `run` registered;
             // ends the message loop.
             unsafe {
@@ -1232,6 +1392,7 @@ pub fn run(shared: Arc<Shared>) {
             icon_paused: make_icon(false),
             fonts: end_core::countdown::fonts::load(),
             state: Mutex::new(TrayState::default()),
+            prompts: RefCell::new(None),
         }));
         // A top-level window that is never shown: unlike a message-only window it receives
         // broadcasts (TaskbarCreated, display and session changes).
@@ -1267,6 +1428,13 @@ pub fn run(shared: Arc<Shared>) {
             DEVICE_NOTIFY_WINDOW_HANDLE,
         );
         if let Some(TrayCell(tray)) = TRAY.get() {
+            let answers = shared.clone();
+            *tray.prompts.borrow_mut() = Some(Prompts::new(
+                hwnd,
+                Box::new(move |answer| {
+                    answers.send_focus(FocusMsg::Answer(answer));
+                }),
+            ));
             sync_icon(hwnd, tray, &shared.settings(), true);
             // Registers the shortcut, announces what ended while the recorder was off and arms
             // the timer.
@@ -1388,6 +1556,50 @@ mod tests {
             Some(&shown("Focus", CountdownPhase::Paused, 60_000)),
         );
         assert_eq!(line, "Status: recording  |  Focus: paused, 1:00 left");
+    }
+
+    #[test]
+    fn tray_tooltip_names_the_session_and_the_countdown() {
+        let session = "Session: 24:00 left";
+        let countdown = shown("Focus", CountdownPhase::Running, 754_000);
+        assert_eq!(
+            session_tooltip("Endroll: recording", session, Some(&countdown)),
+            "Endroll: recording\nSession: 24:00 left\nFocus: 12:34 left"
+        );
+        assert_eq!(
+            session_tooltip("Endroll: recording", session, None),
+            "Endroll: recording\nSession: 24:00 left"
+        );
+        // The longest of each: the time of the countdown still shows.
+        let state = state_text(false, true, 0);
+        let long = shown(&"\u{1F345}".repeat(40), CountdownPhase::Paused, 359_999_000);
+        let tip = session_tooltip(state, "Session: paused, 10:00:00 left", Some(&long));
+        assert!(tip.encode_utf16().count() <= TIP_UNITS, "{tip}");
+        assert!(tip.ends_with("left"), "{tip}");
+        assert!(!tip.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn tray_icon_shows_only_a_session_that_runs_or_is_paused() {
+        use end_core::focus::{CurrentSession, SessionStatus};
+        let mut session = focus::tests::session(Some(60_000), 0);
+        let status = |session: Session| FocusStatus {
+            current: Some(CurrentSession {
+                left_ms: None,
+                focused_ms: 0,
+                session,
+                project: None,
+                list: None,
+                break_due_ts: None,
+            }),
+            ..FocusStatus::default()
+        };
+        assert!(active(&status(session.clone())).is_some());
+        session.status = SessionStatus::Paused;
+        assert!(active(&status(session.clone())).is_some());
+        session.status = SessionStatus::Completed;
+        assert!(active(&status(session)).is_none());
+        assert!(active(&FocusStatus::default()).is_none());
     }
 
     #[test]
