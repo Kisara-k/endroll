@@ -85,3 +85,9 @@ pub fn site(host: &str) -> Subject {
         name: host.trim().to_lowercase(),
     }
 }
+
+/// Name of the native-messaging host, in the registration and in the extension.
+pub const HOST_NAME: &str = "com.endroll.browser";
+
+/// Id of the extension, fixed by the `key` in its manifest.
+pub const EXTENSION_ID: &str = "kkabmcenklbigkgkhkjblggjopgafpea";

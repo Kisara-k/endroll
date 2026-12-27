@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Endroll",
+  "description": "Tells Endroll which website is in front and keeps listed websites away during a focus session.",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA21HgMuO9jNuUkpB19PF9prinD+9YgLxrLdOamgroftnogsuupsNA2O5ZqUaPf3I1jSV/yPXGXeJyl2e2LaH3lCmt4lI5bCrbFk8UiLFNImEJQHQ8lKJPOgLBN51We0BfIkZYAjCR0h25flkPlbCeEwLNkzK0PouWVC5W6+thfIWVk64UWpo0NfZh/44PuSfY0bbld9vqr9KZd1UwUs4xqnMmxBPvMP4oqqBiYggsbn6Zbslb0JFOLHah//4bRNZbxiMj+kkTuEeLtNS4rajMNkr+v6ePd1+jpJEsLlfxK+amNNoRqN0LUXkAx1EMzPu/h2coPdJlPYcPhxRFeN/3/wIDAQAB",
+  "minimum_chrome_version": "120",
+  "permissions": ["declarativeNetRequest", "tabs", "nativeMessaging", "alarms", "storage"],
+  "incognito": "not_allowed",
+  "background": { "service_worker": "background.js", "type": "module" }
+}
