@@ -14,8 +14,13 @@ mod activity;
 mod catalog;
 mod countdown;
 mod entries;
+mod focus;
+mod lists;
+mod review;
+mod schedules;
 #[cfg(test)]
 pub(crate) mod testkit;
+mod todos;
 
 use std::fmt;
 use std::path::PathBuf;
@@ -73,7 +78,7 @@ pub struct Tool {
 
 /// Every tool, in the order they are listed.
 pub fn registry() -> &'static [Tool] {
-    static TOOLS: [Tool; 23] = [
+    static TOOLS: [Tool; 48] = [
         entries::STATUS,
         entries::TIMER_START,
         entries::TIMER_STOP,
@@ -97,6 +102,31 @@ pub fn registry() -> &'static [Tool] {
         countdown::COUNTDOWN_ADD,
         countdown::COUNTDOWN_CONTROL,
         countdown::COUNTDOWN_REMOVE,
+        focus::FOCUS,
+        focus::FOCUS_SESSIONS,
+        focus::FOCUS_START,
+        focus::FOCUS_CONTROL,
+        focus::FOCUS_EDIT,
+        focus::FOCUS_GOAL,
+        schedules::FOCUS_SCHEDULES,
+        schedules::SCHEDULE_CREATE,
+        schedules::SCHEDULE_UPDATE,
+        schedules::SCHEDULE_DELETE,
+        schedules::SCHEDULE_SKIP,
+        lists::BLOCK_LISTS,
+        lists::BLOCK_LIST_CREATE,
+        lists::BLOCK_LIST_UPDATE,
+        lists::BLOCK_LIST_DELETE,
+        todos::TODOS,
+        todos::TODO_CREATE,
+        todos::TODO_UPDATE,
+        todos::TODO_DELETE,
+        review::TIME_GOALS,
+        review::TIME_GOAL_CREATE,
+        review::TIME_GOAL_UPDATE,
+        review::TIME_GOAL_DELETE,
+        review::DAY_REVIEW,
+        review::FIGURES,
     ];
     &TOOLS
 }
@@ -752,6 +782,31 @@ mod tests {
                 "countdown_add",
                 "countdown_control",
                 "countdown_remove",
+                "focus",
+                "focus_sessions",
+                "focus_start",
+                "focus_control",
+                "focus_edit",
+                "focus_goal",
+                "focus_schedules",
+                "schedule_create",
+                "schedule_update",
+                "schedule_delete",
+                "schedule_skip",
+                "block_lists",
+                "block_list_create",
+                "block_list_update",
+                "block_list_delete",
+                "todos",
+                "todo_create",
+                "todo_update",
+                "todo_delete",
+                "time_goals",
+                "time_goal_create",
+                "time_goal_update",
+                "time_goal_delete",
+                "day_review",
+                "figures",
             ]
         );
         for t in registry() {
@@ -771,7 +826,7 @@ mod tests {
             assert!(t.description.contains("Example"), "{}", t.name);
         }
         let described = describe();
-        assert_eq!(described["tools"].as_array().unwrap().len(), 23);
+        assert_eq!(described["tools"].as_array().unwrap().len(), 48);
         assert!(described["tools"][0]["input_schema"]["properties"].is_object());
     }
 

@@ -5,23 +5,26 @@
 use std::collections::BTreeMap;
 
 use end_time::{
-    ActivityGroup, EXCLUDED_APP, Exclusions, SuggestOptions, USER, redact, redact_suggestions,
-    redact_totals,
+    ActivityGroup, EXCLUDED_APP, Exclusions, Span, SuggestOptions, TimeDb, USER, redact,
+    redact_suggestions, redact_totals,
 };
 use serde_json::{Map, Value, json};
 
 use super::{
-    Args, Ctx, Projects, Tool, ToolResult, agent_prop, fail, int_arg, integer, keep_last,
-    limit_arg, limit_prop, owner_arg, put_duration, put_time, range_arg, range_json, range_props,
-    schema, str_arg, text,
+    Args, Ctx, Projects, Tool, ToolError, ToolResult, agent_prop, fail, int_arg, integer,
+    keep_last, limit_arg, limit_prop, owner_arg, put_duration, put_time, range_arg, range_json,
+    range_props, schema, str_arg, text,
 };
 use crate::timefmt::Range;
 
 const TITLES_OFF: &str = "Window titles are not shared with agents, so the time is grouped by application instead of by window. The user can turn that on in Endroll's settings.";
+const SITES_OFF: &str = "Websites count as window titles, which are not shared with agents, so the time is grouped by application instead of by website. The user can turn that on in Endroll's settings.";
+/// The group of periods that name no website.
+const NO_WEBSITE: &str = "(no website)";
 
 pub(super) const ACTIVITY_SUMMARY: Tool = Tool {
     name: "activity_summary",
-    description: "Sum up recorded computer activity for a range: how long each application (group_by \"app\", the default), each window (\"window\": application plus title) or each project the rules assign (\"project\") was in front, longest first. This is what the recorder observed, whether or not time was logged; for logged time use report. Window titles are included only when the user shares them with agents; otherwise \"window\" is answered per application, with a note. Applications the user excluded appear as one unnamed \"(excluded)\" total. Arguments: range or from/to (default today), group_by, limit. Example: {\"range\": \"yesterday\", \"group_by\": \"project\"}",
+    description: "Sum up recorded computer activity for a range: how long each application (group_by \"app\", the default), each window (\"window\": application plus title), each website (\"site\": host name; time outside a website is one \"(no website)\" group) or each project the rules assign (\"project\") was in front, longest first. This is what the recorder observed, whether or not time was logged; for logged time use report. Window titles and websites are included only when the user shares window titles with agents; otherwise \"window\" and \"site\" are answered per application, with a note. \"break\" is the part of the total in projects that are breaks, \"passive\" the part of the rest without input (a video, a call). Applications the user excluded appear as one unnamed \"(excluded)\" total. Arguments: range or from/to (default today), group_by, limit. Example: {\"range\": \"yesterday\", \"group_by\": \"project\"}",
     read_only: true,
     schema: || {
         let mut props = range_props();
@@ -29,8 +32,8 @@ pub(super) const ACTIVITY_SUMMARY: Tool = Tool {
             "group_by",
             json!({
                 "type": "string",
-                "enum": ["app", "window", "project"],
-                "description": "\"app\" (default), \"window\" (application and window title) or \"project\" (as the rules assign).",
+                "enum": ["app", "window", "site", "project"],
+                "description": "\"app\" (default), \"window\" (application and window title), \"site\" (website) or \"project\" (as the rules assign).",
             }),
         ));
         props.push(limit_prop("groups (the longest are kept)"));
@@ -39,24 +42,29 @@ pub(super) const ACTIVITY_SUMMARY: Tool = Tool {
     run: activity_summary,
 };
 
-/// Time per project as the sorter decides, longest first.
+/// The periods of a range, each redacted by itself but with titles kept.
 ///
 /// Each period is redacted on its own (merging periods would move the start that assignments and
 /// rule start times look at) before it is sorted, so the time of an application that is
 /// excluded now counts under no project, like the unnamed periods the recorder writes itself.
 /// Titles stay in for the matching whatever the title switch says: the result names only
 /// projects, and without the titles the user's own title rules would silently stop counting.
-fn project_totals(
-    ctx: &Ctx,
-    range: Range,
-    excluded: &Exclusions,
-) -> Result<Vec<(Option<i64>, i64)>, super::ToolError> {
-    let db = ctx.db()?;
-    let sorter = db.sorter()?;
-    let spans = db
+fn own_periods(db: &TimeDb, range: Range, excluded: &Exclusions) -> Result<Vec<Span>, ToolError> {
+    Ok(db
         .spans_between(range.from, range.to)?
         .into_iter()
-        .flat_map(|s| redact(vec![s], true, excluded));
+        .flat_map(|s| redact(vec![s], true, excluded))
+        .collect())
+}
+
+/// Time per project as the sorter decides, longest first.
+fn project_totals(
+    db: &TimeDb,
+    range: Range,
+    excluded: &Exclusions,
+) -> Result<Vec<(Option<i64>, i64)>, ToolError> {
+    let sorter = db.sorter()?;
+    let spans = own_periods(db, range, excluded)?;
     let mut sums: BTreeMap<Option<i64>, i64> = BTreeMap::new();
     for s in spans {
         let (start, end) = (s.start_ts.max(range.from), s.end_ts.min(range.to));
@@ -68,6 +76,31 @@ fn project_totals(
     let mut totals: Vec<(Option<i64>, i64)> = sums.into_iter().collect();
     totals.sort_by_key(|t| std::cmp::Reverse(t.1));
     Ok(totals)
+}
+
+/// Time in projects that are breaks, and of the rest the time without input.
+fn break_and_passive(
+    db: &TimeDb,
+    range: Range,
+    excluded: &Exclusions,
+) -> Result<(i64, i64), ToolError> {
+    let sorter = db.sorter()?;
+    let breaks: Vec<i64> = db
+        .projects(true)?
+        .into_iter()
+        .filter(|p| p.is_break)
+        .map(|p| p.id)
+        .collect();
+    let (mut in_breaks, mut passive) = (0, 0);
+    for s in own_periods(db, range, excluded)? {
+        let ms = (s.end_ts.min(range.to) - s.start_ts.max(range.from)).max(0);
+        if sorter.project_of(&s).is_some_and(|p| breaks.contains(&p)) {
+            in_breaks += ms;
+        } else if s.passive {
+            passive += ms;
+        }
+    }
+    Ok((in_breaks, passive))
 }
 
 fn activity_summary(ctx: &Ctx, args: &Args) -> ToolResult {
@@ -88,10 +121,15 @@ fn activity_summary(ctx: &Ctx, args: &Args) -> ToolResult {
             note = Some(TITLES_OFF);
             "app"
         }
+        "site" if titles => "site",
+        "site" => {
+            note = Some(SITES_OFF);
+            "app"
+        }
         "project" => "project",
         other => {
             return fail(format!(
-                "\"group_by\" must be \"app\", \"window\" or \"project\", not \"{other}\""
+                "\"group_by\" must be \"app\", \"window\", \"site\" or \"project\", not \"{other}\""
             ));
         }
     };
@@ -100,7 +138,7 @@ fn activity_summary(ctx: &Ctx, args: &Args) -> ToolResult {
     let mut total_ms = 0;
     if group == "project" {
         let projects = Projects::load(&ctx.db()?)?;
-        for (project_id, ms) in project_totals(ctx, range, &excluded)? {
+        for (project_id, ms) in project_totals(&ctx.db()?, range, &excluded)? {
             total_ms += ms;
             let mut item = Map::new();
             item.insert("project".into(), projects.name(project_id));
@@ -109,10 +147,10 @@ fn activity_summary(ctx: &Ctx, args: &Args) -> ToolResult {
             items.push(Value::Object(item));
         }
     } else {
-        let by = if group == "window" {
-            ActivityGroup::Title
-        } else {
-            ActivityGroup::App
+        let by = match group {
+            "window" => ActivityGroup::Title,
+            "site" => ActivityGroup::Site,
+            _ => ActivityGroup::App,
         };
         let totals = ctx
             .db()?
@@ -120,8 +158,17 @@ fn activity_summary(ctx: &Ctx, args: &Args) -> ToolResult {
         for t in redact_totals(totals, titles, &excluded) {
             total_ms += t.ms;
             let mut item = Map::new();
-            item.insert("app".into(), json!(t.app));
-            item.insert("app_name".into(), json!(t.app_name));
+            if group == "site" {
+                let site = match t.site.as_str() {
+                    _ if t.app == EXCLUDED_APP => EXCLUDED_APP,
+                    "" => NO_WEBSITE,
+                    site => site,
+                };
+                item.insert("site".into(), json!(site));
+            } else {
+                item.insert("app".into(), json!(t.app));
+                item.insert("app_name".into(), json!(t.app_name));
+            }
             if group == "window" {
                 // The label of a window total is its title; an unnamed total has none.
                 let title = if t.app == EXCLUDED_APP {
@@ -142,6 +189,9 @@ fn activity_summary(ctx: &Ctx, args: &Args) -> ToolResult {
     let mut out = range_json(range);
     out.insert("group_by".into(), json!(group));
     put_duration(&mut out, "total", total_ms);
+    let (in_breaks, passive) = break_and_passive(&ctx.db()?, range, &excluded)?;
+    put_duration(&mut out, "break", in_breaks);
+    put_duration(&mut out, "passive", passive);
     out.insert("count".into(), json!(count));
     out.insert("truncated".into(), json!(truncated));
     out.insert("items".into(), json!(items));
@@ -157,7 +207,7 @@ const DEFAULT_MIN_MS: i64 = 60_000;
 
 pub(super) const ACTIVITY_TIMELINE: Tool = Tool {
     name: "activity_timeline",
-    description: "List the recorded activity periods of a range in order: which application was in front from when to when. Use it to reconstruct what happened in a stretch of time, for example before proposing entries. Short periods are left out (min_ms, default one minute). Window titles are included only when the user shares them with agents; applications the user excluded appear as unnamed \"(excluded)\" periods. Gaps are time away from the computer. Arguments: range or from/to (default today), min_ms, limit. Example: {\"from\": \"2026-12-10T09:00\", \"to\": \"2026-12-10T12:00\", \"min_ms\": 300000}",
+    description: "List the recorded activity periods of a range in order: which application was in front from when to when. Use it to reconstruct what happened in a stretch of time, for example before proposing entries. Short periods are left out (min_ms, default one minute). Window titles, and the website of browser periods, are included only when the user shares window titles with agents; applications the user excluded appear as unnamed \"(excluded)\" periods. Gaps are time away from the computer. Arguments: range or from/to (default today), min_ms, limit. Example: {\"from\": \"2026-12-10T09:00\", \"to\": \"2026-12-10T12:00\", \"min_ms\": 300000}",
     read_only: true,
     schema: || {
         let mut props = range_props();
@@ -198,6 +248,8 @@ fn activity_timeline(ctx: &Ctx, args: &Args) -> ToolResult {
             p.insert("app_name".into(), json!(s.app_name));
             if titles {
                 p.insert("title".into(), json!(s.title));
+                let site = (!s.site.is_empty()).then_some(&s.site);
+                p.insert("site".into(), json!(site));
             }
             Some(Value::Object(p))
         })

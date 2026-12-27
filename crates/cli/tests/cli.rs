@@ -247,7 +247,7 @@ fn the_registry_and_the_help_are_printed() {
     assert_eq!(outcome.code, 0);
     let listed = outcome.json();
     let tools = listed["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 23);
+    assert_eq!(tools.len(), 48);
     for tool in tools {
         assert!(tool["name"].is_string());
         assert!(tool["description"].as_str().unwrap().len() > 40);
@@ -536,7 +536,7 @@ fn an_mcp_session_lists_the_tools_and_runs_them() {
 
     let listed = session.request(2, "tools/list", json!({}));
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 23);
+    assert_eq!(tools.len(), 48);
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     for name in [
         "status",
@@ -551,6 +551,10 @@ fn an_mcp_session_lists_the_tools_and_runs_them() {
         "countdown_add",
         "countdown_control",
         "countdown_remove",
+        "focus",
+        "focus_start",
+        "todos",
+        "day_review",
     ] {
         assert!(names.contains(&name), "{name}");
     }
