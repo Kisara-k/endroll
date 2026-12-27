@@ -1,0 +1,90 @@
+/* The Focus view. */
+@layer app {
+.focus-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "now side" "past side"; align-items: start; gap: var(--ui-space-lg); }
+.focus-now, .focus-side, .focus-history { display: flex; flex-direction: column; gap: var(--ui-space-lg); min-width: 0; }
+.focus-now { grid-area: now; }
+.focus-side { grid-area: side; }
+.focus-history { grid-area: past; }
+
+.focus-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-sm); min-width: 0; }
+.focus-grow { flex: 1 1 24ch; min-width: 0; }
+.focus-sub { color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-normal); }
+.focus-facts { display: flex; flex-wrap: wrap; gap: 0 var(--ui-space-lg); min-width: 0; color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-normal); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.focus-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ui-weight-semibold); }
+.focus-form { gap: var(--ui-space-lg); padding: var(--ui-space-xl); }
+.focus-form .project-select, .focus-current .project-select { align-self: flex-start; }
+.focus-form .field > .combobox, .dialog .field > .combobox { align-self: flex-start; max-width: 100%; }
+.focus-actions { padding-top: var(--ui-space-2xs); }
+.focus-main { min-width: 112px; }
+.focus-own { width: calc(14ch * var(--ui-text-room)); }
+.focus-number { width: calc(104px * var(--ui-text-room)); }
+
+.focus-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-sm); padding: var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-lg); border-radius: var(--app-inner-radius); background: var(--app-selected); box-shadow: inset 0 0 0 var(--ui-border-width) var(--app-selected-line); }
+.focus-notice > .focus-grow { overflow-wrap: anywhere; }
+.focus-notice strong { white-space: normal; }
+
+/* The current session */
+.focus-current { gap: var(--ui-space-lg); padding: var(--ui-space-xl); }
+.focus-state { font-weight: var(--ui-weight-semibold); color: var(--t-accent-text); }
+.focus-state[data-status='paused'] { color: var(--ui-warning); }
+.focus-list { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.focus-time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ui-space-lg); }
+.focus-clock { font-size: calc(1.6 * var(--app-text-clock)); font-weight: var(--ui-weight-semibold); line-height: var(--ui-line-height-tight); }
+.focus-current[data-status='paused'] .focus-clock { color: var(--t-text-2); }
+.focus-progress { display: block; flex: none; height: 4px; overflow: hidden; border-radius: var(--app-bar-radius); background: var(--app-bar-track); }
+.focus-progress span { display: block; height: 100%; background: var(--t-accent); }
+.focus-current[data-status='paused'] .focus-progress span { background: var(--ui-warning); }
+.focus-end { margin-left: auto; }
+.focus-why { min-width: 0; color: var(--t-text-2); font-size: var(--ui-text-sm); overflow-wrap: anywhere; }
+
+/* Text edited in place: a field only while the pointer or the focus is on it */
+.input.focus-inline:not(:hover, :focus) { background: transparent; border-color: transparent; }
+.input.focus-inline { flex: 1; width: 100%; text-overflow: ellipsis; }
+.input.focus-intention { flex: none; height: calc(var(--ui-control-height) + var(--ui-space-sm)); margin-inline: calc(-1 * var(--ui-space-md)); width: calc(100% + 2 * var(--ui-space-md)); font-size: var(--ui-text-xl); font-weight: var(--ui-weight-semibold); }
+
+.focus-goals { display: flex; flex-direction: column; gap: var(--ui-space-2xs); color: var(--t-text); font-weight: var(--ui-weight-normal); }
+.focus-goals ul { display: grid; gap: var(--ui-space-3xs); }
+.focus-goal { display: flex; align-items: center; gap: var(--ui-space-xs); min-width: 0; }
+.focus-goal[data-done] .focus-inline { color: var(--t-text-2); text-decoration: line-through; }
+.focus-goals .combobox { width: calc(18ch * var(--ui-text-room)); }
+
+/* Planned */
+.focus-list-rows { display: grid; }
+.focus-planned { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ui-space-2xs) var(--ui-space-md); padding: var(--ui-space-sm) 0; }
+.focus-planned + .focus-planned { border-top: var(--ui-line); }
+.focus-planned-text { display: flex; flex: 1 1 22ch; flex-direction: column; min-width: 0; }
+.focus-planned[data-off] .focus-name { color: var(--t-text-2); }
+.focus-planned-actions { display: flex; align-items: center; gap: var(--ui-space-2xs); }
+.focus-skipped { color: var(--ui-warning); }
+.focus-days { display: flex; flex-wrap: wrap; gap: var(--ui-space-2xs); }
+
+/* Past sessions */
+.focus-past { container-type: inline-size; }
+.focus-day h4 { display: flex; justify-content: space-between; gap: var(--ui-space-md); margin: 0; padding: var(--ui-space-xs) 0; font: var(--ui-title-group); color: var(--t-text-2); }
+.focus-day-total { font-weight: var(--ui-weight-normal); }
+.focus-session { border-top: var(--ui-line); }
+.focus-session-head { display: flex; align-items: center; gap: var(--ui-space-sm); width: 100%; min-height: var(--app-history-row-height); padding: var(--ui-space-2xs) var(--ui-space-2xs); border: 0; border-radius: var(--ui-row-radius); background: transparent; text-align: left; cursor: pointer; }
+.focus-session-head:hover, .focus-session[data-open] > .focus-session-head { background: var(--t-raised-hover); }
+.focus-session-head > svg { flex: none; color: var(--t-text-2); }
+.focus-session-time { flex: none; color: var(--t-text-2); white-space: nowrap; }
+.focus-session-what { display: flex; flex: 1; align-items: center; gap: var(--ui-space-md); min-width: 0; }
+.focus-session-what > .focus-name { font-weight: var(--ui-weight-normal); }
+.focus-session-project { display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--ui-space-xs); max-width: 40%; color: var(--t-text-2); font-size: var(--ui-text-sm); white-space: nowrap; }
+.focus-session-project > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.focus-session-goals { flex: none; color: var(--t-text-2); font-size: var(--ui-text-sm); white-space: nowrap; }
+.focus-session-length { flex: none; min-width: 8ch; text-align: right; white-space: nowrap; }
+.focus-detail { display: flex; flex-direction: column; gap: var(--ui-space-md); padding: var(--ui-space-md) var(--ui-space-sm) var(--ui-space-lg) calc(var(--ui-space-2xl) + var(--ui-space-2xs)); }
+.focus-detail .project-select, .focus-delete { align-self: flex-start; }
+.focus-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(17ch * var(--ui-text-room)), 1fr)); gap: var(--ui-space-sm) var(--ui-space-lg); }
+.focus-figures dt { color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.focus-figures dd { font-weight: var(--ui-weight-semibold); font-variant-numeric: tabular-nums; }
+.focus-older { align-self: flex-start; }
+/* A narrow list leaves the goal count to the details. */
+@container (max-width: 520px) {
+  .focus-session-goals, .focus-session-project { display: none; }
+}
+
+@media (max-width: 1000px) {
+  .focus-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "now" "side" "past"; }
+}
+}
