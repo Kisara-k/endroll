@@ -117,7 +117,31 @@ pub(crate) fn stop_running(
     get(conn, id)
 }
 
-fn running_id(conn: &Connection, owner: &str) -> Result<Option<i64>> {
+/// End the running entry of this focus session, if it has one, at `at` (or at its start).
+pub(crate) fn stop_of_session(
+    conn: &Connection,
+    changes: &mut Changes,
+    session: i64,
+    at: i64,
+) -> Result<()> {
+    if let Some(id) = running_of_session(conn, session)? {
+        changes.touch(conn, Kind::Entry, id)?;
+        conn.prepare_cached(
+            "UPDATE entries SET end_ts = MAX(?2, start_ts), updated_ts = ?2 WHERE id = ?1",
+        )?
+        .execute(params![id, at])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn running_of_session(conn: &Connection, session: i64) -> Result<Option<i64>> {
+    Ok(conn
+        .prepare_cached("SELECT id FROM entries WHERE session_id = ?1 AND end_ts IS NULL")?
+        .query_row(params![session], |r| r.get(0))
+        .optional()?)
+}
+
+pub(crate) fn running_id(conn: &Connection, owner: &str) -> Result<Option<i64>> {
     Ok(conn
         .prepare_cached("SELECT id FROM entries WHERE owner = ?1 AND end_ts IS NULL")?
         .query_row(params![owner], |r| r.get(0))
@@ -229,6 +253,49 @@ impl TimeDb {
                 },
             )?;
             Ok(Some((ended, next)))
+        })
+    }
+
+    /// Cut time away, `[from_ts, to_ts)`, out of an entry that has ended meanwhile, as that of a
+    /// finished focus session: it ends at `from_ts`, and what it had after `to_ts` stays as an
+    /// entry of its own. No timer is started. Returns the trimmed entry; `None`, changing
+    /// nothing, when the absence does not begin inside the entry.
+    pub fn cut_ended(
+        &self,
+        entry_id: i64,
+        from_ts: i64,
+        to_ts: i64,
+        now: i64,
+    ) -> Result<Option<Entry>> {
+        if to_ts < from_ts {
+            return invalid("the time cut out cannot end before it starts");
+        }
+        self.journaled(|c, changes| {
+            let e = get(c, entry_id)?.ok_or(Error::NotFound)?;
+            let Some(end) = e.end_ts else {
+                return invalid("that entry is still running");
+            };
+            if e.start_ts >= from_ts || end <= from_ts {
+                return Ok(None);
+            }
+            changes.title("Cut time away from the timer");
+            changes.touch(c, Kind::Entry, entry_id)?;
+            c.prepare_cached("UPDATE entries SET end_ts = ?2, updated_ts = ?3 WHERE id = ?1")?
+                .execute(params![entry_id, from_ts, now])?;
+            if end > to_ts {
+                insert(
+                    c,
+                    changes,
+                    &Entry {
+                        id: 0,
+                        start_ts: to_ts,
+                        created_ts: now,
+                        updated_ts: now,
+                        ..e
+                    },
+                )?;
+            }
+            get(c, entry_id)
         })
     }
 
@@ -964,6 +1031,37 @@ mod tests {
         assert!(db.recent_distinct(USER, 0).unwrap().is_empty());
         assert_eq!(db.recent_distinct("codex", 5).unwrap().len(), 1);
         assert!(db.recent_distinct("nobody", 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn focus_time_away_is_cut_out_of_an_entry_that_has_ended() {
+        let (_d, db) = open();
+        let e = entry(&db, T0, T0 + HOUR, USER, None);
+        // The absence begins outside the entry: nothing changes.
+        for from in [T0, T0 + HOUR] {
+            assert_eq!(db.cut_ended(e.id, from, from + MIN, T0).unwrap(), None);
+        }
+        let cut = db
+            .cut_ended(e.id, T0 + 30 * MIN, T0 + 2 * HOUR, T0 + 2 * HOUR)
+            .unwrap()
+            .unwrap();
+        assert_eq!(cut.end_ts, Some(T0 + 30 * MIN));
+        assert!(db.running().unwrap().is_empty());
+        // What came after the return stays.
+        db.cut_ended(e.id, T0 + 10 * MIN, T0 + 20 * MIN, T0)
+            .unwrap();
+        let all = db
+            .entries_between(T0, T0 + HOUR, &OwnerFilter::All)
+            .unwrap();
+        assert_eq!(
+            all.iter()
+                .map(|e| (e.start_ts, e.end_ts))
+                .collect::<Vec<_>>(),
+            vec![
+                (T0, Some(T0 + 10 * MIN)),
+                (T0 + 20 * MIN, Some(T0 + 30 * MIN))
+            ]
+        );
     }
 
     #[test]
