@@ -451,7 +451,7 @@ fn every_setting_goes_into_a_preset_and_reaches_a_synced_app() {
     let all = json!({
         "mode": "dark", "contrast": "more", "animations": "off", "transparency": "on", "accent": "#ff0000",
         "surface": "#00ff00", "radius": 1, "field_corners": 2, "button_corners": 3, "panel_border": 4,
-        "field_border": 5, "button_border": 6,
+        "field_border": 5, "button_border": 6, "density": "compact", "font": "Verdana", "text_size": 110, "zoom": 90,
     });
     assert!(SETTING_KEYS.iter().all(|k| all.get(k).is_some()));
     set(&a, all.clone());

@@ -4,7 +4,7 @@
 //! matches exactly one block whatever the source order. More contrast (setting or media query) always
 //! implies solid surfaces.
 
-use crate::model::{Look, Modes, Values, number, text};
+use crate::model::{Look, Modes, SYSTEM_FONT, Values, number, text};
 use crate::resolve::{Level, Material, Mode, Variant, resolve};
 
 const FORCED: &str = "(forced-colors: active)";
@@ -28,7 +28,7 @@ fn edge(share: i64) -> String {
     }
 }
 
-/// Corners, borders and motion. A linked value is written as a reference to the one it follows.
+/// Corners, borders, density, text and motion. A linked value is written as a reference to the one it follows.
 /// More contrast (setting or system) always restores the full field border, since that border
 /// carries the 3:1 control boundary.
 fn shape(values: &Values) -> String {
@@ -52,7 +52,15 @@ fn shape(values: &Values) -> String {
         format!("  --t-outline: {};", edge(number(values, "panel_border").unwrap_or_default())),
         format!("  --t-field-border-color: {field_border};"),
         format!("  --t-button-border-color: {};", border("button_border", "--t-field-border-color")),
+        format!(
+            "  --t-compact: {}; --t-text-scale: {};",
+            u8::from(text(values, "density") == "compact"),
+            number(values, "text_size").unwrap_or(100) as f64 / 100.0
+        ),
     ];
+    if text(values, "font") != SYSTEM_FONT {
+        lines.push(format!("  --t-font: \"{}\";", text(values, "font")));
+    }
     match text(values, "animations") {
         "on" => lines.push("  --t-motion: 1;".into()),
         "off" => lines.push("  --t-motion: 0;".into()),

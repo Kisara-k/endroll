@@ -38,13 +38,15 @@
     --ui-on-danger-fill: #fff;
 
     /* Masters: one value that moves a whole group ------------------------------------------------ */
-    --ui-text-scale: 1; /* every text size */
-    --ui-space-unit: 2px; /* every spacing step */
+    --ui-text-scale: var(--t-text-scale, 1); /* every text size: the Text size setting */
+    --ui-compact: var(--t-compact, 0); /* the Density setting: 1 is compact. A size that shrinks is calc(<comfortable> - <less> * var(--ui-compact)) */
+    --ui-space-unit: calc(2px - 0.5px * var(--ui-compact)); /* every spacing step */
     --ui-motion-scale: var(--t-motion, 1); /* every movement; 0 turns them all off. --t-motion is the app's Animations setting */
     --ui-border-width: 1px;
 
     /* Type --------------------------------------------------------------------------------------- */
-    --ui-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --ui-font: var(--t-font, "Segoe UI Variable Text"), "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif; /* first the Font setting */
+    --ui-font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace; /* code, paths, terminals */
     --ui-text-2xs: calc(10.5px * var(--ui-text-scale)); /* mini badge */
     --ui-text-xs: calc(11px * var(--ui-text-scale)); /* group headings, badges, chart axes */
     --ui-text-sm: calc(12px * var(--ui-text-scale)); /* labels, hints, table headers, tooltips */
@@ -68,17 +70,22 @@
     --ui-label-transform: uppercase; /* table headers, group headings, figure labels */
     --ui-label-tracking: 0.02em;
     --ui-label-tracking-wide: 0.04em;
+    /* Titles by what they head, for `font:`. Not by h1 to h6, which say how a page is structured. */
+    --ui-title-page: var(--ui-weight-semibold) var(--ui-text-4xl)/var(--ui-line-height-title) var(--ui-font); /* a page or its main item */
+    --ui-title-section: var(--ui-weight-semibold) var(--ui-text-xl)/var(--ui-line-height-heading) var(--ui-font); /* a dialog, a part of a page */
+    --ui-title-card: var(--ui-weight-semibold) var(--ui-text-md)/var(--ui-line-height) var(--ui-font); /* a panel or card */
+    --ui-title-group: var(--ui-weight-semibold) var(--ui-text-xs)/var(--ui-line-height) var(--ui-font); /* a group in a card: .subhead */
 
-    /* Spacing: gaps, padding and margins ---------------------------------------------------------- */
-    --ui-space-3xs: var(--ui-space-unit); /* 2px */
-    --ui-space-2xs: calc(2 * var(--ui-space-unit)); /* 4px */
-    --ui-space-xs: calc(3 * var(--ui-space-unit)); /* 6px */
-    --ui-space-sm: calc(4 * var(--ui-space-unit)); /* 8px */
-    --ui-space-md: calc(5 * var(--ui-space-unit)); /* 10px */
-    --ui-space-lg: calc(6 * var(--ui-space-unit)); /* 12px */
-    --ui-space-xl: calc(8 * var(--ui-space-unit)); /* 16px */
-    --ui-space-2xl: calc(12 * var(--ui-space-unit)); /* 24px */
-    --ui-space-3xl: calc(16 * var(--ui-space-unit)); /* 32px */
+    /* Spacing: gaps, padding and margins, comfortable and compact. Whole pixels, so that equal gaps look equal. */
+    --ui-space-3xs: round(down, calc(1 * var(--ui-space-unit)), 1px); /* 2px, 1px */
+    --ui-space-2xs: round(down, calc(2 * var(--ui-space-unit)), 1px); /* 4px, 3px */
+    --ui-space-xs: round(down, calc(3 * var(--ui-space-unit)), 1px); /* 6px, 4px */
+    --ui-space-sm: round(down, calc(4 * var(--ui-space-unit)), 1px); /* 8px, 6px */
+    --ui-space-md: round(down, calc(5 * var(--ui-space-unit)), 1px); /* 10px, 7px */
+    --ui-space-lg: round(down, calc(6 * var(--ui-space-unit)), 1px); /* 12px, 9px */
+    --ui-space-xl: round(down, calc(8 * var(--ui-space-unit)), 1px); /* 16px, 12px */
+    --ui-space-2xl: round(down, calc(12 * var(--ui-space-unit)), 1px); /* 24px, 18px */
+    --ui-space-3xl: round(down, calc(16 * var(--ui-space-unit)), 1px); /* 32px, 24px */
 
     /* Focus: always one line, never a second one beside a border (ui-kit.css, "Focus") ------------- */
     --ui-focus-color: var(--t-focus);
@@ -143,7 +150,7 @@
     --ui-page-bg: var(--t-bg);
     --ui-page-glow: radial-gradient(ellipse 70% 55% at 12% -8%, var(--t-glow-1), transparent 70%),
       radial-gradient(ellipse 60% 50% at 92% 4%, var(--t-glow-2), transparent 70%);
-    --ui-nav-item-height: 32px;
+    --ui-nav-item-height: calc(32px - 4px * var(--ui-compact));
     --ui-line-color: var(--t-line); /* dividers, gridlines, empty bar tracks */
     --ui-line: var(--ui-border-width) solid var(--ui-line-color);
     --ui-scrollbar-size: 5px;
@@ -162,8 +169,8 @@
        the Corner rounding settings). The fallbacks are the kit's small radius, so the kit also works
        on a theme-kit that does not send them yet. */
     --ui-label-width: 132px; /* the label in a label and control row, so controls share a left edge */
-    --ui-control-height: 30px;
-    --ui-control-height-sm: 26px;
+    --ui-control-height: calc(30px - 4px * var(--ui-compact));
+    --ui-control-height-sm: calc(26px - 4px * var(--ui-compact));
     --ui-control-font-size: var(--ui-text-md); /* one text size for every single-line control */
     --ui-control-radius: var(--t-control-radius, var(--t-radius-sm, 5px));
     --ui-field-radius: var(--t-field-radius, var(--ui-control-radius)); /* inputs, dropdowns, number fields */
@@ -185,6 +192,8 @@
     --ui-button-border-color: var(--t-button-border-color, transparent);
     --ui-button-primary-bg: var(--t-accent);
     --ui-button-primary-bg-hover: var(--t-accent-hover);
+    --ui-button-on-bg: var(--t-accent-subtle); /* a button that stays on */
+    --ui-button-on-text: var(--t-accent-text);
     --ui-button-primary-text: var(--t-on-accent);
     --ui-chip-bg-selected: color-mix(in srgb, var(--t-accent) 22%, var(--t-raised));
     --ui-badge-height: 18px;
@@ -215,7 +224,7 @@
     --ui-popover-radius: var(--t-radius);
     --ui-popover-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
     --ui-popover-blur: var(--t-blur);
-    --ui-menu-item-height: 28px;
+    --ui-menu-item-height: calc(28px - 4px * var(--ui-compact));
     --ui-menu-item-radius: min(var(--ui-box-radius), calc(var(--ui-popover-radius) - 2px));
     --ui-menu-item-bg-hover: var(--t-raised-hover);
     --ui-menu-item-text-selected: var(--t-accent-text);

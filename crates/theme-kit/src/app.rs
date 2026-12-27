@@ -5,7 +5,8 @@
 //! ```
 //!
 //! `app` names the settings folder, `%APPDATA%\<app>`. `defaults` is a `[settings]` table; without it
-//! the app starts with the default preset. Atlas finds the apps to show by the same file.
+//! the app starts with the default preset. `"zoom": true` says that the app zooms its own windows, so the
+//! panel offers it; a web app leaves that to the browser. Atlas finds the apps to show by the same file.
 
 use crate::store::Error;
 use serde_json::Value;
@@ -17,6 +18,8 @@ pub struct Manifest {
     pub app: String,
     /// None when the app starts with the default preset.
     pub defaults: Option<Value>,
+    /// The app zooms its own windows.
+    pub zoom: bool,
 }
 
 impl Manifest {
@@ -30,6 +33,7 @@ impl Manifest {
             return Err(Error::Invalid(format!("{MANIFEST}: \"app\" must be the name of the app's settings folder")));
         }
         let defaults = data.get("defaults").filter(|d| crate::service::truthy(d)).cloned();
-        Ok(Manifest { app: app.into(), defaults })
+        let zoom = data.get("zoom") == Some(&Value::Bool(true));
+        Ok(Manifest { app: app.into(), defaults, zoom })
     }
 }

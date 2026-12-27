@@ -19,6 +19,13 @@ export interface AppearanceSettings {
   /** system follows Windows' "Animation effects" and "Transparency effects". */
   animations: SystemSwitch
   transparency: SystemSwitch
+  density: 'comfortable' | 'compact'
+  /** A font family's name; system is Windows' interface font. */
+  font: string
+  /** 85 to 130 percent, text only. */
+  text_size: number
+  /** 70 to 150 percent, everything in the app's windows. Set by the app, see `zoom_available`. */
+  zoom: number
   accent: string
   surface: string
   radius: number
@@ -47,6 +54,8 @@ export interface AppearanceState {
   palette: HexColor[]
   /** Windows has its transparency effects on. */
   transparency_available: boolean
+  /** The app zooms its own windows (`"zoom": true` in theme-kit.json); a browser does it for a web app. */
+  zoom_available: boolean
   warnings: string[]
   version: string
   paths: { settings: string; presets: string }
@@ -72,6 +81,19 @@ export interface AppearanceSnapshot {
 }
 
 const LINK_ID = 'theme-kit-css'
+
+/** The zoom setting's range and what one key press adds. */
+export const ZOOM = { min: 70, max: 150, step: 10 }
+
+/** The zoom a browser's shortcut asks for: Ctrl with plus, minus or 0. Null for any other key. */
+export function zoomFor(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey'>, zoom: number): number | null {
+  if (!event.ctrlKey || event.altKey || event.metaKey) return null
+  const { min, max, step } = ZOOM
+  if (event.key === '0') return 100
+  if (event.key === '+' || event.key === '=') return Math.min(max, (Math.floor(zoom / step) + 1) * step)
+  if (event.key === '-' || event.key === '_') return Math.max(min, (Math.ceil(zoom / step) - 1) * step)
+  return null
+}
 
 /** A border strength as the stylesheet writes it (render.py `edge`). */
 export function edgeColor(share: number) {
@@ -190,6 +212,20 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
   queries.forEach((query) => query.addEventListener('change', onSystem))
   const onFocus = () => void refresh()
   window.addEventListener('focus', onFocus)
+  // The whole page's appearance answers the browser's zoom shortcuts, unless the page used the key itself.
+  let zoom: number | null = null // asked for and not yet in the state, so that quick presses add up
+  const onKey = (event: KeyboardEvent) => {
+    const { state } = snapshot
+    if (event.defaultPrevented || !state?.zoom_available) return
+    const from = zoom ?? state.settings.zoom
+    const next = zoomFor(event, from)
+    if (next === null) return
+    event.preventDefault()
+    if (next === from) return
+    zoom = next
+    void send('patch', { settings: { zoom: next } }).finally(() => { if (zoom === next) zoom = null })
+  }
+  if (!scope) window.addEventListener('keydown', onKey)
   const stopEvents = backend.onVersion?.((version) => {
     if (version !== shown || version !== snapshot.state?.version) void refresh()
   })
@@ -232,6 +268,7 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
     stop() {
       queries.forEach((query) => query.removeEventListener('change', onSystem))
       window.removeEventListener('focus', onFocus)
+      window.removeEventListener('keydown', onKey)
       stopEvents?.()
       if (scope) styleElement()?.remove()
     },

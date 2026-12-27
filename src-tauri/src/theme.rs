@@ -111,7 +111,7 @@ pub fn prepare<'a>(
         .initialization_script(first_paint(&service::css(&store)))
 }
 
-/// Matches the title bar and the color behind the page to the settings.
+/// Matches the title bar, the color behind the page and the zoom to the settings.
 pub fn dress(window: &WebviewWindow) {
     let store = window.state::<Arc<Store>>();
     let _ = window.set_theme(mode(&store));
@@ -119,6 +119,7 @@ pub fn dress(window: &WebviewWindow) {
     if let Some(color) = color(&service::background(&store, system_dark)) {
         let _ = window.set_background_color(Some(color));
     }
+    let _ = window.set_zoom(service::zoom(&store));
 }
 
 /// `#rrggbb` as a window color.

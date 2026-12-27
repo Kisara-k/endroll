@@ -1,10 +1,12 @@
 import { MoreHorizontal } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
-import type { AppearanceSettings as Settings, Mode, NumberSetting, PresetSummary, SystemSwitch } from '../appearance'
+import { ZOOM, type AppearanceSettings as Settings, type Mode, type NumberSetting, type PresetSummary, type SystemSwitch } from '../appearance'
 import { ColorSwatch, SavedColorMenu } from './ColorPicker'
-import { Select } from './Combobox'
+import { Combobox, Select } from './Combobox'
 import { FieldRow } from './FieldRow'
+import { installedFonts } from './fonts'
 import { LinkedSliders, type LinkedSliderRow } from './LinkedSliders'
+import { Slider } from './Slider'
 import { toast } from './toast'
 import { ToggleBar } from './ToggleBar'
 import { useAppearance, useReducedMotion } from './useAppearance'
@@ -18,6 +20,7 @@ const BACKGROUNDS = [
 ]
 const MODES: { label: string; value: Mode }[] = [{ label: 'System', value: 'system' }, { label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }]
 const SWITCH: { label: string; value: SystemSwitch }[] = [{ label: 'System', value: 'system' }, { label: 'On', value: 'on' }, { label: 'Off', value: 'off' }]
+const DENSITY: { label: string; value: Settings['density'] }[] = [{ label: 'Comfortable', value: 'comfortable' }, { label: 'Compact', value: 'compact' }]
 
 /**
  * Every appearance setting of the app in the surrounding AppearanceProvider, its presets and a
@@ -56,6 +59,21 @@ export function AppearanceSettings() {
           onChange={(e) => void patch({ contrast: e.target.checked ? 'more' : 'standard' })} />
       </FieldRow>
 
+      <h3 className="subhead">Text and layout</h3>
+      <FieldRow label="Font" htmlFor={`${id}-font`}>
+        <Combobox id={`${id}-font`} value={v.font} onChange={(font) => void patch({ font })} options={fontOptions(v.font)} />
+      </FieldRow>
+      {/* Both apply on release: while dragging, the slider would move away from the pointer. */}
+      <FieldRow label="Text size">
+        <Slider aria-label="Text size" min={85} max={130} step={5} unit="%" value={v.text_size} onChange={(text_size) => void patch({ text_size })} />
+      </FieldRow>
+      {state.zoom_available && <FieldRow label="Zoom">
+        <Slider aria-label="Zoom" min={ZOOM.min} max={ZOOM.max} step={5} unit="%" value={v.zoom} onChange={(zoom) => void patch({ zoom })} />
+      </FieldRow>}
+      <FieldRow label="Density" id={`${id}-density`}>
+        <ToggleBar aria-labelledby={`${id}-density`} value={v.density} onChange={(density) => void patch({ density })} options={DENSITY} />
+      </FieldRow>
+
       <h3 className="subhead">Colors</h3>
       {colorRow('accent', 'Accent color', ACCENTS)}
       {colorRow('surface', 'Background color', BACKGROUNDS)}
@@ -75,6 +93,13 @@ export function AppearanceSettings() {
       </ul>}
     </div>
   )
+}
+
+/** The fonts to choose from. One set by hand in the settings file is listed too, installed or not. */
+function fontOptions(current: string) {
+  const names = installedFonts()
+  const all = current === 'system' || names.includes(current) ? names : [current, ...names]
+  return [{ value: 'system', label: 'Windows default' }, ...all.map((name) => ({ value: name, label: name }))]
 }
 
 /** Panels, fields and buttons, each of the last two linked to the one above or on its own. */
@@ -168,7 +193,7 @@ function Preview() {
       <button type="button" className="btn">Secondary</button>
       <button type="button" className="chip" aria-pressed={selected} onClick={() => setSelected(!selected)}>Toggle</button>
       <span className="badge accent">12</span>
-      <input className="input" style={{ width: 96 }} defaultValue="Text" autoComplete="off" aria-label="Sample text field" />
+      <input className="input" style={{ width: "calc(96px * var(--ui-text-scale))" }} defaultValue="Text" autoComplete="off" aria-label="Sample text field" />
       <Select aria-label="Sample dropdown" value={option} onChange={setOption} options={SAMPLE_OPTIONS} />
       <label className="check"><input type="checkbox" defaultChecked />Check</label>
     </div>

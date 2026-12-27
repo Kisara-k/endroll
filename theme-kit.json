@@ -1,5 +1,6 @@
 {
   "app": "Endroll",
+  "zoom": true,
   "defaults": {
     "mode": "dark",
     "accent": "#5fd3a8",

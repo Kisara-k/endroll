@@ -25,6 +25,7 @@ here, as a token, a class or a component, and let every screen use it. Rules sel
 | `Combobox.tsx` | Both dropdowns: `Select`, and `Combobox` with search for long lists |
 | `DateField.tsx`, `Calendar.tsx` | Day field with a month grid (replaces `type="date"`) |
 | `TimeField.tsx` | Time of day (replaces `type="time"`) |
+| `fonts.ts` | Which of the fonts the panel offers are installed |
 | `ColorPicker.tsx`, `colors.ts` | Color circles, the custom color menu and the picker (replaces `type="color"`) |
 | `AppearanceSettings.tsx` | The whole Appearance panel |
 | `AppearanceProvider.tsx`, `useAppearance.ts` | Gives the app its appearance; `ThemeScope` shows another app's look in one area |
@@ -38,6 +39,7 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Control | Use | Notes |
 |---|---|---|
 | Button | `<button class="btn">`, plus `primary`, `ghost`, `danger`, `small`, `icon` | |
+| Button that stays on | `<button class="btn" aria-pressed>` | Accent text on a pale accent fill while on |
 | Text field | `<input class="input">` | `aria-invalid="true"` shows the error edge |
 | Dropdown | `<Select value onChange options={[{ value, label }]}>` | Opens on press. Up/Down, PageUp/PageDown, Home/End, Enter or Space, Escape, and typing jumps to an option. Never a `<select>` |
 | Searchable dropdown | `<Combobox value onChange options={[{ value, label }]}>` | For a list too long to scroll, such as time zones. Type to filter (spaces match `_` and `/`), Up/Down, PageUp/PageDown, Enter, Escape. ARIA combobox with a listbox popover |
@@ -58,6 +60,7 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Time field | `<TimeField value onChange step>` | "HH:MM"; takes 9, 930 and 9:30. Up/Down, PageUp/PageDown |
 | Custom color | `<SavedColorMenu label selection seed onSelect>` in `.swatches` | Colors saved here are the app's palette |
 | Panel | `.card`, `.card-head`, `.subhead`, `.row`, `.stack` | |
+| Title | `.page-title`, `.section-title`, `.card-title`, `.subhead`, or `font: var(--ui-title-<page, section, card or group>)` | By what it heads, whatever its tag |
 | Toast | `toast(text, 'success' | 'info' | 'error')` | Errors stay until dismissed |
 | Tooltip | `title="..."` or `data-tooltip="..."` on any element | |
 | Dialog | `.dialog-backdrop` > `.dialog` | |
@@ -110,6 +113,17 @@ callout that means one of the four refers to it. Canvas, 3D and terminal views u
 - **Masters move a whole group:** `--ui-text-scale`, `--ui-space-unit`, `--ui-motion-scale` and
   `--ui-border-width`. Obsidian spaces everything on a 4 px grid, Radix Themes has one `scaling`
   value, and Minimal has an animation speed.
+- **Spacing is one scale with names by size:** `--ui-space-3xs` to `-3xl` are 2, 4, 6, 8, 10, 12, 16, 24 and
+  32 px. Obsidian (`--size-4-2`) and Primer (`--base-size-8`) put pixels in the name; that would be wrong here,
+  because the value depends on the Density setting. A gap, padding or margin takes the nearest step.
+- **Compact shrinks space, not content.** `--ui-compact` is 1 or 0. Every step becomes three quarters, rounded down to
+  whole pixels (1, 3, 4, 6, 7, 9, 12, 18, 24), and controls, menu items and navigation items get 4 px lower. Text, icons, checkboxes,
+  switches, borders and column widths stay. Cloudscape's compact mode does the same: less space between elements, comfortable by default.
+  A row or bar with a fixed height does it in the app's tokens: `--app-row-height: calc(36px - 6px * var(--ui-compact))`.
+- **Text size and Zoom are different settings.** Text size changes `--ui-text-scale` alone. Zoom is the web
+  view's own, so layouts adapt as in a browser; CSS `zoom` would leave `100vh` and media queries at the old size.
+- **Titles have four roles**, `--ui-title-page`, `-section`, `-card` and `-group`, each a whole `font` value. Text a
+  person wrote (notes, Markdown) keeps heading sizes of its own.
 - **Focus is one line on every control**, from `--ui-focus-color`, `-width` and `-offset`. A control
   with a border recolors that border, one without gets the line on its edge, and one filled with the
   accent, or bare text, gets it 2 px outside. Never a line beside a border: it reads as a double border.
@@ -125,6 +139,9 @@ callout that means one of the four refers to it. Canvas, 3D and terminal views u
 
 | Variable | Setting | Values |
 |---|---|---|
+| `--t-compact` | Density | 1 or 0 |
+| `--t-text-scale` | Text size | 0.85 to 1.3 |
+| `--t-font` | Font | A quoted family name; unset for the Windows default |
 | `--t-field-radius` | Corner rounding, Fields | 0 to 20 px; linked (the default) it is the panel radius |
 | `--t-button-radius` | Corner rounding, Buttons | 0 to 20 px; linked it is the field radius |
 | `--t-outline` | Border strength, Panels | 0 to 100% of `--t-control-border`; unset follows the outline setting |
@@ -202,6 +219,7 @@ Read on 2026-12-15.
 
 - Obsidian CSS variables (Foundations, Components): `en/Reference/CSS variables/` in https://github.com/obsidianmd/obsidian-developer-docs ; snippets: https://obsidian.md/help/snippets
 - Read on 2026-12-24: Obsidian Foundations (borders, radiuses, spacing, typography, layers, icons, colors) and component pages at the same address; Primer sizes and focus outline, https://primer.style/product/primitives/size ; Radix Themes `scaling`, `radius` and `panelBackground`, https://www.radix-ui.com/themes/docs/components/theme ; Minimal's settings block, https://github.com/kepano/obsidian-minimal
+- Read on 2026-12-27: Obsidian spacing and typography (same address); Primer sizes; Cloudscape content density, https://cloudscape.design/foundation/visual-foundation/content-density/ ; Tauri `set_zoom` (2.13.1), https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindow.html
 - Motion and feel, read on 2026-12-24: https://emilkowal.ski/ui/great-animations ; https://emilkowal.ski/ui/7-practical-animation-tips ; https://interfaces.rauno.me/ ; https://www.nngroup.com/articles/animation-duration/ ; https://www.nngroup.com/articles/response-times-3-important-limits/ ; https://learn.microsoft.com/en-us/windows/apps/design/motion/timing-and-easing ; https://vercel.com/design/guidelines ; and Engram's `docs/LOOK-AND-FEEL.md` (branch `design/look-and-feel`)
 - VS Code theme colors, color only, no shape: https://code.visualstudio.com/api/references/theme-color
 - Shoelace tokens and parts: https://shoelace.style/getting-started/customizing ; Web Awesome's `default.css` theme (`@layer wa-theme`, group tokens)

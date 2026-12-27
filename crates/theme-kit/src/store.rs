@@ -236,6 +236,8 @@ pub struct Store {
     /// The app's own first look; without one, `default_preset` applied and not synced.
     defaults: Settings,
     pub(crate) default_preset: Option<&'static str>,
+    /// The app zooms its own windows.
+    pub(crate) zoom: bool,
     last_good: Mutex<HashMap<PathBuf, Values>>,
     /// Held during every change, so that changes from several threads follow each other.
     writing: Mutex<()>,
@@ -268,6 +270,7 @@ impl Store {
         Store {
             default_preset: manifest.defaults.is_none().then_some(DEFAULT_PRESET_ID),
             defaults: parse_settings(manifest.defaults.as_ref(), "app defaults", &mut Warnings::new()),
+            zoom: manifest.zoom,
             app: manifest.app,
             app_dir,
             presets_dir,

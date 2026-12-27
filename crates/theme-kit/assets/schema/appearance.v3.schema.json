@@ -77,6 +77,34 @@
           "default": "system",
           "description": "Translucent panels. system follows the operating system's transparency setting."
         },
+        "density": {
+          "enum": [
+            "comfortable",
+            "compact"
+          ],
+          "default": "comfortable",
+          "description": "compact reduces gaps, padding and the height of controls."
+        },
+        "font": {
+          "type": "string",
+          "pattern": "^[\\p{L}\\p{N}]([\\p{L}\\p{N} ._&+-]{0,61}[\\p{L}\\p{N}._&+-])?$",
+          "default": "system",
+          "description": "Font family by name, as installed in Windows; system is the Windows interface font."
+        },
+        "text_size": {
+          "type": "integer",
+          "minimum": 85,
+          "maximum": 130,
+          "default": 100,
+          "description": "Text size in percent. Only text changes; zoom changes everything."
+        },
+        "zoom": {
+          "type": "integer",
+          "minimum": 70,
+          "maximum": 150,
+          "default": 100,
+          "description": "Size of everything in a desktop app's windows, in percent. A web app leaves this to the browser."
+        },
         "accent": {
           "$ref": "#/$defs/color",
           "description": "Accent color: buttons, links, selection, focus."

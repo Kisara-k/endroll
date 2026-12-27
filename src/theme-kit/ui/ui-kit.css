@@ -91,12 +91,14 @@
   }
   .card.flush { padding: var(--ui-border-width); } /* the border is drawn inside the edge; content must not cover it */
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-lg); margin-bottom: var(--ui-space-lg); min-height: 24px; }
-  .card-head h2, .card-title { font-size: var(--ui-text-md); font-weight: var(--ui-weight-semibold); margin: 0; }
+  .page-title { font: var(--ui-title-page); margin: 0; }
+  .section-title { font: var(--ui-title-section); margin: 0; }
+  .card-head h2, .card-title { font: var(--ui-title-card); margin: 0; }
   .card-head .hint { font-size: var(--ui-text-sm); color: var(--t-text-3); }
   .stack { display: flex; flex-direction: column; gap: var(--ui-space-lg); }
   .row { display: flex; align-items: center; gap: var(--ui-space-sm); flex-wrap: wrap; }
   .spacer { flex: 1; }
-  .subhead { font-size: var(--ui-text-xs); font-weight: var(--ui-weight-semibold); text-transform: var(--ui-label-transform); letter-spacing: var(--ui-label-tracking-wide); color: var(--t-text-3); margin: var(--ui-space-lg) 0 0; }
+  .subhead { font: var(--ui-title-group); text-transform: var(--ui-label-transform); letter-spacing: var(--ui-label-tracking-wide); color: var(--t-text-3); margin: var(--ui-space-lg) 0 0; }
 
   /* Button ----------------------------------------------------------------------------------- */
   .btn {
@@ -112,6 +114,7 @@
   .btn.ghost { background: transparent; color: var(--t-text-2); border-color: transparent; }
   .btn.ghost:hover { background: var(--ui-button-bg); color: var(--t-text); }
   .btn.danger { color: var(--ui-danger); }
+  .btn:not(.primary)[aria-pressed="true"] { background: var(--ui-button-on-bg); color: var(--ui-button-on-text); } /* a button that stays on */
   .btn.small { height: var(--ui-control-height-sm); padding: 0 var(--ui-space-sm); }
   .btn.icon { width: var(--ui-control-height); padding: 0; }
   .btn.icon.small { width: var(--ui-control-height-sm); }
@@ -149,7 +152,7 @@
     width: max-content; min-width: anchor-size(width); max-width: min(28rem, calc(100vw - 24px)); max-height: var(--ui-menu-max-height); overflow-y: auto; flex-wrap: nowrap;
   }
   .combobox-list:not(:popover-open) { display: none; }
-  .combobox-list .menu-item { flex: none; white-space: nowrap; line-height: 22px; }
+  .combobox-list .menu-item { flex: none; white-space: nowrap; line-height: calc(var(--ui-menu-item-height) - 6px); }
   .combobox-list .menu-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .combobox-list .menu-item > svg { width: var(--ui-icon-sm); height: var(--ui-icon-sm); color: var(--ui-menu-item-text-selected); }
   .combobox-list .menu-item { transition: var(--ui-press); } /* the highlight follows the arrow keys, so it never trails */
@@ -183,7 +186,7 @@
      same distance to it. Centered in their halves, pixel rounding put one a pixel closer. The height is a
      multiple of 4px, which is whole pixels at 125, 150 and 175% scaling. */
   .stepper-buttons svg {
-    position: absolute; top: calc(-1 * var(--ui-border-width)); inset-inline: 0; width: 100%; height: var(--stepper-arrow, 16px);
+    position: absolute; top: calc(-1 * var(--ui-border-width)); inset-inline: 0; width: 100%; height: var(--stepper-arrow, calc(16px - 4px * var(--ui-compact)));
     pointer-events: none; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round;
     transition: translate var(--ui-duration-press) var(--ui-ease);
   }
@@ -359,7 +362,7 @@
   .menu { display: flex; flex-direction: column; gap: 1px; width: max-content; padding: var(--ui-space-2xs); }
   .menu[popover]:not(:popover-open) { display: none; }
   .menu-item {
-    display: flex; align-items: center; gap: var(--ui-space-sm); min-height: var(--ui-menu-item-height); padding: 3px var(--ui-space-sm); border: 0; background: transparent;
+    display: flex; align-items: center; gap: var(--ui-space-sm); min-height: var(--ui-menu-item-height); padding: calc(3px - 1px * var(--ui-compact)) var(--ui-space-sm); border: 0; background: transparent;
     border-radius: var(--ui-menu-item-radius); color: var(--t-text-2); cursor: pointer; text-align: start;
   }
   .menu-item:active { background: var(--t-accent-subtle); }
@@ -371,7 +374,7 @@
   .calendar { display: grid; gap: var(--ui-space-xs); width: max-content; }
   .calendar-head { display: flex; align-items: center; gap: var(--ui-space-3xs); }
   .calendar-title { flex: 1; text-align: center; font-weight: var(--ui-weight-semibold); font-size: var(--ui-text-md); }
-  .calendar-grid { display: grid; grid-template-columns: repeat(7, 30px); gap: 1px; }
+  .calendar-grid { display: grid; grid-template-columns: repeat(7, var(--ui-control-height)); gap: 1px; }
   .calendar-weekday { display: grid; place-items: center; height: 24px; font-size: var(--ui-text-xs); font-weight: var(--ui-weight-semibold); color: var(--t-text-3); }
   .calendar-day {
     height: var(--ui-control-height); padding: 0; border: 0; background: transparent; color: var(--t-text); cursor: pointer;
@@ -471,7 +474,7 @@
     box-shadow: var(--ui-popover-shadow), var(--ui-panel-edge); padding: var(--ui-space-2xl); animation: ui-enter var(--ui-duration-md) var(--ui-ease);
     width: min(var(--ui-dialog-width), calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto;
   }
-  .dialog h2 { margin: 0 0 var(--ui-space-lg); font-size: var(--ui-text-xl); }
+  .dialog h2 { margin: 0 0 var(--ui-space-lg); font: var(--ui-title-section); }
   .dialog .actions { display: flex; justify-content: flex-end; gap: var(--ui-space-sm); margin-top: var(--ui-space-xl); }
 }
 

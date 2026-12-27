@@ -4,7 +4,7 @@
 //! sends the same `op` and `args` over HTTP, a Tauri command or a pipe; `vectors/service.v1.json`
 //! holds this and `python/theme_kit/service.py` to the same answers.
 
-use crate::model::{Source, effective, quoted, text};
+use crate::model::{Source, effective, number, quoted, text};
 use crate::resolve::{Level, Material, Mode, Role, resolve};
 use crate::store::{Error, Store};
 use crate::system;
@@ -59,6 +59,7 @@ pub(crate) fn state_with(store: &Store, transparency: bool) -> Value {
         "presets": presets,
         "palette": st.appearance.palette,
         "transparency_available": transparency,
+        "zoom_available": store.zoom,
         "warnings": warnings,
         "version": version,
         "paths": {
@@ -66,6 +67,11 @@ pub(crate) fn state_with(store: &Store, transparency: bool) -> Value {
             "presets": store.presets_dir().to_string_lossy(),
         },
     })
+}
+
+/// The factor for the app's windows (Tauri: `window.set_zoom`), 1.0 for normal size.
+pub fn zoom(store: &Store) -> f64 {
+    number(&store.state().values, "zoom").unwrap_or(100) as f64 / 100.0
 }
 
 /// Whether the app is dark now; `system_dark` is the OS setting, used when the app follows it.

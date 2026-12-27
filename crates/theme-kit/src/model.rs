@@ -15,14 +15,20 @@ pub const SCHEMA_VERSION: i64 = 3;
 pub const MODES: [&str; 2] = ["light", "dark"];
 /// Fields follow panels, buttons follow fields.
 pub const LINKED: &str = "linked";
+/// The kit's own list of Windows fonts.
+pub const SYSTEM_FONT: &str = "system";
 pub const SEED_KEYS: [&str; 2] = ["accent", "surface"];
-pub const SETTING_KEYS: [&str; 12] = [
+pub const SETTING_KEYS: [&str; 16] = [
     "mode",
     "contrast",
     "animations",
     "transparency",
+    "density",
+    "font",
     "accent",
     "surface",
+    "text_size",
+    "zoom",
     "radius",
     "field_corners",
     "button_corners",
@@ -38,17 +44,22 @@ pub type Warnings = Vec<String>;
 
 enum Kind {
     Choice(&'static [&'static str]),
-    Number { highest: i64, linkable: bool, unit: &'static str },
+    Number { lowest: i64, highest: i64, linkable: bool, unit: &'static str },
     Color,
+    Font,
 }
 
 fn kind(key: &str) -> Option<Kind> {
-    let corner = |linkable| Kind::Number { highest: 20, linkable, unit: "pixels" };
-    let border = |linkable| Kind::Number { highest: 100, linkable, unit: "percent" };
+    let corner = |linkable| Kind::Number { lowest: 0, highest: 20, linkable, unit: "pixels" };
+    let border = |linkable| Kind::Number { lowest: 0, highest: 100, linkable, unit: "percent" };
     Some(match key {
         "mode" => Kind::Choice(&["system", "light", "dark"]),
         "contrast" => Kind::Choice(&["standard", "more"]),
         "animations" | "transparency" => Kind::Choice(&["system", "on", "off"]),
+        "density" => Kind::Choice(&["comfortable", "compact"]),
+        "font" => Kind::Font,
+        "text_size" => Kind::Number { lowest: 85, highest: 130, linkable: false, unit: "percent" },
+        "zoom" => Kind::Number { lowest: 70, highest: 150, linkable: false, unit: "percent" },
         "accent" | "surface" => Kind::Color,
         "radius" => corner(false),
         "field_corners" | "button_corners" => corner(true),
@@ -65,6 +76,10 @@ pub fn defaults() -> Values {
         "contrast": "standard",
         "animations": "system",
         "transparency": "system",
+        "density": "comfortable",
+        "font": SYSTEM_FONT,
+        "text_size": 100,
+        "zoom": 100,
         "accent": "#5fe0a8",
         "surface": "#2f6f5a",
         "radius": 8,
@@ -176,7 +191,7 @@ pub fn text<'a>(values: &'a Values, key: &str) -> &'a str {
     values.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// A corner or border setting; None when it is linked.
+/// A setting that is a number; None when it is linked.
 pub fn number(values: &Values, key: &str) -> Option<i64> {
     values.get(key).and_then(Value::as_i64)
 }
@@ -242,6 +257,14 @@ fn is_hex(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s.bytes().skip(1).all(|c| c.is_ascii_hexdigit())
 }
 
+/// A font family by name. Its characters are limited because it is written into the stylesheet.
+fn is_font(s: &str) -> bool {
+    s.chars().count() <= 63
+        && s.starts_with(char::is_alphanumeric)
+        && !s.ends_with(' ')
+        && s.chars().all(|c| c.is_alphanumeric() || " ._&+-".contains(c))
+}
+
 pub fn is_preset_id(s: &str) -> bool {
     (1..=63).contains(&s.len())
         && !s.starts_with('-')
@@ -267,14 +290,21 @@ pub fn setting_value(key: &str, value: &Value, place: &str, warnings: &mut Warni
             }
             warnings.push(format!("{place}: expected one of {}, got {}", allowed.join(", "), show(value)));
         }
-        Some(Kind::Number { highest, linkable, unit }) => {
-            let in_range = value.as_i64().is_some_and(|n| (0..=highest).contains(&n));
+        Some(Kind::Font) => {
+            if value.as_str().is_some_and(is_font) {
+                return Some(value.clone());
+            }
+            warnings
+                .push(format!("{place}: expected a font name such as \"Verdana\", or \"system\", got {}", show(value)));
+        }
+        Some(Kind::Number { lowest, highest, linkable, unit }) => {
+            let in_range = value.as_i64().is_some_and(|n| (lowest..=highest).contains(&n));
             if in_range || (linkable && value == LINKED) {
                 return Some(value.clone());
             }
             let also = if linkable { ", or \"linked\"" } else { "" };
             warnings.push(format!(
-                "{place}: expected a whole number of {unit} from 0 to {highest}{also}, got {}",
+                "{place}: expected a whole number of {unit} from {lowest} to {highest}{also}, got {}",
                 show(value)
             ));
         }

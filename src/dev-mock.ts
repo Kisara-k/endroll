@@ -155,6 +155,10 @@ const theme = {
   contrast: "standard",
   animations: "system",
   transparency: "system",
+  density: "comfortable",
+  font: "system",
+  text_size: 100,
+  zoom: 100,
 };
 
 function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> }): unknown {
@@ -178,6 +182,7 @@ function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> })
     presets: [{ id: "sample", name: "Sample preset", built_in: true, accent: theme.accent, surface: theme.surface }],
     palette: [],
     transparency_available: true,
+    zoom_available: false,
     warnings: [],
     version: theme.mode,
     paths: { settings: "appearance.toml", presets: "presets" },
