@@ -23,12 +23,9 @@ const AUTOSTART: &str = "autostart";
 const AGENT_ACCESS: &str = "agent_access";
 /// Only the person at the viewer's window changes these, also by undo: the privacy switches and
 /// the agents' access. They are recorded like every other setting.
-pub(super) const OWNER_ONLY: [&str; 4] = [
-    "excluded_apps",
-    "agent_window_titles",
-    "ai_window_titles",
-    AGENT_ACCESS,
-];
+pub(crate) fn owner_only(key: &str) -> bool {
+    key == AGENT_ACCESS || end_core::settings::OWNER_ONLY.contains(&key)
+}
 /// Settings of the viewer alone. `settings.json` drops keys its struct does not know.
 const VIEWER_FILE: &str = "viewer.json";
 
@@ -89,6 +86,15 @@ pub(super) fn setting_name(key: &str) -> String {
         "retention_days" => "screenshot retention (days)",
         "max_storage_mb" => "storage limit (MB)",
         "excluded_apps" => "excluded applications",
+        "excluded_sites" => "excluded websites",
+        "excluded_titles" => "excluded window titles",
+        "record_sites" => "websites in the time record",
+        "presence" => "presence without input",
+        "presence_limit_min" => "longest presence without input (min)",
+        "breaks" => "suggested breaks",
+        "checkin_every_min" => "check-in interval (min)",
+        "focus_notice_min" => "notice before a planned session (min)",
+        "allow_wait_s" => "wait before allowing something blocked (s)",
         "track_activity" => "time tracking",
         "idle_after_s" => "idle threshold (s)",
         "activity_retention_days" => "activity retention (days)",
@@ -189,7 +195,7 @@ impl Engine {
             return Ok(None);
         }
         let origin = current_origin();
-        if origin != Origin::User && edits.iter().any(|e| OWNER_ONLY.contains(&e.key.as_str())) {
+        if origin != Origin::User && edits.iter().any(|e| owner_only(&e.key)) {
             return Err("Only you can change that, in Endroll's window.".to_string());
         }
         let acting = current_acting();

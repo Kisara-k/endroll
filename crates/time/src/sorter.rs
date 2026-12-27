@@ -5,6 +5,8 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
+use end_core::block::is_site;
+
 use crate::EXCLUDED_APP;
 use crate::db::TimeDb;
 use crate::error::Result;
@@ -54,17 +56,24 @@ impl Sorter {
 
     /// The project of a period that starts at `start_ts`; `None` when no assignment and no rule
     /// matches, and always for an unnamed period ([`EXCLUDED_APP`]).
-    pub fn sort(&self, start_ts: i64, app: &str, app_name: &str, title: &str) -> Option<Sorted> {
+    pub fn sort(
+        &self,
+        start_ts: i64,
+        app: &str,
+        app_name: &str,
+        title: &str,
+        site: &str,
+    ) -> Option<Sorted> {
         if app == EXCLUDED_APP {
             return None;
         }
-        if let Some(a) = self.assignment(start_ts, app, app_name, title) {
+        if let Some(a) = self.assignment(start_ts, app, app_name, title, site) {
             return Some(Sorted {
                 project_id: a.project_id,
                 by: SortedBy::Assignment(a.id),
             });
         }
-        match_activity(&self.rules, start_ts, app, app_name, title).map(|r| Sorted {
+        match_activity(&self.rules, start_ts, app, app_name, title, site).map(|r| Sorted {
             project_id: r.project_id,
             by: SortedBy::Rule(r.id),
         })
@@ -73,8 +82,14 @@ impl Sorter {
     /// The project of a recorded period. The period counts as a whole by its recorded start,
     /// also when a report clips it.
     pub fn project_of(&self, span: &Span) -> Option<i64> {
-        self.sort(span.start_ts, &span.app, &span.app_name, &span.title)
-            .map(|s| s.project_id)
+        self.sort(
+            span.start_ts,
+            &span.app,
+            &span.app_name,
+            &span.title,
+            &span.site,
+        )
+        .map(|s| s.project_id)
     }
 
     /// The newest assignment that covers the period, by either of its application names.
@@ -84,11 +99,12 @@ impl Sorter {
         app: &str,
         app_name: &str,
         title: &str,
+        site: &str,
     ) -> Option<&Assignment> {
         if self.assignments.is_empty() {
             return None;
         }
-        let title = title.to_lowercase();
+        let (title, site) = (title.to_lowercase(), site.to_lowercase());
         [app, app_name]
             .into_iter()
             .filter_map(|name| {
@@ -99,6 +115,7 @@ impl Sorter {
                         a.start_ts <= start_ts
                             && start_ts < a.end_ts
                             && a.title.as_deref().is_none_or(|t| title.contains(t))
+                            && a.site.as_deref().is_none_or(|s| is_site(&site, s))
                     })
             })
             .max_by_key(|a| (a.created_ts, a.id))
@@ -160,6 +177,7 @@ mod tests {
             title: title.map(str::to_string),
             project_id: project,
             source: USER.into(),
+            ..Default::default()
         };
         s.db.assignment_create(&new, created).unwrap().id
     }
@@ -170,7 +188,7 @@ mod tests {
         let r = rule(&s, "blender", None);
         let a = assign(&s, "Blender.exe", Some("Castle"), s.assigned, T0);
         let sorter = s.db.sorter().unwrap();
-        let by = |start, app, title| sorter.sort(start, app, "Blender", title).map(|x| x.by);
+        let by = |start, app, title| sorter.sort(start, app, "Blender", title, "").map(|x| x.by);
         let assignment = Some(SortedBy::Assignment(a));
         let by_rule = Some(SortedBy::Rule(r));
         assert_eq!(by(T0, "blender.exe", "my castle.blend"), assignment);
@@ -180,7 +198,7 @@ mod tests {
         assert_eq!(by(T0 + HOUR, "blender.exe", "castle"), by_rule);
         // Another title, another application.
         assert_eq!(by(T0, "blender.exe", "ship"), by_rule);
-        assert_eq!(sorter.sort(T0, "paint.exe", "Paint", "castle"), None);
+        assert_eq!(sorter.sort(T0, "paint.exe", "Paint", "castle", ""), None);
         // The whole name, not a part of it.
         assert_eq!(by(T0, "blender.exe2", "castle"), by_rule);
     }
@@ -193,13 +211,13 @@ mod tests {
         let sorter = s.db.sorter().unwrap();
         assert_eq!(
             sorter
-                .sort(T0, "code.exe", "Visual Studio Code", "")
+                .sort(T0, "code.exe", "Visual Studio Code", "", "")
                 .map(|x| x.project_id),
             Some(s.by_rule)
         );
         assert_eq!(
             sorter
-                .sort(T0, "code-insiders.exe", "Visual Studio Code", "")
+                .sort(T0, "code-insiders.exe", "Visual Studio Code", "", "")
                 .map(|x| x.by),
             Some(SortedBy::Assignment(older))
         );
@@ -210,9 +228,9 @@ mod tests {
         let s = setup();
         let r = rule(&s, "blender", Some(T0));
         let sorter = s.db.sorter().unwrap();
-        assert_eq!(sorter.sort(T0 - 1, "blender.exe", "", ""), None);
+        assert_eq!(sorter.sort(T0 - 1, "blender.exe", "", "", ""), None);
         assert_eq!(
-            sorter.sort(T0, "blender.exe", "", "").map(|x| x.by),
+            sorter.sort(T0, "blender.exe", "", "", "").map(|x| x.by),
             Some(SortedBy::Rule(r))
         );
         // An older rule with a later place in the order still decides for earlier activity.
@@ -227,11 +245,11 @@ mod tests {
             .unwrap();
         let sorter = s.db.sorter().unwrap();
         assert_eq!(
-            sorter.sort(T0 - 1, "blender.exe", "", "").map(|x| x.by),
+            sorter.sort(T0 - 1, "blender.exe", "", "", "").map(|x| x.by),
             Some(SortedBy::Rule(old.id))
         );
         assert_eq!(
-            sorter.sort(T0, "blender.exe", "", "").map(|x| x.by),
+            sorter.sort(T0, "blender.exe", "", "", "").map(|x| x.by),
             Some(SortedBy::Rule(r))
         );
     }
@@ -242,7 +260,7 @@ mod tests {
         rule(&s, "excluded", None);
         assign(&s, EXCLUDED_NAME, None, s.assigned, T0);
         let sorter = s.db.sorter().unwrap();
-        assert_eq!(sorter.sort(T0, EXCLUDED_APP, EXCLUDED_NAME, ""), None);
+        assert_eq!(sorter.sort(T0, EXCLUDED_APP, EXCLUDED_NAME, "", ""), None);
     }
 
     #[test]
@@ -259,6 +277,7 @@ mod tests {
                 app: EXCLUDED_APP.into(),
                 app_name: EXCLUDED_NAME.into(),
                 title: String::new(),
+                ..Default::default()
             })
             .unwrap();
         s.db.span_touch(id, T0 + 45 * MIN).unwrap();

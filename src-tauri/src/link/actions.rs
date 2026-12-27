@@ -389,6 +389,7 @@ fn organise(engine: &Engine, name: &str, args: &Value) -> Outcome {
                 name: optional(args, "name").map(str::to_string),
                 color: optional(args, "color").map(str::to_string),
                 archived: args["archived"].as_bool(),
+                ..Default::default()
             };
             value(as_caller(engine, |e| e.project_update(id, &patch))?)
         }
@@ -441,6 +442,7 @@ fn organise(engine: &Engine, name: &str, args: &Value) -> Outcome {
                 title: optional(args, "title").map(str::to_string),
                 project_id: project(engine, &args["project"])?,
                 source: String::new(),
+                ..Default::default()
             };
             value(as_caller(engine, |e| {
                 e.assignment_create(maker(), assignment)

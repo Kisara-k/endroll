@@ -14,7 +14,7 @@ use crate::rules::clean_source;
 /// Longest application name or title text, in characters.
 const MAX_TEXT_CHARS: usize = 200;
 
-const COLUMNS: &str = "id, start_ts, end_ts, app, title, project_id, source, created_ts";
+const COLUMNS: &str = "id, start_ts, end_ts, app, title, project_id, source, created_ts, site";
 
 fn row_to_assignment(r: &rusqlite::Row) -> rusqlite::Result<Assignment> {
     Ok(Assignment {
@@ -26,6 +26,7 @@ fn row_to_assignment(r: &rusqlite::Row) -> rusqlite::Result<Assignment> {
         project_id: r.get(5)?,
         source: r.get(6)?,
         created_ts: r.get(7)?,
+        site: r.get(8)?,
     })
 }
 
@@ -67,7 +68,10 @@ impl TimeDb {
             return invalid("the time of excluded applications cannot be assigned");
         }
         let title = a.title.as_deref().map(str::trim).filter(|t| !t.is_empty());
+        let site = a.site.as_deref().map(str::trim).filter(|t| !t.is_empty());
+        let site = site.map(str::to_lowercase);
         check_length(app)?;
+        check_length(site.as_deref().unwrap_or_default())?;
         check_length(title.unwrap_or_default())?;
         if a.end_ts <= a.start_ts {
             return invalid("an assignment must end after it starts");
@@ -77,8 +81,8 @@ impl TimeDb {
             projects::must_exist(c, Some(a.project_id))?;
             c.prepare_cached(
                 "INSERT INTO assignments
-                     (start_ts, end_ts, app, title, project_id, source, created_ts)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                     (start_ts, end_ts, app, title, project_id, source, created_ts, site)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?
             .execute(params![
                 a.start_ts,
@@ -87,7 +91,8 @@ impl TimeDb {
                 title,
                 a.project_id,
                 source,
-                now
+                now,
+                site
             ])?;
             let id = c.last_insert_rowid();
             changes.created(Kind::Assignment, id);
@@ -121,6 +126,7 @@ mod tests {
             title: Some("  ".into()),
             project_id,
             source: USER.into(),
+            ..Default::default()
         }
     }
 

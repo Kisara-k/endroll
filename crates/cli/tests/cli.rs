@@ -285,6 +285,7 @@ fn titles_excluded_applications_and_the_archive_stay_private() {
                 app: app.into(),
                 app_name: name.into(),
                 title: title.into(),
+                ..Default::default()
             })
             .unwrap();
         db.span_touch(id, now + end).unwrap();

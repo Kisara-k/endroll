@@ -5,7 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::USER;
 
 /// An activity period: one application and window title in front, from `start_ts` to `end_ts`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Span {
     /// Row id.
     pub id: i64,
@@ -19,10 +19,16 @@ pub struct Span {
     pub app_name: String,
     /// Window title; empty for an unnamed period.
     pub title: String,
+    /// Host name of the website in front in a browser; empty when unknown.
+    #[serde(default)]
+    pub site: String,
+    /// The user was there without input: a video or a call kept them.
+    #[serde(default)]
+    pub passive: bool,
 }
 
 /// An activity period about to be opened.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct NewSpan {
     /// Start, Unix milliseconds.
     pub start_ts: i64,
@@ -32,10 +38,16 @@ pub struct NewSpan {
     pub app_name: String,
     /// Window title.
     pub title: String,
+    /// Host name of the website in front in a browser; empty when unknown.
+    #[serde(default)]
+    pub site: String,
+    /// The user was there without input: a video or a call kept them.
+    #[serde(default)]
+    pub passive: bool,
 }
 
 /// A project that entries and rules refer to.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Project {
     /// Row id; never reused.
     pub id: i64,
@@ -47,6 +59,12 @@ pub struct Project {
     pub archived: bool,
     /// Creation time, Unix milliseconds.
     pub created_ts: i64,
+    /// One line on why it matters; empty when not given.
+    #[serde(default)]
+    pub why: String,
+    /// Its activity counts as a break.
+    #[serde(default)]
+    pub is_break: bool,
 }
 
 /// Changes to a project; `None` leaves a field as it is.
@@ -59,10 +77,14 @@ pub struct ProjectPatch {
     pub color: Option<String>,
     /// Archive or restore.
     pub archived: Option<bool>,
+    /// New line on why it matters; empty removes it.
+    pub why: Option<String>,
+    /// Whether its activity counts as a break.
+    pub is_break: Option<bool>,
 }
 
 /// A time entry. It is running (a timer) while `end_ts` is `None`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Entry {
     /// Row id; never reused.
     pub id: i64,
@@ -85,6 +107,12 @@ pub struct Entry {
     /// Tags, sorted by name without regard to case.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The focus session it belongs to.
+    #[serde(default)]
+    pub session_id: Option<i64>,
+    /// The to-do it was started from.
+    #[serde(default)]
+    pub todo_id: Option<i64>,
 }
 
 /// A tag and the number of entries that carry it.
@@ -174,6 +202,9 @@ pub struct NewTimer {
     /// Tags; created when new.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The to-do it is started from.
+    #[serde(default)]
+    pub todo_id: Option<i64>,
 }
 
 /// Changes to an entry; `None` leaves a field as it is. An end cannot be cleared; setting the end
@@ -241,6 +272,8 @@ pub enum RuleField {
     App,
     /// The window title.
     Title,
+    /// The website of a browser period.
+    Site,
 }
 
 /// Assigns activity to a project when `pattern` is a substring (ignoring case) of the field.
@@ -269,7 +302,7 @@ pub struct Rule {
 
 /// Assigns the activity of one application in a time range to a project. It decides before any
 /// rule.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Assignment {
     /// Row id; never reused.
     pub id: i64,
@@ -288,10 +321,13 @@ pub struct Assignment {
     /// Creation time, Unix milliseconds. Where several assignments cover a period, the newest
     /// decides.
     pub created_ts: i64,
+    /// Host name of the website, with its subdomains; `None` means any.
+    #[serde(default)]
+    pub site: Option<String>,
 }
 
 /// An assignment to create; see [`Assignment`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct NewAssignment {
     /// Start of the range.
     pub start_ts: i64,
@@ -306,6 +342,9 @@ pub struct NewAssignment {
     pub project_id: i64,
     /// Who makes it.
     pub source: String,
+    /// Host name of the website, with its subdomains; `None` means any.
+    #[serde(default)]
+    pub site: Option<String>,
 }
 
 /// A rule to create.

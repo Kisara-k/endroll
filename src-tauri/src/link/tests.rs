@@ -249,6 +249,7 @@ async fn connect_reads_what_the_window_shows() {
             app: "editor.exe".into(),
             app_name: "Editor".into(),
             title: "Secret plan".into(),
+            ..Default::default()
         })
         .unwrap();
     db.span_touch(span, now).unwrap();
@@ -347,6 +348,7 @@ async fn connect_the_sort_workflow_queues_sort_activity_as_hers() {
             app: "editor.exe".into(),
             app_name: "Editor".into(),
             title: "plan.txt".into(),
+            ..Default::default()
         })
         .unwrap();
     db.span_touch(span, start + 600_000).unwrap();

@@ -6,7 +6,7 @@
 //! changes, with the row before and after, inside its own transaction and before the commit: a
 //! change that cannot be recorded is not made. Activity periods are not recorded.
 //!
-//! Recorded targets are `entry`, `project`, `tag`, `rule` and `assignment` ([`TARGET_KINDS`]),
+//! Recorded targets are those of [`TARGET_KINDS`],
 //! each with its row id and a JSON object of its fields; `None` means it did not exist. An entry
 //! holds `tag_ids`, not tag names, and not `updated_ts`, which would make every later edit look
 //! like a conflict.
@@ -38,7 +38,18 @@ use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 
 /// The kinds of target this crate records and [`TimeApplier`] can put back.
-pub const TARGET_KINDS: [&str; 5] = ["entry", "project", "tag", "rule", "assignment"];
+pub const TARGET_KINDS: [&str; 10] = [
+    "entry",
+    "project",
+    "tag",
+    "rule",
+    "assignment",
+    "session",
+    "schedule",
+    "block_list",
+    "todo",
+    "time_goal",
+];
 
 /// Who makes the changes through a [`TimeDb`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +124,14 @@ pub(crate) enum Kind {
     Tag,
     Rule,
     Assignment,
+    /// Finished focus sessions with their goals and events; a running one counts as absent.
+    Session,
+    Schedule,
+    /// With its items.
+    BlockList,
+    /// A deleted one counts as absent.
+    Todo,
+    TimeGoal,
 }
 
 impl Kind {
@@ -127,6 +146,11 @@ impl Kind {
             Self::Tag,
             Self::Rule,
             Self::Assignment,
+            Self::Session,
+            Self::Schedule,
+            Self::BlockList,
+            Self::Todo,
+            Self::TimeGoal,
         ]
         .into_iter()
         .find(|k| k.name() == name)
@@ -249,6 +273,25 @@ fn describe(kind: Kind, before: Option<&str>, after: Option<&str>) -> String {
             "Added" => format!("Assigned {}", field(now, "app")),
             _ => format!("{verb} assignment of {}", field(now, "app")),
         },
+        Kind::Session => match field(now, "intention") {
+            i if i.is_empty() => format!("{verb} a focus session"),
+            i => format!("{verb} the focus session: {i}"),
+        },
+        Kind::Schedule => match field(now, "name") {
+            n if n.is_empty() => format!("{verb} a planned session"),
+            n => format!("{verb} the planned session {n}"),
+        },
+        Kind::BlockList => format!("{verb} the list {}", field(now, "name")),
+        Kind::Todo => {
+            let done = |v: &Option<Value>| v.as_ref().is_some_and(|v| !v["done_ts"].is_null());
+            let verb = match (verb, done(&before), done(&after)) {
+                ("Changed", false, true) => "Ticked",
+                ("Changed", true, false) => "Reopened",
+                _ => verb,
+            };
+            format!("{verb} the to-do {}", field(now, "title"))
+        }
+        Kind::TimeGoal => format!("{verb} a time goal"),
     }
 }
 
@@ -578,6 +621,10 @@ struct EntryRow {
     created_by: String,
     created_ts: i64,
     tag_ids: Vec<i64>,
+    #[serde(default)]
+    session_id: Option<i64>,
+    #[serde(default)]
+    todo_id: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -587,6 +634,10 @@ struct ProjectRow {
     color: String,
     archived: bool,
     created_ts: i64,
+    #[serde(default)]
+    why: String,
+    #[serde(default)]
+    is_break: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -617,6 +668,8 @@ struct AssignmentRow {
     project_id: i64,
     source: String,
     created_ts: i64,
+    #[serde(default)]
+    site: Option<String>,
 }
 
 /// Keys in order, as the journal's field merge writes them.
@@ -638,7 +691,7 @@ fn snapshot(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>> {
             let row = conn
                 .prepare_cached(
                     "SELECT start_ts, end_ts, project_id, description, owner, created_by,
-                            created_ts
+                            created_ts, session_id, todo_id
                      FROM entries WHERE id = ?1",
                 )?
                 .query_row(params![id], |r| {
@@ -652,6 +705,8 @@ fn snapshot(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>> {
                         created_by: r.get(5)?,
                         created_ts: r.get(6)?,
                         tag_ids: Vec::new(),
+                        session_id: r.get(7)?,
+                        todo_id: r.get(8)?,
                     })
                 })
                 .optional()?;
@@ -666,7 +721,8 @@ fn snapshot(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>> {
         }
         Kind::Project => json(
             conn.prepare_cached(
-                "SELECT name, color, archived, created_ts FROM projects WHERE id = ?1",
+                "SELECT name, color, archived, created_ts, why, is_break
+                 FROM projects WHERE id = ?1",
             )?
             .query_row(params![id], |r| {
                 Ok(ProjectRow {
@@ -675,6 +731,8 @@ fn snapshot(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>> {
                     color: r.get(1)?,
                     archived: r.get(2)?,
                     created_ts: r.get(3)?,
+                    why: r.get(4)?,
+                    is_break: r.get(5)?,
                 })
             })
             .optional()?,
@@ -710,7 +768,7 @@ fn snapshot(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>> {
         ),
         Kind::Assignment => json(
             conn.prepare_cached(
-                "SELECT start_ts, end_ts, app, title, project_id, source, created_ts
+                "SELECT start_ts, end_ts, app, title, project_id, source, created_ts, site
                  FROM assignments WHERE id = ?1",
             )?
             .query_row(params![id], |r| {
@@ -723,10 +781,15 @@ fn snapshot(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>> {
                     project_id: r.get(4)?,
                     source: r.get(5)?,
                     created_ts: r.get(6)?,
+                    site: r.get(7)?,
                 })
             })
             .optional()?,
         ),
+        _ => match rows::snapshot(conn, kind, id) {
+            Some(row) => json(row?),
+            None => Ok(None),
+        },
     }
 }
 
@@ -787,6 +850,9 @@ fn exists(conn: &Connection, sql: &str, args: impl rusqlite::Params) -> Result<b
 }
 
 fn remove(conn: &Connection, kind: Kind, id: i64) -> Result<()> {
+    if rows::remove(conn, kind, id)? {
+        return Ok(());
+    }
     // Removing these would change or delete the rows that point at them, without a record.
     let (table, users) = match kind {
         Kind::Entry => ("entries", None),
@@ -795,8 +861,14 @@ fn remove(conn: &Connection, kind: Kind, id: i64) -> Result<()> {
             Some((
                 "SELECT 1 FROM entries WHERE project_id = ?1
                  UNION ALL SELECT 1 FROM rules WHERE project_id = ?1
-                 UNION ALL SELECT 1 FROM assignments WHERE project_id = ?1",
-                "the project is still used by entries, rules or assignments",
+                 UNION ALL SELECT 1 FROM assignments WHERE project_id = ?1
+                 UNION ALL SELECT 1 FROM focus_sessions WHERE project_id = ?1
+                 UNION ALL SELECT 1 FROM focus_schedules WHERE project_id = ?1
+                 UNION ALL SELECT 1 FROM todos WHERE project_id = ?1 AND deleted_ts IS NULL
+                 UNION ALL SELECT 1 FROM time_goals
+                    WHERE field = 'project' AND value = CAST(?1 AS TEXT)",
+                "the project is still used by entries, rules, assignments, sessions, to-dos or \
+                 time goals",
             )),
         ),
         Kind::Tag => (
@@ -808,6 +880,7 @@ fn remove(conn: &Connection, kind: Kind, id: i64) -> Result<()> {
         ),
         Kind::Rule => ("rules", None),
         Kind::Assignment => ("assignments", None),
+        _ => return Ok(()),
     };
     if let Some((sql, why)) = users
         && exists(conn, sql, params![id])?
@@ -833,6 +906,9 @@ fn project_must_be_there(conn: &Connection, id: i64) -> Result<()> {
 }
 
 fn put(conn: &Connection, kind: Kind, id: i64, content: &str) -> Result<()> {
+    if rows::put(conn, kind, id, content)? {
+        return Ok(());
+    }
     match kind {
         Kind::Entry => put_entry(conn, id, row(content)?),
         Kind::Project => {
@@ -846,11 +922,21 @@ fn put(conn: &Connection, kind: Kind, id: i64, content: &str) -> Result<()> {
                 return invalid(format!("Another project is named '{}' now.", p.name));
             }
             conn.execute(
-                "INSERT INTO projects (id, name, name_key, color, archived, created_ts)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO projects (id, name, name_key, color, archived, created_ts, why,
+                                       is_break)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
                  ON CONFLICT (id) DO UPDATE SET name = ?2, name_key = ?3, color = ?4,
-                     archived = ?5, created_ts = ?6",
-                params![id, p.name, name_key, p.color, p.archived, p.created_ts],
+                     archived = ?5, created_ts = ?6, why = ?7, is_break = ?8",
+                params![
+                    id,
+                    p.name,
+                    name_key,
+                    p.color,
+                    p.archived,
+                    p.created_ts,
+                    p.why,
+                    p.is_break
+                ],
             )?;
             Ok(())
         }
@@ -898,10 +984,11 @@ fn put(conn: &Connection, kind: Kind, id: i64, content: &str) -> Result<()> {
             project_must_be_there(conn, a.project_id)?;
             conn.execute(
                 "INSERT INTO assignments
-                     (id, start_ts, end_ts, app, title, project_id, source, created_ts)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                     (id, start_ts, end_ts, app, title, project_id, source, created_ts, site)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                  ON CONFLICT (id) DO UPDATE SET start_ts = ?2, end_ts = ?3, app = ?4,
-                     title = ?5, project_id = ?6, source = ?7, created_ts = ?8",
+                     title = ?5, project_id = ?6, source = ?7, created_ts = ?8,
+                     site = ?9",
                 params![
                     id,
                     a.start_ts,
@@ -910,11 +997,13 @@ fn put(conn: &Connection, kind: Kind, id: i64, content: &str) -> Result<()> {
                     a.title,
                     a.project_id,
                     a.source,
-                    a.created_ts
+                    a.created_ts,
+                    a.site
                 ],
             )?;
             Ok(())
         }
+        _ => Ok(()),
     }
 }
 
@@ -928,6 +1017,16 @@ fn put_entry(conn: &Connection, id: i64, mut e: EntryRow) -> Result<()> {
         } else if project_must_be_there(conn, project).is_err() {
             e.project_id = None;
         }
+    }
+    if let Some(session) = e.session_id
+        && !exists(
+            conn,
+            "SELECT 1 FROM focus_sessions WHERE id = ?1",
+            params![session],
+        )?
+    {
+        // The session was deleted since; the time stays.
+        e.session_id = None;
     }
     if e.end_ts.is_some_and(|end| end < e.start_ts) {
         return invalid("The entry would end before it starts.");
@@ -947,10 +1046,11 @@ fn put_entry(conn: &Connection, id: i64, mut e: EntryRow) -> Result<()> {
     }
     conn.execute(
         "INSERT INTO entries (id, start_ts, end_ts, project_id, description, owner, created_by,
-                              created_ts, updated_ts)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                              created_ts, updated_ts, session_id, todo_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
          ON CONFLICT (id) DO UPDATE SET start_ts = ?2, end_ts = ?3, project_id = ?4,
-             description = ?5, owner = ?6, created_by = ?7, created_ts = ?8, updated_ts = ?9",
+             description = ?5, owner = ?6, created_by = ?7, created_ts = ?8, updated_ts = ?9,
+             session_id = ?10, todo_id = ?11",
         params![
             id,
             e.start_ts,
@@ -960,7 +1060,9 @@ fn put_entry(conn: &Connection, id: i64, mut e: EntryRow) -> Result<()> {
             e.owner,
             e.created_by,
             e.created_ts,
-            end_core::now_ms()
+            end_core::now_ms(),
+            e.session_id,
+            e.todo_id
         ],
     )?;
     conn.execute("DELETE FROM entry_tags WHERE entry_id = ?1", params![id])?;
@@ -975,6 +1077,9 @@ fn put_entry(conn: &Connection, id: i64, mut e: EntryRow) -> Result<()> {
     }
     Ok(())
 }
+
+mod rows;
+pub(crate) use rows::next_number;
 
 #[cfg(test)]
 mod tests;

@@ -70,6 +70,7 @@ impl Home {
                 app: app.into(),
                 app_name: app_name.into(),
                 title: title.into(),
+                ..Default::default()
             })
             .unwrap();
         db.span_touch(id, self.now + end).unwrap();
@@ -244,6 +245,7 @@ pub(crate) fn status_with(
             now_ts: 1_781_700_000_000,
             countdowns,
             away,
+            focus: Default::default(),
         },
     }
 }

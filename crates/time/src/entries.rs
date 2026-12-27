@@ -9,7 +9,8 @@ use crate::model::{Entry, EntryFilter, EntryPatch, NewEntry, NewTimer, OwnerFilt
 use crate::{MAX_NAME_CHARS, USER, projects, tags};
 
 const COLUMNS: &str =
-    "id, start_ts, end_ts, project_id, description, owner, created_by, created_ts, updated_ts";
+    "id, start_ts, end_ts, project_id, description, owner, created_by, created_ts, updated_ts,
+     session_id, todo_id";
 
 fn row_to_entry(r: &rusqlite::Row) -> rusqlite::Result<Entry> {
     Ok(Entry {
@@ -22,6 +23,8 @@ fn row_to_entry(r: &rusqlite::Row) -> rusqlite::Result<Entry> {
         created_by: r.get(6)?,
         created_ts: r.get(7)?,
         updated_ts: r.get(8)?,
+        session_id: r.get(9)?,
+        todo_id: r.get(10)?,
         tags: Vec::new(),
     })
 }
@@ -70,8 +73,9 @@ pub(crate) fn insert_counting(
 ) -> Result<(Entry, u64)> {
     conn.prepare_cached(
         "INSERT INTO entries
-            (start_ts, end_ts, project_id, description, owner, created_by, created_ts, updated_ts)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            (start_ts, end_ts, project_id, description, owner, created_by, created_ts, updated_ts,
+             session_id, todo_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?
     .execute(params![
         e.start_ts,
@@ -81,7 +85,9 @@ pub(crate) fn insert_counting(
         e.owner,
         e.created_by,
         e.created_ts,
-        e.updated_ts
+        e.updated_ts,
+        e.session_id,
+        e.todo_id
     ])?;
     let id = conn.last_insert_rowid();
     let created = tags::set_for_entry(conn, changes, id, &e.tags)?;
@@ -89,12 +95,12 @@ pub(crate) fn insert_counting(
     Ok((get(conn, id)?.ok_or(Error::NotFound)?, created))
 }
 
-fn insert(conn: &Connection, changes: &mut Changes, e: &Entry) -> Result<Entry> {
+pub(crate) fn insert(conn: &Connection, changes: &mut Changes, e: &Entry) -> Result<Entry> {
     Ok(insert_counting(conn, changes, e)?.0)
 }
 
 /// End the owner's running entry at `now`, or at its start when that lies after `now`.
-fn stop_running(
+pub(crate) fn stop_running(
     conn: &Connection,
     changes: &mut Changes,
     owner: &str,
@@ -141,7 +147,9 @@ impl TimeDb {
                     created_by,
                     created_ts: now,
                     updated_ts: now,
+                    todo_id: t.todo_id,
                     tags: tag_names,
+                    ..Entry::default()
                 },
             )
         })
@@ -169,6 +177,8 @@ impl TimeDb {
                     created_by,
                     created_ts: now,
                     updated_ts: now,
+                    // Today's work is not part of that session.
+                    session_id: None,
                     ..e
                 },
             )
@@ -295,6 +305,7 @@ impl TimeDb {
                     created_ts: now,
                     updated_ts: now,
                     tags: tag_names,
+                    ..Entry::default()
                 },
             )
         })
@@ -425,6 +436,7 @@ pub(crate) mod testutil {
             owner: owner.into(),
             created_by: owner.into(),
             tags: Vec::new(),
+            ..Default::default()
         }
     }
 }
@@ -475,6 +487,7 @@ mod tests {
                 created_ts: T0,
                 updated_ts: T0,
                 tags: Vec::new(),
+                ..Default::default()
             }
         );
         let second = db.timer_start(&timer(USER), T0 + HOUR).unwrap();

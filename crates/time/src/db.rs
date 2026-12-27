@@ -95,6 +95,166 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX assignments_project ON assignments(project_id);
     ALTER TABLE rules ADD COLUMN from_ts INTEGER;
     ALTER TABLE rules ADD COLUMN source TEXT NOT NULL DEFAULT 'user' CHECK (length(source) > 0);",
+    // Version 4: focus sessions and schedules. `counters` hold numbers that only grow. `options`
+    // and `session` are JSON. `continues_id`, `schedule_id` and the days of a schedule may name
+    // rows that are gone.
+    "CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+    CREATE TABLE focus_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        status TEXT NOT NULL CHECK (status IN ('running', 'paused', 'completed', 'ended_early')),
+        started_ts INTEGER NOT NULL,
+        planned_ms INTEGER,
+        ends_ts INTEGER,
+        resumed_ts INTEGER,
+        paused_ts INTEGER,
+        pause_kind TEXT CHECK (pause_kind IN ('user', 'away', 'break')),
+        pause_until INTEGER,
+        paused_left_ms INTEGER,
+        focused_ms INTEGER NOT NULL DEFAULT 0,
+        ended_ts INTEGER,
+        finish_no INTEGER UNIQUE,
+        intention TEXT NOT NULL DEFAULT '',
+        project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+        continues_id INTEGER,
+        schedule_id INTEGER,
+        schedule_day INTEGER,
+        last_seen_ts INTEGER,
+        options TEXT NOT NULL DEFAULT '{}',
+        ref_source TEXT,
+        ref_id TEXT,
+        created_by TEXT NOT NULL CHECK (length(created_by) > 0),
+        updated_ts INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX focus_one_active ON focus_sessions((1))
+        WHERE status IN ('running', 'paused');
+    CREATE INDEX focus_sessions_start ON focus_sessions(started_ts);
+    CREATE INDEX focus_sessions_project ON focus_sessions(project_id);
+    CREATE TABLE focus_goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL REFERENCES focus_sessions(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        done_ts INTEGER
+    );
+    CREATE INDEX focus_goals_session ON focus_goals(session_id);
+    CREATE TABLE focus_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL REFERENCES focus_sessions(id) ON DELETE CASCADE,
+        ts INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        until_ts INTEGER
+    );
+    CREATE INDEX focus_events_session ON focus_events(session_id);
+    CREATE TABLE focus_schedules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL DEFAULT '',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        day INTEGER,
+        weekdays INTEGER,
+        start_minute INTEGER NOT NULL CHECK (start_minute BETWEEN 0 AND 1439),
+        from_day INTEGER NOT NULL,
+        session TEXT NOT NULL,
+        project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+        created_by TEXT NOT NULL CHECK (length(created_by) > 0),
+        updated_ts INTEGER NOT NULL,
+        CHECK ((day IS NULL) <> (weekdays IS NULL))
+    );
+    CREATE TABLE focus_schedule_days (
+        schedule_id INTEGER NOT NULL,
+        day INTEGER NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('started', 'missed', 'skipped')),
+        session_id INTEGER,
+        PRIMARY KEY (schedule_id, day)
+    );
+    ALTER TABLE entries ADD COLUMN session_id INTEGER
+        REFERENCES focus_sessions(id) ON DELETE SET NULL;
+    CREATE INDEX entries_session ON entries(session_id);
+    ALTER TABLE projects ADD COLUMN why TEXT NOT NULL DEFAULT '';",
+    // Version 5: lists of what a session keeps away or allows, with a first one.
+    "CREATE TABLE block_lists (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE,
+        mode TEXT NOT NULL CHECK (mode IN ('block', 'allow')),
+        created_by TEXT NOT NULL CHECK (length(created_by) > 0),
+        updated_ts INTEGER NOT NULL
+    );
+    CREATE TABLE block_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        list_id INTEGER NOT NULL REFERENCES block_lists(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('app', 'site')),
+        pattern TEXT NOT NULL CHECK (length(pattern) > 0),
+        action TEXT NOT NULL DEFAULT 'close' CHECK (action IN ('close', 'minimize'))
+    );
+    CREATE INDEX block_items_list ON block_items(list_id);
+    INSERT INTO block_lists (name, name_key, mode, created_by, updated_ts)
+        VALUES ('Distractions', 'distractions', 'block', 'endroll', 0);
+    INSERT INTO block_items (list_id, kind, pattern)
+        SELECT b.id, 'site', s.column1 FROM block_lists b, (VALUES
+            ('youtube.com'), ('netflix.com'), ('twitch.tv'), ('tiktok.com'), ('instagram.com'),
+            ('facebook.com'), ('x.com'), ('reddit.com')) s;",
+    // Version 6: websites. The table of rules is made again for the wider CHECK; its counter is
+    // carried over, so the id of a deleted rule is never given out again.
+    "ALTER TABLE spans ADD COLUMN site TEXT NOT NULL DEFAULT '';
+    ALTER TABLE assignments ADD COLUMN site TEXT CHECK (site IS NULL OR length(site) > 0);
+    CREATE TABLE rules_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        field TEXT NOT NULL CHECK (field IN ('app', 'title', 'site')),
+        pattern TEXT NOT NULL CHECK (length(pattern) > 0),
+        priority INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        from_ts INTEGER,
+        source TEXT NOT NULL DEFAULT 'user' CHECK (length(source) > 0)
+    );
+    INSERT INTO rules_new (id, project_id, field, pattern, priority, enabled, from_ts, source)
+        SELECT id, project_id, field, pattern, priority, enabled, from_ts, source FROM rules;
+    DELETE FROM sqlite_sequence WHERE name = 'rules_new';
+    INSERT INTO sqlite_sequence (name, seq)
+        SELECT 'rules_new', seq FROM sqlite_sequence WHERE name = 'rules';
+    DROP TABLE rules;
+    ALTER TABLE rules_new RENAME TO rules;
+    CREATE INDEX rules_project ON rules(project_id);",
+    // Version 7: time the user was there without input (a video, a call), and projects whose
+    // activity counts as a break.
+    "ALTER TABLE spans ADD COLUMN passive INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE projects ADD COLUMN is_break INTEGER NOT NULL DEFAULT 0;",
+    // Version 8: to-dos. Deleted ones stay as rows. A goal made from a to-do has no state of its
+    // own.
+    "CREATE TABLE todos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL CHECK (length(title) > 0),
+        note TEXT NOT NULL DEFAULT '',
+        project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+        position INTEGER NOT NULL,
+        done_ts INTEGER,
+        deleted_ts INTEGER,
+        created_ts INTEGER NOT NULL,
+        updated_ts INTEGER NOT NULL,
+        change_no INTEGER NOT NULL UNIQUE,
+        ref_source TEXT,
+        ref_id TEXT,
+        created_by TEXT NOT NULL CHECK (length(created_by) > 0)
+    );
+    ALTER TABLE entries ADD COLUMN todo_id INTEGER REFERENCES todos(id);
+    CREATE INDEX entries_todo ON entries(todo_id);
+    ALTER TABLE focus_sessions ADD COLUMN todo_id INTEGER REFERENCES todos(id);
+    ALTER TABLE focus_goals ADD COLUMN todo_id INTEGER REFERENCES todos(id);",
+    // Version 9: time goals and limits.
+    "CREATE TABLE time_goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        direction TEXT NOT NULL CHECK (direction IN ('at_least', 'at_most')),
+        ms INTEGER NOT NULL CHECK (ms > 0),
+        per TEXT NOT NULL CHECK (per IN ('day', 'week')),
+        field TEXT NOT NULL CHECK (field IN ('project', 'app', 'site')),
+        value TEXT NOT NULL CHECK (length(value) > 0),
+        block INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_by TEXT NOT NULL CHECK (length(created_by) > 0),
+        updated_ts INTEGER NOT NULL
+    );",
 ];
 
 /// The time record: one connection to `time.db`, and the journal of its changes in `history.db`
@@ -140,6 +300,12 @@ impl TimeDb {
             journal: OnceCell::new(),
             recording: Recording::default(),
         })
+    }
+
+    /// Wait at most this long for another program's write. The recorder's focus side answers the
+    /// user and must not stand still.
+    pub fn set_busy_timeout(&self, timeout: Duration) -> Result<()> {
+        Ok(self.conn.busy_timeout(timeout)?)
     }
 
     /// Run `f` in a `BEGIN IMMEDIATE` transaction: the write lock is taken before the first
@@ -287,6 +453,7 @@ mod tests {
                 app: "code.exe".into(),
                 app_name: "Code".into(),
                 title: "main.rs".into(),
+                ..Default::default()
             })
             .unwrap();
         drop(db);
@@ -347,6 +514,23 @@ mod tests {
         assert!(matches!(TimeDb::open(&path), Err(Error::Invalid(_))));
     }
 
+    /// A project as an earlier release wrote it.
+    fn old_project(old: &TimeDb) -> crate::Project {
+        old.conn
+            .execute_batch(
+                "INSERT INTO projects (id, name, name_key, color, created_ts)
+                 VALUES (1, 'Endroll', 'endroll', '#4f8cff', 5);",
+            )
+            .unwrap();
+        crate::Project {
+            id: 1,
+            name: "Endroll".into(),
+            color: "#4f8cff".into(),
+            created_ts: 5,
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn a_version_1_file_is_upgraded_and_keeps_its_rows() {
         let dir = tempfile::tempdir().unwrap();
@@ -354,7 +538,7 @@ mod tests {
         // A file as the previous release left it: only the first step applied.
         let old = TimeDb::open_with(&path, &MIGRATIONS[..1]).unwrap();
         assert_eq!(version(&old), 1);
-        let p = old.project_create("Endroll", None, T0).unwrap();
+        let p = old_project(&old);
         old.conn
             .execute(
                 "INSERT INTO entries (start_ts, end_ts, project_id, description, owner, created_by,
@@ -389,12 +573,12 @@ mod tests {
     }
 
     #[test]
-    fn a_version_2_file_is_upgraded_to_version_3_and_keeps_its_rules() {
+    fn a_version_2_file_is_upgraded_and_keeps_its_rules_and_their_counter() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("time.db");
         let old = TimeDb::open_with(&path, &MIGRATIONS[..2]).unwrap();
         assert_eq!(version(&old), 2);
-        let p = old.project_create("Endroll", None, T0).unwrap();
+        let p = old_project(&old);
         old.conn
             .execute(
                 "INSERT INTO rules (project_id, field, pattern, priority, enabled)
@@ -402,10 +586,16 @@ mod tests {
                 [p.id],
             )
             .unwrap();
+        old.conn
+            .execute_batch(
+                "INSERT INTO rules (id, project_id, field, pattern) VALUES (9, 1, 'app', 'gone');
+                 DELETE FROM rules WHERE id = 9;",
+            )
+            .unwrap();
         drop(old);
 
         let db = TimeDb::open(&path).unwrap();
-        assert_eq!(version(&db), 3);
+        assert_eq!(version(&db), SCHEMA_VERSION);
         assert_eq!(db.projects(true).unwrap(), vec![p.clone()]);
         let rules = db.rules().unwrap();
         assert_eq!(rules.len(), 1);
@@ -413,11 +603,21 @@ mod tests {
         assert_eq!(rules[0].from_ts, None);
         assert_eq!(rules[0].source, USER);
         assert!(db.assignments().unwrap().is_empty());
+        let next = db
+            .rule_create(&crate::NewRule {
+                project_id: p.id,
+                field: crate::RuleField::Site,
+                pattern: "example.com".into(),
+                priority: 9,
+                enabled: false,
+            })
+            .unwrap();
+        assert_eq!((next.id, next.field), (10, crate::RuleField::Site));
         // The old rule still sorts past activity, and the new table takes rows.
         let sorter = db.sorter().unwrap();
         assert_eq!(
             sorter
-                .sort(0, "code.exe", "Code", "x")
+                .sort(0, "code.exe", "Code", "x", "")
                 .map(|s| s.project_id),
             Some(p.id)
         );
@@ -429,6 +629,7 @@ mod tests {
                 title: None,
                 project_id: p.id,
                 source: USER.into(),
+                ..Default::default()
             },
             T0,
         )

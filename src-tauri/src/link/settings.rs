@@ -15,18 +15,11 @@ use super::approval::SET_SETTING;
 use super::functions::{Fail, Outcome, needs_approval, request_number, value};
 use super::read::page;
 use crate::ai::model::{ASSISTANT, SORT_ACTIVITY};
-use crate::engine::{Engine, HistoryPage, UndoResult};
+use crate::engine::{Engine, HistoryPage, UndoResult, owner_only};
 
 const PRESET: &str = "preset.";
 const AUTOSTART: &str = "autostart";
 const ACCESS: &str = "agent_access";
-/// Settings only the owner changes, in Endroll's window.
-const OWNER_ONLY: [&str; 4] = [
-    "excluded_apps",
-    "agent_window_titles",
-    "ai_window_titles",
-    ACCESS,
-];
 /// How long things are kept: lowering one deletes, so the owner says yes first. 0 keeps.
 const LIMITS: [&str; 3] = [
     "retention_days",
@@ -46,6 +39,17 @@ fn description(key: &str) -> &str {
         "max_storage_mb" => "Most space the screenshots take, in MB; 0 means no limit.",
         "activity_retention_days" => "Activity older than this many days is deleted; 0 keeps it.",
         "excluded_apps" => "Applications that are never captured or named.",
+        "excluded_sites" => "Websites whose time is recorded without a name.",
+        "excluded_titles" => "Texts; a window title that contains one is recorded without a name.",
+        "record_sites" => "Whether the website of a browser period is recorded.",
+        "presence" => "Whether a video or a call counts as being there without input.",
+        "presence_limit_min" => "Longest time without input that counts as being there, minutes.",
+        "breaks" => {
+            "Suggested breaks: every_min (0 is off), length_min, always (outside sessions)."
+        }
+        "checkin_every_min" => "Minutes between check-ins of a new session; 0 is off.",
+        "focus_notice_min" => "Minutes of notice before a planned session; 0 is off.",
+        "allow_wait_s" => "Seconds before something blocked can be allowed.",
         "agent_window_titles" => {
             "Whether agents using the command-line program may read window titles."
         }
@@ -72,7 +76,7 @@ fn kind_of(value: &Value) -> &'static str {
 
 fn info_of(key: &str, current: Value) -> SettingInfo {
     let mut description = description(key).to_string();
-    if OWNER_ONLY.contains(&key) {
+    if owner_only(key) {
         description.push_str(" Read only: the owner changes it in Endroll.");
     }
     SettingInfo {
@@ -204,7 +208,7 @@ pub(super) fn apply(engine: &Engine, agent: AgentName, key: &str, given: Value) 
 }
 
 async fn set(engine: &Engine, key: &str, given: Value) -> Outcome {
-    if OWNER_ONLY.contains(&key) {
+    if owner_only(key) {
         return Err(Fail::invalid(format!(
             "{key} can only be changed by the owner, in Endroll."
         )));
@@ -372,8 +376,7 @@ fn guard_undo(engine: &Engine, changes: &[i64], request: Option<i64>) -> Outcome
             || (request.is_some() && row.request.map(|r| r.0) == request);
         touched
             && row.target.kind == SETTING
-            && (OWNER_ONLY.contains(&row.target.id.as_str())
-                || LIMITS.contains(&row.target.id.as_str()))
+            && (owner_only(&row.target.id) || LIMITS.contains(&row.target.id.as_str()))
     });
     if guarded {
         return Err(Fail::invalid(

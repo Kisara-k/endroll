@@ -24,7 +24,7 @@ use crate::win::wide;
 
 /// Largest request line. A countdown name is cut to 40 characters later, so a longer one is
 /// still a request, not garbage.
-const MAX_REQUEST: usize = 4096;
+const MAX_REQUEST: usize = 64 * 1024;
 
 pub fn handle(request: Request, shared: &Shared) -> Response {
     handle_with(request, shared, crate::timer::open)
@@ -67,6 +67,15 @@ pub fn handle_with(
                 return Response::Error { message };
             }
             shared.resolve_away(from_ts);
+        }
+        Request::Focus {
+            session,
+            by,
+            change,
+        } => {
+            if let Err(message) = crate::focus::call(shared, session, by, change) {
+                return Response::Error { message };
+            }
         }
     }
     Response::Ok {

@@ -1,5 +1,6 @@
 //! Rules: assign activity to a project by application or by text in the window title.
 
+use end_core::block::is_site;
 use rusqlite::{Connection, OptionalExtension, params};
 
 #[cfg(test)]
@@ -20,6 +21,7 @@ fn field_name(field: RuleField) -> &'static str {
     match field {
         RuleField::App => "app",
         RuleField::Title => "title",
+        RuleField::Site => "site",
     }
 }
 
@@ -28,11 +30,17 @@ fn row_to_rule(r: &rusqlite::Row) -> rusqlite::Result<Rule> {
     Ok(Rule {
         id: r.get(0)?,
         project_id: r.get(1)?,
-        // The schema allows only 'app' and 'title'.
-        field: if field == "title" {
-            RuleField::Title
-        } else {
-            RuleField::App
+        field: match field.as_str() {
+            "app" => RuleField::App,
+            "title" => RuleField::Title,
+            "site" => RuleField::Site,
+            other => {
+                return Err(rusqlite::Error::FromSqlConversionFailure(
+                    2,
+                    rusqlite::types::Type::Text,
+                    format!("unknown rule field {other}").into(),
+                ));
+            }
         },
         pattern: r.get(3)?,
         priority: r.get(4)?,
@@ -179,7 +187,7 @@ impl TimeDb {
 /// The rule that decides for a period that starts at `start_ts`: the first enabled rule, by
 /// priority and then id (whatever the order of the slice), that applies from then or earlier and
 /// whose pattern is a substring, ignoring case, of the executable or display name (an `App` rule)
-/// or of the title (a `Title` rule). An unnamed period ([`EXCLUDED_APP`]) matches no rule.
+/// or of the title (a `Title` rule), or is the website or a domain above it (a `Site` rule). An unnamed period ([`EXCLUDED_APP`]) matches no rule.
 ///
 /// Callers outside this crate ask the [`crate::Sorter`], which looks at assignments first.
 pub(crate) fn match_activity<'a>(
@@ -188,14 +196,16 @@ pub(crate) fn match_activity<'a>(
     app: &str,
     app_name: &str,
     title: &str,
+    site: &str,
 ) -> Option<&'a Rule> {
     if app == EXCLUDED_APP {
         return None;
     }
-    let (app, app_name, title) = (
+    let (app, app_name, title, site) = (
         app.to_lowercase(),
         app_name.to_lowercase(),
         title.to_lowercase(),
+        site.to_lowercase(),
     );
     rules
         .iter()
@@ -206,6 +216,7 @@ pub(crate) fn match_activity<'a>(
             match r.field {
                 RuleField::App => app.contains(&pattern) || app_name.contains(&pattern),
                 RuleField::Title => title.contains(&pattern),
+                RuleField::Site => !site.is_empty() && is_site(&site, &pattern),
             }
         })
         .min_by_key(|r| (r.priority, r.id))
@@ -214,7 +225,7 @@ pub(crate) fn match_activity<'a>(
 /// [`match_activity`] with one application name, for rules without a start time.
 #[cfg(test)]
 fn match_rule<'a>(rules: &'a [Rule], app: &str, title: &str) -> Option<&'a Rule> {
-    match_activity(rules, 0, app, "", title)
+    match_activity(rules, 0, app, "", title, "")
 }
 
 #[cfg(test)]
@@ -408,11 +419,11 @@ mod tests {
         ];
         // An application rule sees the executable name and the display name.
         assert_eq!(
-            match_activity(&rules, 0, "code.exe", "Visual Studio Code", "x").map(|r| r.id),
+            match_activity(&rules, 0, "code.exe", "Visual Studio Code", "x", "").map(|r| r.id),
             Some(1)
         );
         assert_eq!(
-            match_activity(&rules, 0, "firefox.exe", "Mozilla", "x").map(|r| r.id),
+            match_activity(&rules, 0, "firefox.exe", "Mozilla", "x", "").map(|r| r.id),
             Some(2)
         );
         // With match_rule there is only the one name.
@@ -427,7 +438,7 @@ mod tests {
         );
         // An application rule does not look at the title, nor a title rule at the application.
         assert_eq!(match_rule(&rules, "notepad.exe", "firefox tips"), None);
-        assert_eq!(match_activity(&rules, 0, "code.exe", "Code", "x"), None);
+        assert_eq!(match_activity(&rules, 0, "code.exe", "Code", "x", ""), None);
         assert_eq!(
             match_rule(&rules, "notepad.exe", "code.exe crashed").map(|r| r.id),
             Some(4)
@@ -442,7 +453,7 @@ mod tests {
         ];
         assert_eq!(match_rule(&rules, "code.exe", ""), None);
         assert_eq!(
-            match_activity(&rules, 0, EXCLUDED_APP, crate::EXCLUDED_NAME, ""),
+            match_activity(&rules, 0, EXCLUDED_APP, crate::EXCLUDED_NAME, "", ""),
             None
         );
         assert_eq!(

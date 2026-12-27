@@ -120,6 +120,7 @@ fn assignment(project_id: i64, source: &str) -> NewAssignment {
         title: None,
         project_id,
         source: source.into(),
+        ..Default::default()
     }
 }
 
@@ -257,6 +258,7 @@ fn history_nothing_is_recorded_when_nothing_changes_and_activity_is_not_recorded
             app: "code.exe".into(),
             app_name: "Code".into(),
             title: "secret".into(),
+            ..Default::default()
         })
         .unwrap();
     db.span_touch(span, T0 + MIN).unwrap();
@@ -368,6 +370,7 @@ fn history_single_writes_are_undone_and_redone_exactly() {
             name: Some("R".into()),
             color: Some("#000000".into()),
             archived: Some(true),
+            ..Default::default()
         };
         db.project_update(p.id, &patch).unwrap();
     });
@@ -586,6 +589,7 @@ fn history_a_write_that_cannot_be_recorded_fails_and_activity_goes_on() {
         app: "code.exe".into(),
         app_name: "Code".into(),
         title: String::new(),
+        ..Default::default()
     })
     .unwrap();
 }

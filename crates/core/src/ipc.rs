@@ -7,6 +7,7 @@ use std::time::Duration;
 use end_countdown::timer::TimerCommand;
 use serde::{Deserialize, Serialize};
 
+use crate::focus::{FocusAction, FocusStatus};
 use crate::paths;
 
 /// A change to the countdown timers, which the recorder owns.
@@ -48,7 +49,7 @@ pub enum CountdownAction {
     },
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Request {
     Status,
@@ -76,6 +77,16 @@ pub enum Request {
     ResolveAway {
         from_ts: i64,
         discard: bool,
+    },
+    /// Change focus sessions. The reply's status carries the result.
+    Focus {
+        /// Refuse unless this is the current session.
+        #[serde(default)]
+        session: Option<i64>,
+        /// The agent that asks; `None` is the user.
+        #[serde(default)]
+        by: Option<String>,
+        change: FocusAction,
     },
 }
 
@@ -152,7 +163,7 @@ pub struct Away {
     pub to_ts: i64,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Status {
     pub pid: u32,
     pub version: String,
@@ -181,9 +192,11 @@ pub struct Status {
     pub countdowns: Vec<CountdownView>,
     #[serde(default)]
     pub away: Option<Away>,
+    #[serde(default)]
+    pub focus: FocusStatus,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "result", rename_all = "snake_case")]
 // One short-lived value per request: boxing the status would only add an allocation.
 #[allow(clippy::large_enum_variant)]
@@ -209,7 +222,7 @@ pub fn send_to(pipe: &str, req: Request) -> io::Result<Response> {
         {
             Ok(f) => break f,
             // The single server instance is talking to another client; it will be back.
-            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && attempts < 50 => {
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && attempts < 100 => {
                 attempts += 1;
                 std::thread::sleep(Duration::from_millis(20));
             }
@@ -347,6 +360,7 @@ mod tests {
                     from_ts: 1,
                     to_ts: 2,
                 }),
+                focus: FocusStatus::default(),
             },
         };
         let json = serde_json::to_string(&resp).unwrap();

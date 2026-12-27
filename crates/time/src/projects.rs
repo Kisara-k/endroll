@@ -1,8 +1,9 @@
 //! Projects.
 
+use end_core::focus::MAX_LINE_CHARS;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::changes::{Changes, Kind};
+use crate::changes::{Changes, Kind, next_number};
 use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 use crate::model::{Project, ProjectPatch};
@@ -16,7 +17,7 @@ pub const PALETTE: [&str; 10] = [
 /// Longest project name, in characters.
 const MAX_PROJECT_NAME_CHARS: usize = 100;
 
-const COLUMNS: &str = "id, name, color, archived, created_ts";
+const COLUMNS: &str = "id, name, color, archived, created_ts, why, is_break";
 
 fn row_to_project(r: &rusqlite::Row) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -25,6 +26,8 @@ fn row_to_project(r: &rusqlite::Row) -> rusqlite::Result<Project> {
         color: r.get(2)?,
         archived: r.get(3)?,
         created_ts: r.get(4)?,
+        why: r.get(5)?,
+        is_break: r.get(6)?,
     })
 }
 
@@ -39,6 +42,16 @@ pub(crate) fn clean_name(name: &str) -> Result<String> {
         ));
     }
     Ok(name.to_string())
+}
+
+fn clean_why(why: &str) -> Result<String> {
+    let why = why.trim();
+    if why.chars().count() > MAX_LINE_CHARS {
+        return invalid(format!(
+            "the line on why it matters can have at most {MAX_LINE_CHARS} characters"
+        ));
+    }
+    Ok(why.to_string())
 }
 
 fn clean_color(color: &str) -> Result<String> {
@@ -110,16 +123,23 @@ pub(crate) fn find_or_create(conn: &Connection, name: &str, now: i64) -> Result<
     Ok((conn.last_insert_rowid(), true))
 }
 
+const GOALS_OF_PROJECT: &str = "time_goals WHERE field = 'project' AND value = CAST(?1 AS TEXT)";
+
 /// Name what deleting a project changes, and then the project.
 fn touch_dependants(conn: &Connection, changes: &mut Changes, project: i64) -> Result<()> {
-    for (kind, table) in [
-        (Kind::Entry, "entries"),
-        (Kind::Assignment, "assignments"),
-        (Kind::Rule, "rules"),
+    for (kind, sql) in [
+        (Kind::Entry, "entries WHERE project_id = ?1"),
+        (Kind::Assignment, "assignments WHERE project_id = ?1"),
+        (Kind::Rule, "rules WHERE project_id = ?1"),
+        (Kind::Session, "focus_sessions WHERE project_id = ?1"),
+        (Kind::Schedule, "focus_schedules WHERE project_id = ?1"),
+        (
+            Kind::Todo,
+            "todos WHERE project_id = ?1 AND deleted_ts IS NULL",
+        ),
+        (Kind::TimeGoal, GOALS_OF_PROJECT),
     ] {
-        let mut stmt = conn.prepare(&format!(
-            "SELECT id FROM {table} WHERE project_id = ?1 ORDER BY id"
-        ))?;
+        let mut stmt = conn.prepare(&format!("SELECT id FROM {sql} ORDER BY id"))?;
         let ids = stmt.query_map(params![project], |r| r.get(0))?;
         for id in ids.collect::<rusqlite::Result<Vec<i64>>>()? {
             changes.touch(conn, kind, id)?;
@@ -128,7 +148,45 @@ fn touch_dependants(conn: &Connection, changes: &mut Changes, project: i64) -> R
     changes.touch(conn, Kind::Project, project)
 }
 
+/// Every change to a to-do gets a number of its own.
+fn forget_in_todos(conn: &Connection, project: i64) -> Result<()> {
+    let ids = conn
+        .prepare("SELECT id FROM todos WHERE project_id = ?1 ORDER BY id")?
+        .query_map(params![project], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<i64>>>()?;
+    for id in ids {
+        conn.execute(
+            "UPDATE todos SET project_id = NULL, change_no = ?2, updated_ts = ?3 WHERE id = ?1",
+            params![id, next_number(conn, "change_no")?, end_core::now_ms()],
+        )?;
+    }
+    Ok(())
+}
+
 impl TimeDb {
+    /// Give the record its project "Break", or mark the one of that name, once in its life: the
+    /// recorder calls this at every start, and a user who deletes the project is not given it
+    /// again. Not part of the history.
+    pub fn seed_break_project(&self, now: i64) -> Result<()> {
+        self.write(|c| {
+            let seeded: bool = c.query_row(
+                "SELECT EXISTS (SELECT 1 FROM counters WHERE name = 'break_project')",
+                [],
+                |r| r.get(0),
+            )?;
+            if !seeded {
+                next_number(c, "break_project")?;
+                c.execute(
+                    "INSERT INTO projects (name, name_key, color, created_ts, is_break)
+                     VALUES ('Break', 'break', '#8b93a1', ?1, 1)
+                     ON CONFLICT (name_key) DO UPDATE SET is_break = 1",
+                    params![now],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
     /// Projects by name; archived ones only when asked for.
     pub fn projects(&self, include_archived: bool) -> Result<Vec<Project>> {
         let mut stmt = self.conn.prepare_cached(&format!(
@@ -185,8 +243,15 @@ impl TimeDb {
             if let Some(archived) = patch.archived {
                 p.archived = archived;
             }
+            if let Some(why) = &patch.why {
+                p.why = clean_why(why)?;
+            }
+            if let Some(is_break) = patch.is_break {
+                p.is_break = is_break;
+            }
             c.prepare_cached(
-                "UPDATE projects SET name = ?2, name_key = ?3, color = ?4, archived = ?5
+                "UPDATE projects SET name = ?2, name_key = ?3, color = ?4, archived = ?5,
+                     why = ?6, is_break = ?7
                  WHERE id = ?1",
             )?
             .execute(params![
@@ -194,13 +259,16 @@ impl TimeDb {
                 p.name,
                 p.name.to_lowercase(),
                 p.color,
-                p.archived
+                p.archived,
+                p.why,
+                p.is_break
             ])?;
             Ok(p)
         })
     }
 
-    /// Delete a project. Its entries stay, without a project; its rules and assignments go.
+    /// Delete a project. Its entries stay, without a project; its rules, assignments and
+    /// time goals go.
     /// Returns false when the id is unknown.
     pub fn project_delete(&self, id: i64) -> Result<bool> {
         self.journaled(|c, changes| {
@@ -208,10 +276,14 @@ impl TimeDb {
             // keys, so that each is recorded and undo brings it back. They are named before the
             // project.
             touch_dependants(c, changes, id)?;
-            c.execute(
-                "UPDATE entries SET project_id = NULL WHERE project_id = ?1",
-                params![id],
-            )?;
+            for table in ["entries", "focus_sessions", "focus_schedules"] {
+                c.execute(
+                    &format!("UPDATE {table} SET project_id = NULL WHERE project_id = ?1"),
+                    params![id],
+                )?;
+            }
+            forget_in_todos(c, id)?;
+            c.execute(&format!("DELETE FROM {GOALS_OF_PROJECT}"), params![id])?;
             c.execute("DELETE FROM rules WHERE project_id = ?1", params![id])?;
             c.execute("DELETE FROM assignments WHERE project_id = ?1", params![id])?;
             let removed = c.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
@@ -299,6 +371,7 @@ mod tests {
                     name: Some("New".into()),
                     color: Some("#010203".into()),
                     archived: Some(true),
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -310,6 +383,7 @@ mod tests {
                 color: "#010203".into(),
                 archived: true,
                 created_ts: T0,
+                ..Default::default()
             }
         );
         assert!(db.projects(false).unwrap().is_empty());
@@ -380,5 +454,17 @@ mod tests {
         assert_eq!(db.projects(true).unwrap(), vec![stays]);
         // The id of the deleted project is not handed out again.
         assert!(db.project_create("Next", None, T0).unwrap().id > gone.id);
+    }
+
+    #[test]
+    fn the_break_project_is_given_once_and_marks_one_that_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = TimeDb::open(&dir.path().join("time.db")).unwrap();
+        db.seed_break_project(5).unwrap();
+        let p = db.projects(true).unwrap().remove(0);
+        assert_eq!((p.name.as_str(), p.is_break), ("Break", true));
+        db.project_delete(p.id).unwrap();
+        db.seed_break_project(6).unwrap();
+        assert!(db.projects(true).unwrap().is_empty());
     }
 }

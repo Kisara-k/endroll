@@ -978,6 +978,7 @@ impl Host {
                     name: optional(args, "name").map(str::to_string),
                     color: optional(args, "color").map(str::to_string),
                     archived: args["archived"].as_bool(),
+                    ..Default::default()
                 };
                 let p = self.act(|e| e.project_update(id, &patch))?;
                 Ok(json!({ "project": p.name, "archived": p.archived }))
@@ -1060,6 +1061,7 @@ impl Host {
                     title: optional(args, "title").map(str::to_string),
                     project_id: self.project(text_arg(args, "project")?)?,
                     source: String::new(),
+                    ..Default::default()
                 };
                 let a = self.act(|e| e.assignment_create(by, assignment))?;
                 Ok(json!({ "assignment": a.id }))
@@ -1671,6 +1673,7 @@ mod tests {
                 app: app.into(),
                 app_name: String::new(),
                 title: title.into(),
+                ..Default::default()
             })
             .unwrap();
         db.span_touch(id, start + 600_000).unwrap();

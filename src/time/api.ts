@@ -17,6 +17,10 @@ export interface Span {
   app_name: string;
   title: string;
   project_id: number | null;
+  /** Host name of the website in front; empty when unknown. */
+  site: string;
+  /** Without input: a video or a call. */
+  passive: boolean;
 }
 
 export interface Project {
@@ -26,12 +30,18 @@ export interface Project {
   color: string;
   archived: boolean;
   created_ts: number;
+  /** One line on why it matters. */
+  why: string;
+  /** Its activity counts as a break. */
+  is_break: boolean;
 }
 
 export interface ProjectPatch {
   name?: string;
   color?: string;
   archived?: boolean;
+  why?: string;
+  is_break?: boolean;
 }
 
 export interface Entry {
@@ -47,6 +57,10 @@ export interface Entry {
   updated_ts: number;
   /** Sorted by name. */
   tags: string[];
+  /** The focus session it belongs to. */
+  session_id: number | null;
+  /** The to-do it was started from. */
+  todo_id: number | null;
 }
 
 /** A missing key leaves the field; `project_id: null` clears the project; `tags` replaces them all. */
@@ -103,11 +117,13 @@ export interface Assignment {
   /** Who made it: "user", or the AI or agent that did. */
   source: string;
   created_ts: number;
+  /** Host name, with its subdomains; `null` means any. */
+  site: string | null;
 }
 
-export type NewAssignment = Pick<Assignment, "start_ts" | "end_ts" | "app" | "title" | "project_id">;
+export type NewAssignment = Pick<Assignment, "start_ts" | "end_ts" | "app" | "title" | "project_id"> & { site?: string | null };
 
-export type RuleField = "app" | "title";
+export type RuleField = "app" | "title" | "site";
 
 export interface Rule {
   id: number;

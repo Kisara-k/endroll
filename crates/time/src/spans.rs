@@ -14,6 +14,8 @@ fn row_to_span(r: &rusqlite::Row) -> rusqlite::Result<Span> {
         app: r.get(3)?,
         app_name: r.get(4)?,
         title: r.get(5)?,
+        site: r.get(6)?,
+        passive: r.get(7)?,
     })
 }
 
@@ -22,10 +24,12 @@ impl TimeDb {
     pub fn span_open(&self, s: &NewSpan) -> Result<i64> {
         self.conn
             .prepare_cached(
-                "INSERT INTO spans (start_ts, end_ts, app, app_name, title)
-                 VALUES (?1, ?1, ?2, ?3, ?4)",
+                "INSERT INTO spans (start_ts, end_ts, app, app_name, title, site, passive)
+                 VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6)",
             )?
-            .execute(params![s.start_ts, s.app, s.app_name, s.title])?;
+            .execute(params![
+                s.start_ts, s.app, s.app_name, s.title, s.site, s.passive
+            ])?;
         Ok(self.conn.last_insert_rowid())
     }
 
@@ -51,7 +55,7 @@ impl TimeDb {
             return Ok(Vec::new());
         }
         let mut stmt = self.conn.prepare_cached(
-            "SELECT id, start_ts, end_ts, app, app_name, title FROM spans
+            "SELECT id, start_ts, end_ts, app, app_name, title, site, passive FROM spans
              WHERE start_ts < ?2 AND (end_ts > ?1 OR start_ts >= ?1)
              ORDER BY start_ts, id",
         )?;
@@ -87,6 +91,7 @@ pub(crate) mod testutil {
                 app: app.into(),
                 app_name: name,
                 title: title.into(),
+                ..Default::default()
             })
             .unwrap();
         db.span_touch(id, end).unwrap();
@@ -109,6 +114,7 @@ mod tests {
                 app: "code.exe".into(),
                 app_name: "Visual Studio Code".into(),
                 title: "main.rs".into(),
+                ..Default::default()
             })
             .unwrap();
         let get = || db.spans_between(T0, T0 + HOUR).unwrap().remove(0);
@@ -121,6 +127,7 @@ mod tests {
                 app: "code.exe".into(),
                 app_name: "Visual Studio Code".into(),
                 title: "main.rs".into(),
+                ..Default::default()
             }
         );
         db.span_touch(id, T0 + 30_000).unwrap();

@@ -32,6 +32,7 @@ import { ProjectsView } from "./time/ProjectsView";
 import { ReportsView } from "./time/ReportsView";
 import { TimeView } from "./time/TimeView";
 import { TimersView } from "./countdown/TimersView";
+import { FocusView } from "./focus/FocusView";
 import { AwayNotice } from "./time/AwayBanner";
 import { HistoryView } from "./history/HistoryView";
 import { UndoNotice } from "./history/UndoNotice";
@@ -347,6 +348,7 @@ export default function App() {
           }}
         />
       )}
+      {view === "focus" && <FocusView status={status} onStatus={setStatus} />}
       {view === "time" && <TimeView onShowScreenshots={showScreenshots} away={status?.away ?? null} onAwayResolved={setStatus} />}
       {view === "timers" && (
         <TimersView settings={settings} onSettingsSaved={setSettings} onStartRecorder={toggleRecording} busy={busy} />

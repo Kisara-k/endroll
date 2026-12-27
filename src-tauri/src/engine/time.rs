@@ -226,6 +226,7 @@ impl Engine {
             owner: USER.to_string(),
             created_by: by.created_by.to_string(),
             tags,
+            ..Default::default()
         };
         self.change(&[Data::Entries, Data::Tags], |db| {
             db.timer_start(&timer, now_ms())
@@ -450,6 +451,7 @@ mod tests {
                     title: None,
                     project_id: project.id,
                     source: "someone".into(),
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -631,6 +633,7 @@ mod tests {
                         app: app.into(),
                         app_name: String::new(),
                         title: "A window".into(),
+                        ..Default::default()
                     })?;
                     db.span_touch(id, start + 5_000)?;
                 }

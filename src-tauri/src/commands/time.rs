@@ -180,6 +180,7 @@ pub fn time_assignment_create(
         title,
         project_id,
         source: String::new(),
+        ..Default::default()
     };
     engine.assignment_create(Caller::VIEWER, assignment)
 }

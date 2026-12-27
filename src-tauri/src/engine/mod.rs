@@ -33,6 +33,7 @@ pub use countdowns::{Preview, PreviewVisual, Theme};
 pub use guard::{DELETE_LIMIT, Guard, Target, Verdict, mentions};
 pub use history::{ChangeView, HistoryPage, Side, UndoResult};
 pub use reports::{Period, ProjectTime, UnsortedGroup, unsorted_groups};
+pub(crate) use settings::owner_only;
 pub use time::{Caller, SpanView};
 
 /// A readable sentence on failure.
@@ -58,6 +59,11 @@ pub enum Data {
     Screenshots,
     Countdowns,
     Recorder,
+    Sessions,
+    Schedules,
+    BlockLists,
+    Todos,
+    TimeGoals,
 }
 
 pub const DATA_CHANGED: &str = "data-changed";

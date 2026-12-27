@@ -17,16 +17,22 @@ mod days;
 mod db;
 mod entries;
 mod error;
+mod focus;
+mod goals;
 mod intervals;
+mod lists;
 mod model;
 mod projects;
 mod redact;
 mod reports;
+mod review;
 mod rules;
+mod schedules;
 mod sorter;
 mod spans;
 mod suggest;
 mod tags;
+mod todos;
 
 /// The journal's types, for callers that list and undo changes.
 pub use agent_kit::history;
@@ -34,6 +40,7 @@ pub use changes::{Actor, TARGET_KINDS, TimeApplier};
 pub use days::local_day_range;
 pub use db::{SCHEMA_VERSION, TimeDb};
 pub use error::{Error, Result};
+pub use focus::{NewEvent, StartedBy};
 pub use model::{
     ActivityGroup, ActivityTotal, Assignment, DayProjectTotal, DayTotal, Entry, EntryFilter,
     EntryPatch, EntryTotal, ImportReport, NewAssignment, NewEntry, NewRule, NewSpan, NewTimer,

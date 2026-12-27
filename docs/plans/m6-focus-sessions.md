@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: active
 milestone: M6
 updated: 2026-12-27
 ---
@@ -8,7 +8,6 @@ updated: 2026-12-27
 
 Covers S14, R58 to R65, the prompt window of R79, N10 and AC35 to AC39 of [../SPEC.md](../SPEC.md). It
 also holds the design the later milestones share. Why: [../directions/focus-sessions.md](../directions/focus-sessions.md).
-Nothing is built; implementation is paused by the owner.
 
 ## Context
 Verified in the code on 2026-12-27 (`6b5d160`).
@@ -113,9 +112,9 @@ counters(name PK, value)
 the current one. The answer is the current session. The pipe thread sends the action to the focus
 thread. Each action has one claim, taken once: by the focus thread when it starts writing, or by the pipe
 thread after 700 ms, which then answers "busy, nothing changed", and the action is dropped. A started
-action is always waited for. The focus thread waits 250 ms for a lock on each file, and clients of the
-pipe wait 2 s for every request, since a focus action can hold it up. The history's wait of 5 s is fixed
-inside `agent-kit`: an option for it is added in that library's own repository and copied in. `Status.focus` carries the current session with
+action is always waited for. The focus thread waits 250 ms for a lock on `time.db`; the
+history's own wait of 5 s is fixed inside `agent-kit` and stays, which is safe because a started action is
+always waited for. Clients of the pipe wait 2 s for every request, since a focus action can hold it up. `Status.focus` carries the current session with
 goals. Schedules are written to the database by the viewer or the command-line program, which then send
 `Reload`.
 
@@ -195,9 +194,31 @@ sessions as a list with next start, on or off, "Skip today". Load the `ui-design
   `pnpm verify`, `pnpm build:all`, `scripts/{lifecycle,countdown,tracking,mcp}-check.ps1`
 
 ## Parallelism
-A1 to A4 at the same time, each in its own worktree; then B1 beside B2 and B3. A0 and C1 by the
-coordinator alone. A0 is large on purpose: the shared files are the ones every part would touch. One
-testing round after each wave, the full one in C1.
+Changed on 2026-12-27: the base (A0) was built for M6 to M10 at once, so that parts of every milestone can be
+built side by side. Shared types are in `crates/core/src/{focus,browser,block,plan}.rs`, the functions of the
+record are declared in `crates/time/src/{focus,schedules,lists,todos,goals,review}.rs`, the recorder's seams in
+`crates/recorder/src/{shared,prompt,windows,browser,presence}.rs` and `focus/`, the viewer's in `src/focus/api.ts`.
+The project "Break" is given by the recorder at its first start instead of the database step.
+Testing happens after each wave on the integrated result; workers run only the tests of their own part.
+
+Wave 1 (base: the commit that adds this table; integration branch `main`):
+
+| Worker | Task | Owns |
+|---|---|---|
+| T1 | Sessions, schedules, `plan` | `crates/time/src/{focus,schedules,entries}.rs`, `crates/core/src/plan.rs` |
+| T2 | Lists, `block`, to-dos, time goals, figures, review | `crates/time/src/{lists,todos,goals,review}.rs`, `crates/core/src/block.rs` |
+| T3 | Websites and breaks in rules, reports and redaction | other files of `crates/time/src` except `changes*`, `db.rs`, `lib.rs` |
+| R1 | Session machine and focus thread | `crates/recorder/src/focus/{mod,machine}.rs` |
+| R2 | Blocker, other programs' windows, trial for M7 | `focus/blocker.rs`, `windows.rs`, `examples/block_*` |
+| R3 | Prompt window, tray | `prompt.rs`, `tray.rs`, `examples/prompt_*` |
+| R4 | Presence, websites in the tracker, break and check-in clocks, trial for M9 | `tracker.rs`, `tracking.rs`, `presence.rs`, `focus/{breaks,checkins}.rs`, `examples/presence_*` |
+| R5 | Extension, helper, browser pipe, trial for M8 | `extension/`, `crates/browser/`, `crates/recorder/src/browser.rs` |
+| U1 | Focus view | `src/focus/*` |
+| U2 | Lists and to-dos | `src/focus/lists/`, `src/focus/todos/` |
+| U3 | Day page, time goals, browser setup, settings, projects and rules | `src/day/`, `src/browser/`, `src/time/`, `src/SettingsDialog.tsx` |
+
+Wave 2, after T1 to T3 are in: the viewer's engine, commands and connection (`src-tauri`), the command-line
+tools (`crates/cli`), and the focus thread with everything it carries. Then the coordinator tests the whole.
 
 ## Verification that needs a person
 Sleep and resume with a session running; a planned session while the computer sleeps; the prompt over a

@@ -14,7 +14,7 @@ use end_time::{Actor, Error, TARGET_KINDS, TimeApplier, TimeDb};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::settings::{OWNER_ONLY, SETTING, setting_name};
+use super::settings::{SETTING, owner_only, setting_name};
 use super::{Data, Engine, Result};
 
 pub const HISTORY_CHANGED: &str = "history-changed";
@@ -414,7 +414,7 @@ impl Applier for EngineApplier<'_> {
     fn apply(&self, target: &Target, content: Option<&str>) -> std::result::Result<(), String> {
         match target.kind.as_str() {
             SETTING => {
-                if OWNER_ONLY.contains(&target.id.as_str()) && current_origin() != Origin::User {
+                if owner_only(&target.id) && current_origin() != Origin::User {
                     return Err("Only you can change that, in Endroll's window.".to_string());
                 }
                 self.engine.put_setting(&target.id, content)
@@ -443,11 +443,20 @@ fn data_of(kind: &str) -> &'static [Data] {
             Data::Entries,
             Data::Rules,
             Data::Assignments,
+            Data::Sessions,
+            Data::Schedules,
+            Data::Todos,
+            Data::TimeGoals,
         ],
         "tag" => &[Data::Tags, Data::Entries],
         "rule" => &[Data::Rules],
         "assignment" => &[Data::Assignments],
         "countdown" => &[Data::Countdowns],
+        "session" => &[Data::Sessions],
+        "schedule" => &[Data::Schedules],
+        "block_list" => &[Data::BlockLists],
+        "todo" => &[Data::Todos, Data::Sessions],
+        "time_goal" => &[Data::TimeGoals],
         _ => &[],
     }
 }
@@ -970,6 +979,7 @@ mod tests {
             owner: end_time::USER.into(),
             created_by: "tray".into(),
             tags: vec![],
+            ..Default::default()
         };
         tray.timer_start(&timer, 1_000).unwrap();
         tray.timer_stop(end_time::USER, 2_000).unwrap();

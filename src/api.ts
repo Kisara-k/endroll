@@ -1,6 +1,7 @@
 // Mirrors the Tauri commands in src-tauri/src/commands (settings, recorder, archive, link), the
 // events of src-tauri/src/engine and the types of crates/core. Change both sides together.
 import { invoke } from "@tauri-apps/api/core";
+import type { FocusStatus } from "./focus/api";
 import type { Away, CountdownSettings, CountdownView, Hotkey } from "./countdown/api";
 
 export interface Shot {
@@ -68,6 +69,20 @@ export interface Settings {
   /** Starts or stops the user's timer; never equal to the countdown shortcut unless off. */
   timer_hotkey: Hotkey;
   countdown: CountdownSettings;
+  /** Minutes of notice before a planned session; 0 is off. */
+  focus_notice_min: number;
+  /** Seconds before something blocked can be allowed. */
+  allow_wait_s: number;
+  /** Suggested breaks; every_min 0 is off. */
+  breaks: { every_min: number; length_min: number; always: boolean };
+  /** 0 is off. */
+  checkin_every_min: number;
+  /** A video or a call counts as being there without input. */
+  presence: boolean;
+  presence_limit_min: number;
+  record_sites: boolean;
+  excluded_sites: string[];
+  excluded_titles: string[];
 }
 
 export interface Counters {
@@ -107,6 +122,7 @@ export interface Status {
   /** Absent from a recorder without countdowns. */
   countdowns?: CountdownView[];
   away?: Away | null;
+  focus: FocusStatus;
 }
 
 export interface ArchiveInfo {

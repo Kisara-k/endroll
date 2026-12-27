@@ -157,6 +157,7 @@ fn timer_start(ctx: &Ctx, args: &Args) -> ToolResult {
                 owner,
                 created_by,
                 tags,
+                ..Default::default()
             },
             ctx.now,
         )?)

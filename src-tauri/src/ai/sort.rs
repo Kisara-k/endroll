@@ -356,6 +356,7 @@ fn assign(
             title: text.clone(),
             project_id: project,
             source: String::new(),
+            ..Default::default()
         };
         let made = engine.acting(actor.clone(), Some(journal), |e| {
             e.assignment_create(by, new)
@@ -1024,6 +1025,7 @@ mod tests {
                 app: app.into(),
                 app_name: String::new(),
                 title: title.into(),
+                ..Default::default()
             })
             .unwrap();
         db.span_touch(id, start + minutes * MIN).unwrap();

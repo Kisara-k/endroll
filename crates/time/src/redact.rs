@@ -132,6 +132,7 @@ mod tests {
             app: app.into(),
             app_name: name.into(),
             title: title.into(),
+            ..Default::default()
         }
     }
 

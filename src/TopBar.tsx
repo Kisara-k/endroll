@@ -3,10 +3,11 @@ import type { RecorderCommand, Status } from "./api";
 import { formatCount } from "./format";
 import { IconButton } from "./ui";
 
-export type View = "assistant" | "sort" | "time" | "timers" | "screenshots" | "reports" | "projects" | "history";
+export type View = "assistant" | "focus" | "sort" | "time" | "timers" | "screenshots" | "reports" | "projects" | "history";
 
 export const VIEWS: { id: View; label: string }[] = [
   { id: "assistant", label: "Assistant" },
+  { id: "focus", label: "Focus" },
   { id: "sort", label: "Sort" },
   { id: "time", label: "Time" },
   { id: "timers", label: "Timers" },

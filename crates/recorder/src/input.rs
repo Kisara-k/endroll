@@ -23,14 +23,15 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, EVENT_SYSTEM_FOREGROUND, GetMessageW, HHOOK, KBDLLHOOKSTRUCT,
-    MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowsHookExW,
-    UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-    WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SYSKEYDOWN, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    CallNextHookEx, DispatchMessageW, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
+    GetMessageW, HHOOK, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW,
+    PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL,
+    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
+use crate::focus::FocusMsg;
 use crate::keys::{KeyClass, classify};
 use crate::log::log;
 use crate::shared::{Msg, Shared, TrackMsg, bump};
@@ -43,6 +44,7 @@ struct Ctx {
     tx: Sender<Msg>,
     /// The tracker's channel: it gets the bare fact of input and of a window change.
     track_tx: Sender<TrackMsg>,
+    focus_tx: Option<Sender<FocusMsg>>,
     shared: Arc<Shared>,
 }
 
@@ -62,6 +64,11 @@ fn emit(event: Event) {
         // while the away prompt is on: the tracker looks for time away.
         if ctx.shared.input_wanted() {
             let _ = ctx.track_tx.send(TrackMsg::Input);
+        }
+        if ctx.shared.focus_input_wanted()
+            && let Some(tx) = &ctx.focus_tx
+        {
+            let _ = tx.send(FocusMsg::Input);
         }
     }
 }
@@ -153,14 +160,22 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
 
 unsafe extern "system" fn foreground_proc(
     _hook: HWINEVENTHOOK,
-    _event: u32,
-    _hwnd: HWND,
+    event: u32,
+    hwnd: HWND,
     _object: i32,
     _child: i32,
     _thread: u32,
     _time: u32,
 ) {
     if let Some(ctx) = CTX.get() {
+        if ctx.shared.windows_wanted()
+            && let Some(tx) = &ctx.focus_tx
+        {
+            let _ = tx.send(FocusMsg::Window(hwnd as isize));
+        }
+        if event != EVENT_SYSTEM_FOREGROUND {
+            return;
+        }
         bump(&ctx.shared.counters.window_changes);
         // Not counted as a hook event: it does not prove the low-level hooks are alive.
         let _ = ctx.tx.send(Msg::Input(Event::Foreground));
@@ -232,6 +247,7 @@ pub fn run(shared: Arc<Shared>) {
     let _ = CTX.set(Ctx {
         tx: shared.sender(),
         track_tx: shared.track_sender(),
+        focus_tx: shared.focus_sender(),
         shared: shared.clone(),
     });
     // SAFETY: standard message loop; the hooks are removed before the thread ends.
@@ -244,6 +260,15 @@ pub fn run(shared: Arc<Shared>) {
             .store(GetCurrentThreadId(), Ordering::Relaxed);
 
         let mut hooks = Hooks::install();
+        let restored = SetWinEventHook(
+            EVENT_SYSTEM_MINIMIZEEND,
+            EVENT_SYSTEM_MINIMIZEEND,
+            null_mut(),
+            Some(foreground_proc),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        );
         let foreground = SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
             EVENT_SYSTEM_FOREGROUND,
@@ -265,6 +290,7 @@ pub fn run(shared: Arc<Shared>) {
         hooks.remove();
         if !foreground.is_null() {
             UnhookWinEvent(foreground);
+            UnhookWinEvent(restored);
         }
     }
 }

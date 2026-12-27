@@ -10,6 +10,11 @@ import { mockCutRunning, mockRunningUserEntry, mockTime } from "./time/mock";
 import { mockHistory, mockNote } from "./history/mock";
 import { mockRequests } from "./assistant/mock";
 import { mockSort } from "./review/mock";
+import { mockBrowser } from "./browser/mock";
+import { mockDay } from "./day/mock";
+import { mockLists } from "./focus/lists/mock";
+import { mockFocus, mockFocusStatus } from "./focus/mock";
+import { mockTodos } from "./focus/todos/mock";
 
 const APPS: [string, string, string][] = [
   ["code.exe", "Visual Studio Code", "scheduler.rs - endroll - Visual Studio Code"],
@@ -80,6 +85,15 @@ let settings: Settings = {
   retention_days: 0,
   max_storage_mb: 20480,
   excluded_apps: [],
+  focus_notice_min: 5,
+  allow_wait_s: 5,
+  breaks: { every_min: 0, length_min: 10, always: false },
+  checkin_every_min: 0,
+  presence: true,
+  presence_limit_min: 180,
+  record_sites: true,
+  excluded_sites: [],
+  excluded_titles: [],
   track_activity: true,
   idle_after_s: 180,
   activity_retention_days: 0,
@@ -117,6 +131,7 @@ let status: Status | null = params.has("stopped")
         typing_keys: 18233, action_keys: 2931, shortcuts: 804, window_changes: 512,
         spans: 498,
       },
+      focus: mockFocusStatus(),
     };
 
 // Time away while the timer ran. The real recorder reports it in `Status.away`; here it appears
@@ -137,7 +152,7 @@ if (params.has("away")) mockAway(params.get("away") === "error");
 
 /** The status as the recorder reports it, with the sample countdowns. */
 function currentStatus(): Status | null {
-  return status && { ...status, counters: { ...status.counters }, ...mockCountdowns(), away: away && { ...away } };
+  return status && { ...status, counters: { ...status.counters }, ...mockCountdowns(), focus: mockFocusStatus(), away: away && { ...away } };
 }
 
 // The appearance as it looks before the first change (src/dev-theme.css, written by a test in
@@ -190,6 +205,11 @@ function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> })
 }
 
 export function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
+  if (command.startsWith("focus_")) return mockFocus(command, args);
+  if (command.startsWith("block_")) return mockLists(command, args);
+  if (command.startsWith("todo")) return mockTodos(command, args);
+  if (command.startsWith("time_goal") || command.startsWith("day_")) return mockDay(command, args);
+  if (command.startsWith("browser_")) return mockBrowser(command, args);
   if (command.startsWith("history_")) return mockHistory(command, args);
   if (command.startsWith("requests_")) return mockRequests(command, args);
   if (command.startsWith("sort_")) return mockSort(command, args);
@@ -226,6 +246,7 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
         archive_dir: "", counters: Object.fromEntries(
           ["captured","stored","duplicates","dropped","excluded","errors","clicks","drags","wheel","touchpad_scrolls","touchpad_reports","typing_keys","action_keys","shortcuts","window_changes","spans"].map((k) => [k, 0]),
         ) as unknown as Status["counters"],
+        focus: mockFocusStatus(),
       };
       return null;
     case "countdown_action":

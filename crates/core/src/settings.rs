@@ -31,6 +31,37 @@ pub enum CaptureScope {
     AllMonitors,
 }
 
+/// Only the person at the viewer's window changes these, also by undo: what is recorded about
+/// private things, and what agents and the AI get to see.
+pub const OWNER_ONLY: [&str; 5] = [
+    "excluded_apps",
+    "excluded_sites",
+    "excluded_titles",
+    "agent_window_titles",
+    "ai_window_titles",
+];
+
+/// Suggested breaks. Off until the user sets an interval.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct BreakSettings {
+    /// Suggest a break after this much work; 0 is off. Also what a new session starts with.
+    pub every_min: u32,
+    pub length_min: u32,
+    /// Also outside sessions.
+    pub always: bool,
+}
+
+impl Default for BreakSettings {
+    fn default() -> Self {
+        Self {
+            every_min: 0,
+            length_min: 10,
+            always: false,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -87,6 +118,35 @@ pub struct Settings {
     /// Countdown timers: tray indicator, presets, click action, notification, shortcut.
     #[serde(deserialize_with = "or_default")]
     pub countdown: CountdownSettings,
+    /// Tell the user this long before a planned session starts; 0 is off.
+    pub focus_notice_min: u32,
+    /// "Allow for five minutes" works only after this many seconds.
+    pub allow_wait_s: u32,
+    pub breaks: BreakSettings,
+    /// Check-in interval a new session starts with; 0 is off.
+    pub checkin_every_min: u32,
+    /// Count the user as present without input while the display is kept on or the microphone is
+    /// in use, for at most `presence_limit_min` after the last input.
+    pub presence: bool,
+    pub presence_limit_min: u32,
+    /// Name the website of a browser period (needs the extension).
+    pub record_sites: bool,
+    /// Host names whose periods, with those of their subdomains, are unnamed.
+    pub excluded_sites: Vec<String>,
+    /// Texts; a period whose window title contains one is unnamed.
+    pub excluded_titles: Vec<String>,
+}
+
+/// Trimmed, in lower case, sorted, each once.
+fn clean_names(names: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = names
+        .iter()
+        .map(|a| a.trim().to_lowercase())
+        .filter(|a| !a.is_empty())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// Read a value that may hold names this build does not know (a newer or hand-edited file):
@@ -128,6 +188,15 @@ impl Default for Settings {
             away_prompt: true,
             timer_hotkey: Hotkey::Off,
             countdown: CountdownSettings::default(),
+            focus_notice_min: 5,
+            allow_wait_s: 5,
+            breaks: BreakSettings::default(),
+            checkin_every_min: 0,
+            presence: true,
+            presence_limit_min: 180,
+            record_sites: true,
+            excluded_sites: Vec::new(),
+            excluded_titles: Vec::new(),
         }
     }
 }
@@ -153,14 +222,19 @@ impl Settings {
         self.retention_days = self.retention_days.min(36_500);
         self.idle_after_s = self.idle_after_s.clamp(30, 3_600);
         self.activity_retention_days = self.activity_retention_days.min(36_500);
-        self.excluded_apps = self
-            .excluded_apps
-            .iter()
-            .map(|a| a.trim().to_lowercase())
-            .filter(|a| !a.is_empty())
-            .collect();
-        self.excluded_apps.sort();
-        self.excluded_apps.dedup();
+        self.excluded_apps = clean_names(&self.excluded_apps);
+        self.excluded_sites = clean_names(&self.excluded_sites);
+        self.excluded_titles = clean_names(&self.excluded_titles);
+        self.focus_notice_min = self.focus_notice_min.min(60);
+        self.allow_wait_s = self.allow_wait_s.min(120);
+        if self.breaks.every_min != 0 {
+            self.breaks.every_min = self.breaks.every_min.clamp(5, 480);
+        }
+        self.breaks.length_min = self.breaks.length_min.clamp(1, 120);
+        if self.checkin_every_min != 0 {
+            self.checkin_every_min = self.checkin_every_min.clamp(5, 480);
+        }
+        self.presence_limit_min = self.presence_limit_min.clamp(5, 720);
         self.countdown.validate();
         // One key combination cannot serve both shortcuts: the countdown keeps it.
         if self.timer_hotkey == self.countdown.hotkey {

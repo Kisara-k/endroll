@@ -5,13 +5,17 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU64
 use std::sync::mpsc::Sender;
 use std::sync::{Mutex, MutexGuard, RwLock};
 
+use end_core::browser::SitePolicy;
+use end_core::focus::FocusStatus;
 use end_core::ipc::{Away, CountdownAction, CountdownView, Counters, Status};
 use end_core::{Event, Settings};
 use end_time::TimeDb;
 
 use crate::capture::Foreground;
 use crate::countdown::Host;
+use crate::focus::FocusMsg;
 use crate::log::log;
+use crate::prompt::Ask;
 
 /// Messages to the capture thread.
 #[derive(Debug)]
@@ -42,6 +46,21 @@ pub enum TrackMsg {
     Deactivated(i64),
     /// Settings changed, or screenshots were paused or resumed.
     Reload,
+    /// The extension of this browser (executable name) reports the tab in front, or that it has
+    /// none.
+    Tab {
+        browser: String,
+        title: String,
+        host: String,
+    },
+    NoTab {
+        browser: String,
+    },
+    /// The extension of this browser connected or went.
+    Browser {
+        browser: String,
+        connected: bool,
+    },
     Shutdown,
 }
 
@@ -149,6 +168,13 @@ pub struct Shared {
     /// Number of the newest snapshot written; an older one is skipped.
     countdown_saved: Mutex<u64>,
     away: Mutex<AwaySlot>,
+    focus_tx: Mutex<Option<Sender<FocusMsg>>>,
+    focus: Mutex<FocusStatus>,
+    windows_wanted: AtomicBool,
+    focus_input_wanted: AtomicBool,
+    /// What the prompt window has not taken yet.
+    asks: Mutex<Vec<Ask>>,
+    site_policy: Mutex<SitePolicy>,
 }
 
 /// The pending time away and whether the tray has told the user about it.
@@ -193,7 +219,95 @@ impl Shared {
             countdown_file: Mutex::new(None),
             countdown_saved: Mutex::new(0),
             away: Mutex::new(AwaySlot::default()),
+            focus_tx: Mutex::new(None),
+            focus: Mutex::default(),
+            windows_wanted: AtomicBool::new(false),
+            focus_input_wanted: AtomicBool::new(false),
+            asks: Mutex::default(),
+            site_policy: Mutex::default(),
         }
+    }
+
+    // ----- focus --------------------------------------------------------------------------------
+
+    /// Before the focus thread starts. Without it nothing is sent (tests of other parts).
+    pub fn install_focus(&self, tx: Sender<FocusMsg>) {
+        *self.focus_tx.lock().unwrap() = Some(tx);
+    }
+
+    /// False when there is no focus thread.
+    pub fn send_focus(&self, msg: FocusMsg) -> bool {
+        self.focus_tx
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|tx| tx.send(msg).is_ok())
+    }
+
+    /// A sender for the hook thread; avoids the mutex.
+    pub fn focus_sender(&self) -> Option<Sender<FocusMsg>> {
+        self.focus_tx.lock().unwrap().clone()
+    }
+
+    pub fn focus_status(&self) -> FocusStatus {
+        self.focus.lock().unwrap().clone()
+    }
+
+    /// By the focus thread, whenever something it shows changed.
+    pub fn set_focus_status(&self, status: FocusStatus) {
+        let changed = {
+            let mut slot = self.focus.lock().unwrap();
+            let changed = *slot != status;
+            *slot = status;
+            changed
+        };
+        if changed {
+            self.notify();
+        }
+    }
+
+    /// The hooks send `FocusMsg::Window` only then.
+    pub fn windows_wanted(&self) -> bool {
+        self.windows_wanted.load(Ordering::Relaxed)
+    }
+
+    pub fn set_windows_wanted(&self, on: bool) {
+        self.windows_wanted.store(on, Ordering::Relaxed);
+    }
+
+    /// The hooks send `FocusMsg::Input` only then.
+    pub fn focus_input_wanted(&self) -> bool {
+        self.focus_input_wanted.load(Ordering::Relaxed)
+    }
+
+    pub fn set_focus_input_wanted(&self, on: bool) {
+        self.focus_input_wanted.store(on, Ordering::Relaxed);
+    }
+
+    /// Ask the prompt window for something; the main thread takes it at the next refresh.
+    pub fn prompt(&self, ask: Ask) {
+        self.asks.lock().unwrap().push(ask);
+        self.notify();
+    }
+
+    pub fn take_asks(&self) -> Vec<Ask> {
+        std::mem::take(&mut *self.asks.lock().unwrap())
+    }
+
+    pub fn site_policy(&self) -> SitePolicy {
+        self.site_policy.lock().unwrap().clone()
+    }
+
+    /// By the focus thread: another policy goes to every connected browser.
+    pub fn set_site_policy(&self, policy: SitePolicy) {
+        {
+            let mut slot = self.site_policy.lock().unwrap();
+            if *slot == policy {
+                return;
+            }
+            *slot = policy;
+        }
+        crate::browser::push_policy(self);
     }
 
     pub fn send(&self, msg: Msg) {
@@ -210,6 +324,9 @@ impl Shared {
         self.send(Msg::Input(event));
         if self.input_wanted() {
             self.send_track(TrackMsg::Input);
+        }
+        if self.focus_input_wanted() {
+            self.send_focus(FocusMsg::Input);
         }
     }
 
@@ -367,6 +484,13 @@ impl Shared {
                     TrackMsg::Deactivated(now)
                 });
             }
+            if (after.suspended != 0) != (before.suspended != 0) {
+                self.send_focus(if after.suspended != 0 {
+                    FocusMsg::Suspended(now)
+                } else {
+                    FocusMsg::Resumed(now)
+                });
+            }
         }
         self.notify();
     }
@@ -393,6 +517,7 @@ impl Shared {
         self.settings_gen.fetch_add(1, Ordering::Relaxed);
         self.send(Msg::Reload);
         self.send_track(TrackMsg::Reload);
+        self.send_focus(FocusMsg::Reload);
         self.notify();
     }
 
@@ -415,6 +540,7 @@ impl Shared {
             now_ts: end_core::now_ms(),
             countdowns: self.host().views(),
             away: self.away(),
+            focus: self.focus_status(),
         }
     }
 

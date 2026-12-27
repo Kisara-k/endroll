@@ -118,6 +118,7 @@ fn project_update(ctx: &Ctx, args: &Args) -> ToolResult {
         name: str_arg(args, "name")?.map(str::to_string),
         color: str_arg(args, "color")?.map(str::to_string),
         archived: bool_arg(args, "archived")?,
+        ..Default::default()
     };
     if patch == ProjectPatch::default() {
         return fail("nothing to change: give name, color or archived");
@@ -139,7 +140,7 @@ const TITLES_OFF: &str = "Rules on window titles are not listed because window t
 /// the rule list never names an excluded application.
 fn visible(rule: &Rule, settings: &Settings) -> bool {
     match rule.field {
-        RuleField::Title => settings.agent_window_titles,
+        RuleField::Title | RuleField::Site => settings.agent_window_titles,
         RuleField::App => {
             let pattern = rule.pattern.trim().to_lowercase();
             !settings
@@ -158,6 +159,7 @@ fn rule_json(r: &Rule, projects: &Projects) -> Value {
         "field": match r.field {
             RuleField::App => "app",
             RuleField::Title => "title",
+            RuleField::Site => "site",
         },
         "pattern": r.pattern,
         "priority": r.priority,

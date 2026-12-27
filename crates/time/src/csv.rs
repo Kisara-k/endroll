@@ -400,6 +400,7 @@ pub(crate) fn import_in<Tz: TimeZone>(
                 created_ts: now,
                 updated_ts: now,
                 tags: row.tags.clone(),
+                ..Entry::default()
             };
             let (_, new_tags) = entries::insert_counting(c, changes, &entry)?;
             out.tags_created += new_tags;

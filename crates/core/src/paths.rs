@@ -10,6 +10,7 @@ pub const HOME_ENV: &str = "ENDROLL_HOME";
 pub const RECORDER_EXE: &str = "endroll.exe";
 pub const VIEWER_EXE: &str = "endroll-viewer.exe";
 pub const CLI_EXE: &str = "endroll-cli.exe";
+pub const BROWSER_EXE: &str = "endroll-browser.exe";
 
 fn home_override() -> Option<PathBuf> {
     std::env::var_os(HOME_ENV)
@@ -91,6 +92,11 @@ pub fn instance_name() -> String {
 
 pub fn pipe_name() -> String {
     format!(r"\\.\pipe\Endroll.{}", instance_name())
+}
+
+/// The pipe of the browser extensions' helper.
+pub fn browser_pipe_name() -> String {
+    format!("{}.browser", pipe_name())
 }
 
 pub fn recorder_mutex_name() -> String {

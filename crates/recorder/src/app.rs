@@ -11,11 +11,12 @@ use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 
 use crate::countdown;
+use crate::focus::{self, FocusMsg};
 use crate::log::log;
 use crate::pipeline::{self, GdiScreen, QUEUE_CAPACITY, Queue};
 use crate::shared::{Msg, Shared, TrackMsg};
 use crate::win::wide;
-use crate::{input, ipc_server, touchpad, tracking, tray};
+use crate::{browser, input, ipc_server, touchpad, tracking, tray};
 
 /// Run the recorder until Exit. `background` (autostart) suppresses opening the viewer.
 pub fn run(background: bool) {
@@ -57,6 +58,17 @@ pub fn run(background: bool) {
     shared.install_countdowns(countdown::load_host(&countdown_file), countdown_file);
     shared.save_countdowns();
 
+    let (focus_tx, focus_rx) = channel();
+    shared.install_focus(focus_tx);
+    let focus = spawn("focus", {
+        let shared = shared.clone();
+        move || focus::run(focus_rx, shared)
+    });
+    spawn("browser", {
+        let shared = shared.clone();
+        move || browser::run(shared)
+    });
+
     // Before the hooks, so the tracker is in its initial state when the first input arrives.
     let tracker = spawn("tracker", {
         let shared = shared.clone();
@@ -95,7 +107,9 @@ pub fn run(background: bool) {
     // The tracker closes the open period at this moment.
     shared.send_track(TrackMsg::Shutdown);
     shared.send(Msg::Shutdown);
+    shared.send_focus(FocusMsg::Shutdown);
     let _ = tracker.join();
+    let _ = focus.join();
     let _ = capture.join();
     queue.close();
     let _ = store.join();

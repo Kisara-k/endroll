@@ -108,6 +108,8 @@ function addEntry(
   if (start >= startedAt || (end !== null && end > startedAt)) return;
   entries.push({
     id: nextId++,
+    session_id: null,
+    todo_id: null,
     start_ts: start,
     end_ts: end,
     project_id: project,
@@ -123,11 +125,11 @@ function addEntry(
 function seed() {
   const created = startedAt - 40 * 24 * 60 * MIN;
   projects = [
-    { id: 1, name: "Endroll", color: PALETTE[1], archived: false, created_ts: created },
-    { id: 2, name: "Client website", color: PALETTE[0], archived: false, created_ts: created },
-    { id: 3, name: "Admin", color: PALETTE[2], archived: false, created_ts: created },
-    { id: 4, name: "Research", color: PALETTE[4], archived: false, created_ts: created },
-    { id: 5, name: "Old migration", color: PALETTE[9], archived: true, created_ts: created },
+    { id: 1, name: "Endroll", color: PALETTE[1], archived: false, created_ts: created, why: "", is_break: false },
+    { id: 2, name: "Client website", color: PALETTE[0], archived: false, created_ts: created, why: "", is_break: false },
+    { id: 3, name: "Admin", color: PALETTE[2], archived: false, created_ts: created, why: "", is_break: false },
+    { id: 4, name: "Research", color: PALETTE[4], archived: false, created_ts: created, why: "", is_break: false },
+    { id: 5, name: "Old migration", color: PALETTE[9], archived: true, created_ts: created, why: "", is_break: false },
   ];
   rules = [
     { id: 1, project_id: 2, field: "title", pattern: "client website", priority: 0, enabled: true },
@@ -154,6 +156,8 @@ function seed() {
         const a = APPS[app];
         spans.push({
           id: nextId++,
+          site: "",
+          passive: false,
           start_ts: t,
           end_ts: Math.min(t + length, startedAt),
           app: a.app,
@@ -404,6 +408,8 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
       const project: Project = {
         id: nextId++,
         name: cleanName(args.name as string),
+        why: "",
+        is_break: false,
         color: (args.color as string | null) ?? PALETTE[projects.length % PALETTE.length],
         archived: false,
         created_ts: now,
@@ -432,6 +438,8 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
       for (const e of entries) if (e.owner === USER && e.end_ts === null) e.end_ts = Math.max(now, e.start_ts);
       const entry: Entry = {
         id: nextId++,
+        session_id: null,
+        todo_id: null,
         start_ts: now,
         end_ts: null,
         project_id: (args.project_id as number | null) ?? null,
@@ -500,6 +508,8 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
       if ((args.end_ts as number) < (args.start_ts as number)) throw new Error("An entry cannot end before it starts.");
       const entry: Entry = {
         id: nextId++,
+        session_id: null,
+        todo_id: null,
         start_ts: args.start_ts as number,
         end_ts: args.end_ts as number,
         project_id: (args.project_id as number | null) ?? null,

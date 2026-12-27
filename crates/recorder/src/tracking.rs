@@ -107,6 +107,7 @@ where
                 }
                 self.configure(now);
             }
+            Some(TrackMsg::Tab { .. } | TrackMsg::NoTab { .. } | TrackMsg::Browser { .. }) => {}
             Some(TrackMsg::Shutdown) => self.feed(TrackEvent::Shutdown, now),
         }
     }
@@ -170,6 +171,7 @@ where
                             app,
                             app_name,
                             title,
+                            ..Default::default()
                         },
                         end_ts,
                     ),
@@ -661,6 +663,7 @@ mod tests {
                     app: "old.exe".into(),
                     app_name: "Old".into(),
                     title: format!("{days} days ago"),
+                    ..Default::default()
                 })
                 .unwrap();
             db.span_touch(id, start + 60 * S).unwrap();
@@ -702,6 +705,7 @@ mod tests {
                 app: "old.exe".into(),
                 app_name: "Old".into(),
                 title: "ancient".into(),
+                ..Default::default()
             })
             .unwrap();
         db.span_touch(id, rig.t0 - 3000 * DAY_MS + S).unwrap();

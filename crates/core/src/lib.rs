@@ -1,8 +1,12 @@
 //! Shared core of Endroll: everything the recorder and the viewer both need,
 //! and nothing that touches Windows input or screen capture.
 
+pub mod block;
+pub mod browser;
+pub mod focus;
 pub mod ipc;
 pub mod paths;
+pub mod plan;
 pub mod scheduler;
 pub mod settings;
 pub mod storage;

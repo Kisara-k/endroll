@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: active
 milestone: M8
 updated: 2026-12-27
 ---

@@ -431,6 +431,7 @@ mod tests {
                 app: EXCLUDED_APP.into(),
                 app_name: crate::EXCLUDED_NAME.into(),
                 title: String::new(),
+                ..Default::default()
             })
             .unwrap();
         db.span_touch(id, T0 + MIN).unwrap();
