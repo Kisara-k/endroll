@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Images, Pencil, Play, Plus, Trash2, X } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Status } from "../api";
 import type { Away } from "../countdown/api";
 import { dateToDay, formatClock, formatDayLong, formatDayShort, formatMonth } from "../format";
@@ -17,6 +17,8 @@ import {
   timeApi,
 } from "./api";
 import { AwayBanner } from "./AwayBanner";
+import { clearRequestedDay, requestedDay } from "./goto";
+import "./time-extra.css";
 import { DayAxis, type Segment, type Selection, segmentTimes } from "./DayAxis";
 import { type EntryDraft, EntryDialog } from "./EntryDialog";
 import {
@@ -64,14 +66,16 @@ interface DayData {
   suggestions: Suggestion[];
   apps: ActivityTotal[];
   windows: ActivityTotal[];
+  sites: ActivityTotal[];
   totals: DayTotal[];
 }
 
-const NO_TOTAL = { active_ms: 0, user_ms: 0, agent_ms: 0 };
+const NO_TOTAL: Omit<DayTotal, "day"> = { active_ms: 0, user_ms: 0, agent_ms: 0 };
 
 export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
   const today = dateToDay(new Date());
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(() => requestedDay() ?? today);
+  useEffect(clearRequestedDay, []);
   const [data, setData] = useState<DayData | null>(null);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -91,7 +95,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
     const listFrom = dayRange(shiftDay(dateToDay(new Date(now)), -LIST_DAYS)).from;
     const listTo = dayRange(dateToDay(new Date(now))).to;
     try {
-      const [spans, entries, listed, tags, running, projects, suggestions, apps, windows, totals] = await Promise.all([
+      const [spans, entries, listed, tags, running, projects, suggestions, apps, windows, sites, totals] = await Promise.all([
         timeApi.spans(range.from, range.to),
         timeApi.entries(range.from, range.to),
         // The day axis shows everything; only the list follows the tag filter.
@@ -102,10 +106,12 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
         timeApi.suggestions(range.from, range.to),
         timeApi.activitySummary(range.from, range.to, "app"),
         timeApi.activitySummary(range.from, range.to, "title"),
+        // A backend without websites leaves the list out instead of failing the day.
+        timeApi.activitySummary(range.from, range.to, "site").catch((): ActivityTotal[] => []),
         timeApi.dailyTotals(Math.min(listFrom, range.from), Math.max(listTo, range.to)),
       ]);
       if (dayRef.current !== day) return;
-      setData({ day, now, spans, entries, listed: listed ?? entries, tags, running, projects, suggestions, apps, windows, totals });
+      setData({ day, now, spans, entries, listed: listed ?? entries, tags, running, projects, suggestions, apps, windows, sites: sites.filter((s) => s.key !== ""), totals });
       setLoadError("");
     } catch (e) {
       if (dayRef.current === day) setLoadError(errorText(e));
@@ -134,6 +140,8 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
       color: s.project_id !== null ? projectInfo(current.projects, s.project_id).color : appColor(s.app),
       name: s.app_name || s.app || "Unknown application",
       detail: s.title,
+      site: s.site,
+      passive: s.passive,
     }));
     const entrySegment = (e: Entry): Segment => {
       const info = projectInfo(current.projects, e.project_id);
@@ -346,7 +354,11 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                     <>
                       <Dot color={selectedSegment.color} />
                       <span className="selection-text">
-                        <strong>{selectedSegment.name}</strong>
+                        <span className="selection-name">
+                          <strong>{selectedSegment.name}</strong>
+                          {selectedSegment.site && <span className="badge">{selectedSegment.site}</span>}
+                          {selectedSegment.passive && <span className="muted">Without input</span>}
+                        </span>
                         {selectedSegment.detail && <span className="selection-detail">{selectedSegment.detail}</span>}
                       </span>
                       <span className="selection-time">
@@ -539,6 +551,18 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                       <dt>Tracked</dt>
                       <dd>{formatLength(total.user_ms)}</dd>
                     </div>
+                    {(total.break_ms ?? 0) > 0 && (
+                      <div className="stat" data-stat="breaks">
+                        <dt>Breaks</dt>
+                        <dd>{formatLength(total.break_ms!)}</dd>
+                      </div>
+                    )}
+                    {(total.passive_ms ?? 0) > 0 && (
+                      <div className="stat" data-stat="passive">
+                        <dt>Without input</dt>
+                        <dd className="muted">{formatLength(total.passive_ms!)}</dd>
+                      </div>
+                    )}
                     {total.agent_ms > 0 && (
                       <div className="stat" data-stat="agents">
                         <dt>Agents</dt>
@@ -555,6 +579,16 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                       label="Top applications"
                       bars={current.apps.slice(0, TOP).map((a) => ({ key: a.key, label: a.label, ms: a.ms, color: appColor(a.app) }))}
                     />
+                  )}
+                  {current.sites.length > 0 && (
+                    <>
+                      <h3 className="summary-title">Top websites</h3>
+                      <Bars
+                        stacked
+                        label="Top websites"
+                        bars={current.sites.slice(0, TOP).map((s) => ({ key: s.key, label: s.label, ms: s.ms, color: appColor(s.key) }))}
+                      />
+                    </>
                   )}
                   <h3 className="summary-title">Top windows</h3>
                   {current.windows.length === 0 ? (
