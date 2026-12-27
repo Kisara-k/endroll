@@ -25,8 +25,8 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // 3. leave the Rust sources and the build folder alone: watching 40,000 built files hung the page
+      ignored: ["**/src-tauri/**", "**/target/**"],
     },
   },
 }));
