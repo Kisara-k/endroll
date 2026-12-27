@@ -151,7 +151,7 @@ change is measured against a clock that counts sleep; the end and `resumed_ts` m
 
 ### Prompt window
 `WS_POPUP` with topmost, tool window and no-activate styles, shown without activation, on the monitor of
-the window in front, centered; standard button controls drawn by the recorder, light or dark like
+the window in front, centered; buttons and tick boxes drawn and tested for clicks by the window itself, light or dark like
 Windows, per-monitor scaling. Content is data (`PromptModel`: title, lines, tickable rows, buttons), so
 texts and rules are tested without a window. `prompt_offer` decides at once, later or never from: kind,
 last input, call or full screen, another prompt. It asks for full screen and microphone only at the moment
@@ -171,19 +171,19 @@ left, intention, goals to tick, and Pause, +5 min, End. Past sessions by day wit
 sessions as a list with next start, on or off, "Skip today". Load the `ui-design` skill; kit controls only.
 
 ## Tasks
-- [ ] A0 Shared base: database step, `end_core::focus` types, pipe variants, `Kind` and `Data` entries, view
+- [x] A0 Shared base: database step, `end_core::focus` types, pipe variants, `Kind` and `Data` entries, view
   id, empty modules in every program - owns: all shared files, among them
   `changes.rs`, `entries.rs`, `projects.rs`, `tracker.rs`, `tracking.rs`, `shared.rs` (history fields, session on
   entries, away and back to the focus thread), `input.rs`; the lock option in
   `agent-kit`; done when: everything compiles, old tests
   pass, the pipe answers "not available"; verify: `pnpm verify`
-- [ ] A1 [P] Record: sessions, goals, schedules, entries by session, summary, history - needs: A0; owns:
+- [x] A1 [P] Record: sessions, goals, schedules, entries by session, summary, history - needs: A0; owns:
   `crates/time/src/{focus,schedules}.rs`; verify: AC36
 - [ ] A2 [P] Machine, plan and focus thread - needs: A0 (writes against the functions A0 declares); owns:
   `crates/recorder/src/focus/`; verify: AC35, AC37
-- [ ] A3 [P] Prompt window and `prompt_offer` - needs: A0; owns: `crates/recorder/src/prompt.rs`, an
+- [x] A3 [P] Prompt window and `prompt_offer` - needs: A0; owns: `crates/recorder/src/prompt.rs`, an
   example that shows every prompt; verify: unit tests, a look at both monitors
-- [ ] A4 [P] Focus view on mock data - needs: A0; owns: `src/focus/`; verify: `pnpm test`, seen in the browser
+- [x] A4 [P] Focus view on mock data - needs: A0; owns: `src/focus/`; verify: `pnpm test`, seen in the browser
 - [ ] B1 Tray: icon, menu, prompts, wiring - needs: A1, A2, A3; owns: `tray.rs`, `app.rs`, `ipc_server.rs`;
   verify: `cargo test -p end-recorder`
 - [ ] B2 [P] Engine, commands, connection - needs: A1; owns: `engine/focus.rs`, `link/focus.rs`,

@@ -125,15 +125,24 @@ pub fn continue_entry(db: &TimeDb, id: i64, now: i64) -> end_time::Result<String
 }
 
 /// End the running entry at the last input before the absence and start a like one at the
-/// return. Refused when the entry the absence belongs to is no longer the running one.
+/// return. The entry of a focus session that ended meanwhile is only cut. Refused when another
+/// entry the absence belongs to is no longer the running one.
 pub fn discard_away(db: &TimeDb, away: &Away, creator: &str, now: i64) -> Result<(), String> {
     let running = user_running(db).map_err(|e| e.to_string())?;
-    if running.map(|e| e.id) != Some(away.entry_id) {
-        return Err("The timer that ran during that time away is no longer running.".into());
-    }
-    match db.cut_running(USER, away.from_ts, away.to_ts, creator, now) {
-        Ok(Some(_)) => Ok(()),
-        Ok(None) => Err("There was no time to discard.".into()),
+    let cut = if running.is_some_and(|e| e.id == away.entry_id) {
+        db.cut_running(USER, away.from_ts, away.to_ts, creator, now)
+            .map(|cut| cut.is_some())
+    } else {
+        let entry = db.entry(away.entry_id).map_err(|e| e.to_string())?;
+        if entry.is_none_or(|e| e.session_id.is_none()) {
+            return Err("The timer that ran during that time away is no longer running.".into());
+        }
+        db.cut_ended(away.entry_id, away.from_ts, away.to_ts, now)
+            .map(|cut| cut.is_some())
+    };
+    match cut {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("There was no time to discard.".into()),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -226,6 +235,34 @@ mod tests {
         // The entry the absence named is finished now: a second answer changes nothing.
         let err = discard_away(&db, &away, "viewer", 1_950_000).unwrap_err();
         assert!(err.contains("no longer running"), "{err}");
+    }
+
+    #[test]
+    fn away_discard_cuts_the_entry_of_a_session_that_ended_meanwhile() {
+        let (_dir, db) = db();
+        let new = end_core::focus::NewSession {
+            planned_ms: Some(1_500_000),
+            ..Default::default()
+        };
+        let session = db
+            .session_start(&new, end_time::StartedBy::default(), 0)
+            .unwrap();
+        let entry = user_running(&db).unwrap().unwrap();
+        db.session_finish(
+            session.id,
+            end_core::focus::SessionStatus::Completed,
+            1_500_000,
+        )
+        .unwrap();
+        let away = Away {
+            entry_id: entry.id,
+            from_ts: 600_000,
+            to_ts: 1_800_000,
+        };
+        discard_away(&db, &away, "viewer", 1_900_000).unwrap();
+        let ended = db.entry(entry.id).unwrap().unwrap();
+        assert_eq!(ended.end_ts, Some(600_000));
+        assert!(user_running(&db).unwrap().is_none(), "no timer is started");
     }
 
     #[test]
