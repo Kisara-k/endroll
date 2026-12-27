@@ -47,12 +47,7 @@ impl Fixture {
         .save_to(&dir.path().join("settings.json"))
         .unwrap();
         let events = Arc::new(Events::default());
-        let engine = Engine::with_model(
-            dir.path().to_path_buf(),
-            events.clone(),
-            pipe,
-            model,
-        );
+        let engine = Engine::with_model(dir.path().to_path_buf(), events.clone(), pipe, model);
         let shown = Arc::new(AtomicU32::new(0));
         let counted = shown.clone();
         let link = Link::new(

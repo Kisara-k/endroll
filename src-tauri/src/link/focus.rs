@@ -5,18 +5,19 @@
 use std::collections::HashMap;
 
 use agent_kit::connect::protocol::{self, ReadArgs};
-use chrono::{NaiveDate, NaiveTime, Timelike};
-use end_core::block::is_site;
+use chrono::{Days, Local, NaiveDate, NaiveTime, Timelike};
+use end_core::block::{app_name, clean_item, is_site};
 use end_core::focus::{
-    FocusAction, GoalChange, NewBlockList, NewSchedule, NewSession, NewTimeGoal, NewTodo,
-    SchedulePatch, SessionFilter, SessionPatch, TimeGoalPatch, TodoFilter, TodoPatch,
+    BlockItem, FocusAction, FocusOptions, GoalChange, ItemKind, NewBlockList, NewSchedule,
+    NewSession, NewTimeGoal, NewTodo, SchedulePatch, Session, SessionFilter, SessionPatch,
+    TimeGoalPatch, TodoFilter, TodoPatch,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use super::actions::{project, project_field};
 use super::functions::{Fail, Outcome, parse, value};
-use super::read::{page, parse_day, project_names, range, stamp, time_of};
+use super::read::{MAX_PAGE, PAGE, page, parse_day, project_names, range, stamp, time_of};
 use crate::engine::Engine;
 
 const HIDDEN: &str = "(not shared)";
@@ -50,13 +51,26 @@ impl Hidden {
                 *s = HIDDEN.to_string();
             }
         };
-        let of_program = |v: Option<&Value>| matches!(v.and_then(Value::as_str), Some("app" | "site"));
+        let of_program =
+            |v: Option<&Value>| matches!(v.and_then(Value::as_str), Some("app" | "site"));
         // A session's event.
         hide(map, "subject");
-        // A list's item, or something kept away.
+        // Something kept away.
         if of_program(map.get("kind")) {
-            hide(map, "pattern");
             hide(map, "name");
+        }
+        // A list leaves out what may not be read and counts it.
+        if map.contains_key("mode")
+            && let Some(Value::Array(items)) = map.get_mut("items")
+        {
+            let all = items.len();
+            items.retain(|i| !i["pattern"].as_str().is_some_and(|p| self.hides(p)));
+            let left_out = all - items.len();
+            map.insert("hidden".to_string(), json!(left_out));
+        }
+        // A suggestion.
+        if let Some(Value::Array(apps)) = map.get_mut("apps") {
+            apps.retain(|a| !a.as_str().is_some_and(|a| self.hides(a)));
         }
         // A time goal, and its progress.
         if of_program(map.get("field")) {
@@ -87,6 +101,15 @@ fn shape(of: &mut Value, names: &HashMap<i64, String>, hidden: Option<&Hidden>) 
             let mut added = Vec::new();
             for (key, v) in map.iter_mut() {
                 shape(v, names, hidden);
+                if key == "weekdays"
+                    && let Some(bits) = v.as_u64()
+                {
+                    let days: Vec<&str> = (0..7)
+                        .filter(|i| bits & (1 << i) != 0)
+                        .map(|i| WEEKDAYS[i])
+                        .collect();
+                    *v = json!(days);
+                }
                 let Some(n) = v.as_i64() else { continue };
                 if let Some(plain) = key.strip_suffix("_ts") {
                     added.push((plain.to_string(), json!(stamp(n))));
@@ -154,20 +177,89 @@ fn named_project(engine: &Engine, map: &mut Map<String, Value>) -> Outcome<()> {
     Ok(())
 }
 
-const SESSION: [&str; 8] = [
+const SESSION: [&str; 10] = [
     "planned_ms",
     "intention",
     "goals",
     "project",
-    "project_id",
     "todo_id",
-    "options",
+    "list",
+    "break_every_ms",
+    "break_ms",
+    "checkin_every_ms",
     "reference",
 ];
 
-fn new_session(engine: &Engine, args: &Value) -> Outcome<NewSession> {
-    let mut map = object(args, &SESSION)?;
+/// The word that clears a field.
+fn is_none_word(value: &Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("none"))
+}
+
+/// `"none"` under `key` as `null`.
+fn clear_word(map: &mut Map<String, Value>, key: &str) {
+    if map.get(key).is_some_and(is_none_word) {
+        map.insert(key.to_string(), Value::Null);
+    }
+}
+
+/// The list a name or id stands for.
+fn list_id(engine: &Engine, given: &Value) -> Outcome<i64> {
+    let lists = engine.block_lists()?;
+    let id = given
+        .as_i64()
+        .or_else(|| given.as_str().and_then(|s| s.trim().parse().ok()));
+    let name = given.as_str().map(|s| s.trim().to_lowercase());
+    lists
+        .iter()
+        .find(|l| name.as_ref().is_some_and(|n| l.name.to_lowercase() == *n))
+        .or_else(|| lists.iter().find(|l| Some(l.id) == id))
+        .map(|l| l.id)
+        .ok_or_else(|| Fail::not_found(format!("There is no list {given}.")))
+}
+
+/// Put the given list, breaks and check-ins over `options`; 0 turns one off. Whether any was
+/// given.
+fn apply_options(
+    engine: &Engine,
+    map: &mut Map<String, Value>,
+    options: &mut FocusOptions,
+) -> Outcome<bool> {
+    let mut given = false;
+    if let Some(list) = map.remove("list").filter(|v| !v.is_null()) {
+        options.list_id = if is_none_word(&list) {
+            None
+        } else {
+            Some(list_id(engine, &list)?)
+        };
+        given = true;
+    }
+    for (key, field) in [
+        ("break_every_ms", &mut options.break_every_ms),
+        ("break_ms", &mut options.break_ms),
+        ("checkin_every_ms", &mut options.checkin_every_ms),
+    ] {
+        if let Some(ms) = take_id(map, key)? {
+            *field = (ms != 0).then_some(ms);
+            given = true;
+        }
+    }
+    Ok(given)
+}
+
+/// Put the given session fields over `session`.
+fn apply_session(
+    engine: &Engine,
+    mut map: Map<String, Value>,
+    session: &mut NewSession,
+) -> Outcome<()> {
+    apply_options(engine, &mut map, &mut session.options)?;
     named_project(engine, &mut map)?;
+    clear_word(&mut map, "reference");
+    if map.get("planned_ms").and_then(Value::as_i64) == Some(0) {
+        map.insert("planned_ms".into(), Value::Null);
+    }
     if let Some(Value::Array(goals)) = map.get_mut("goals") {
         for goal in goals {
             if goal.is_string() {
@@ -175,15 +267,28 @@ fn new_session(engine: &Engine, args: &Value) -> Outcome<NewSession> {
             }
         }
     }
-    read_as(map)
+    let Value::Object(mut whole) = value(&*session)? else {
+        return Err(Fail::new("io", "The session could not be written down."));
+    };
+    whole.extend(map);
+    *session = read_as(whole)?;
+    Ok(())
 }
 
-/// `"YYYY-MM-DD"`, or the number YYYYMMDD.
+/// `"YYYY-MM-DD"`, today, tomorrow, yesterday, or the number YYYYMMDD.
 fn day_of(given: &Value) -> Outcome<u32> {
     if let Some(n) = given.as_u64().and_then(|n| u32::try_from(n).ok()) {
         return Ok(n);
     }
-    Ok(day_number(parse_day(given.as_str().unwrap_or_default())?))
+    let text = given.as_str().unwrap_or_default().trim();
+    let today = Local::now().date_naive();
+    let date = match text.to_lowercase().as_str() {
+        "" | "today" => Some(today),
+        "tomorrow" => today.checked_add_days(Days::new(1)),
+        "yesterday" => today.checked_sub_days(Days::new(1)),
+        _ => Some(parse_day(text)?),
+    };
+    Ok(date.map(day_number).unwrap_or_default())
 }
 
 fn day_number(day: NaiveDate) -> u32 {
@@ -246,7 +351,7 @@ fn flat(inner: Value, outer: Value) -> Value {
     }
 }
 
-fn read_raw(engine: &Engine, what: &str, query: &str, id: Option<i64>) -> Outcome {
+fn read_raw(engine: &Engine, what: &str, query: &str, id: Option<i64>, newest: u32) -> Outcome {
     let day = || range(Some(query).filter(|q| !q.is_empty()));
     match what {
         "focus" => Ok(match engine.recorder_status() {
@@ -267,9 +372,12 @@ fn read_raw(engine: &Engine, what: &str, query: &str, id: Option<i64>) -> Outcom
                     .ok_or_else(|| Fail::not_found(format!("There is no session {id}.")))?;
                 filter.from = Some(found.started_ts);
                 filter.to = Some(found.started_ts + 1);
-            } else if filter.after_no.is_none() {
+            } else if filter.after_no.is_none() && !query.is_empty() {
                 let days = day()?;
                 (filter.from, filter.to) = (Some(days.start), Some(days.end));
+            }
+            if id.is_none() {
+                filter.limit = Some(newest);
             }
             let mut out = Vec::new();
             for r in engine.focus_sessions(&filter)? {
@@ -292,11 +400,9 @@ fn read_raw(engine: &Engine, what: &str, query: &str, id: Option<i64>) -> Outcom
         }
         "block_lists" => value(engine.block_lists()?),
         "todos" => match id {
-            Some(id) => Ok(json!([
-                engine
-                    .todo(id)?
-                    .ok_or_else(|| Fail::not_found(format!("There is no to-do {id}.")))?
-            ])),
+            Some(id) => Ok(json!([engine
+                .todo(id)?
+                .ok_or_else(|| Fail::not_found(format!("There is no to-do {id}.")))?])),
             None => value(engine.todos(&TodoFilter {
                 after_no: after(query)?,
                 open: query == "open",
@@ -315,7 +421,11 @@ fn read_raw(engine: &Engine, what: &str, query: &str, id: Option<i64>) -> Outcom
             }
             Ok(Value::Array(out))
         }
-        "day_review" => value(engine.day_review(day_number(day()?.first))?),
+        "day_review" => {
+            let review = engine.day_review(day_of(&json!(query))?)?;
+            let suggestions = engine.suggestions(review.from_ts, review.to_ts)?;
+            Ok(flat(value(review)?, json!({ "suggestions": suggestions })))
+        }
         "figures" => {
             let days = day()?;
             value(engine.day_figures(days.start, days.end)?)
@@ -328,6 +438,13 @@ fn read_raw(engine: &Engine, what: &str, query: &str, id: Option<i64>) -> Outcom
 
 /// A read with its local times; a list is not paged yet.
 fn fetch(engine: &Engine, args: &ReadArgs, hidden: Option<&Hidden>) -> Outcome {
+    // As many sessions as a page from the cursor needs, and one to tell that there are more.
+    let skipped: usize = args
+        .cursor
+        .as_deref()
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
+    let newest = skipped + args.limit.unwrap_or(PAGE).clamp(1, MAX_PAGE) + 1;
     let id = args
         .id
         .as_deref()
@@ -338,7 +455,8 @@ fn fetch(engine: &Engine, args: &ReadArgs, hidden: Option<&Hidden>) -> Outcome {
         })
         .transpose()?;
     let query = args.query.as_deref().unwrap_or_default().trim();
-    let mut out = read_raw(engine, &args.what, query, id)?;
+    let newest = u32::try_from(newest).unwrap_or(u32::MAX);
+    let mut out = read_raw(engine, &args.what, query, id, newest)?;
     shape(&mut out, &project_names(engine)?, hidden);
     // The one item of an id.
     if let (Some(id), Value::Array(list)) = (id, &out) {
@@ -354,67 +472,99 @@ fn fetch(engine: &Engine, args: &ReadArgs, hidden: Option<&Hidden>) -> Outcome {
 /// `read` of the connection.
 pub(super) fn read(engine: &Engine, args: &ReadArgs) -> Outcome {
     match fetch(engine, args, None)? {
-        Value::Array(list) => page(list, args.limit, args.cursor.as_deref()),
+        Value::Array(list) => {
+            let mut out = page(list, args.limit, args.cursor.as_deref())?;
+            // What to ask after next time.
+            let number = match args.what.as_str() {
+                "focus_sessions" => Some("finish_no"),
+                "todos" => Some("change_no"),
+                _ => None,
+            };
+            if let Some(number) = number {
+                let asked = after(args.query.as_deref().unwrap_or_default().trim())?;
+                let seen = out["items"].as_array().into_iter().flatten();
+                out["last_no"] = json!(seen.filter_map(|i| i[number].as_i64()).max().or(asked));
+            }
+            Ok(out)
+        }
         one => Ok(one),
     }
 }
 
 // ----- actions ----------------------------------------------------------------------------------
 
-const CONTROL: [&str; 11] = [
-    "pause",
-    "resume",
-    "add_time",
-    "set_end",
-    "end",
-    "continue",
-    "take_break",
-    "postpone_break",
-    "start_missed",
-    "allow",
-    "checkin",
+const CONTROL: [(&str, &[&str]); 11] = [
+    ("pause", &[]),
+    ("resume", &[]),
+    ("add_time", &["ms"]),
+    ("set_end", &["end"]),
+    ("end", &[]),
+    ("continue", &[]),
+    ("take_break", &["ms"]),
+    ("postpone_break", &["skip"]),
+    ("start_missed", &["schedule_id", "day"]),
+    ("allow", &["app", "site", "minutes"]),
+    ("checkin", &["answer"]),
 ];
 
-/// The current session, or the finished one `id` names, which is corrected in the record.
-fn of_record(engine: &Engine, id: Option<i64>) -> Outcome<Option<i64>> {
+/// The session `id` names when it has finished: that one is corrected in the record.
+fn finished(engine: &Engine, id: Option<i64>) -> Outcome<Option<Session>> {
     let Some(id) = id else { return Ok(None) };
     let found = engine
         .focus_session(id)?
         .ok_or_else(|| Fail::not_found(format!("There is no session {id}.")))?;
-    Ok((!found.status.is_active()).then_some(id))
+    Ok((!found.status.is_active()).then_some(found))
+}
+
+fn subject(map: &mut Map<String, Value>) -> Outcome<Value> {
+    let text = |map: &mut Map<String, Value>, key: &str| {
+        map.remove(key).and_then(|v| v.as_str().map(str::to_string))
+    };
+    let (kind, name) = match (text(map, "app"), text(map, "site")) {
+        (Some(app), None) => (ItemKind::App, app_name(&app)?),
+        (None, Some(site)) => {
+            let item = BlockItem {
+                kind: ItemKind::Site,
+                pattern: site,
+                action: Default::default(),
+            };
+            (ItemKind::Site, clean_item(&item)?.pattern)
+        }
+        _ => return Err(Fail::invalid("Give \"app\" or \"site\", one of them.")),
+    };
+    Ok(json!({ "kind": kind, "name": name }))
 }
 
 fn control(engine: &Engine, args: &Value) -> Outcome {
-    let mut map = object(
-        args,
-        &[
-            "do", "session", "ms", "ends_ts", "subject", "minutes", "answer", "schedule_id", "day",
-            "skip",
-        ],
-    )?;
+    let verb = args["do"].as_str().unwrap_or_default();
+    let Some((verb, takes)) = CONTROL.iter().find(|c| c.0 == verb) else {
+        let all = CONTROL.map(|c| c.0).join(", ");
+        return Err(Fail::invalid(format!("do is one of {all}.")));
+    };
+    let mut map = object(args, &[&["do", "session"], *takes].concat())?;
     let session = take_id(&mut map, "session")?;
-    let verb = map
-        .remove("do")
-        .and_then(|v| v.as_str().map(str::to_string))
-        .filter(|v| CONTROL.contains(&v.as_str()))
-        .ok_or_else(|| Fail::invalid(format!("do is one of {}.", CONTROL.join(", "))))?;
-    if verb == "set_end" {
-        let end = map
-            .get("ends_ts")
-            .ok_or_else(|| Fail::invalid("Give \"ends_ts\", a time or \"none\"."))?;
-        let end = match end {
-            Value::Null => Value::Null,
-            Value::String(s) if s == "none" => Value::Null,
-            given => json!(time_of(given)?),
-        };
-        map.insert("ends_ts".into(), end);
-    }
-    if let Some(day) = map.get("day") {
-        let day = day_of(day)?;
-        map.insert("day".into(), json!(day));
-    }
-    if verb == "postpone_break" {
-        map.entry("skip").or_insert(json!(false));
+    map.remove("do");
+    match *verb {
+        "set_end" => {
+            let end = match map.remove("end") {
+                None => return Err(Fail::invalid("Give \"end\", a time or \"none\".")),
+                Some(given) if is_none_word(&given) => Value::Null,
+                Some(given) => json!(time_of(&given)?),
+            };
+            map.insert("ends_ts".into(), end);
+        }
+        "start_missed" => {
+            let day = day_of(map.get("day").unwrap_or(&Value::Null))?;
+            map.insert("day".into(), json!(day));
+        }
+        "postpone_break" => {
+            map.entry("skip").or_insert(json!(false));
+        }
+        "allow" => {
+            let subject = subject(&mut map)?;
+            map.insert("subject".into(), subject);
+        }
+        _ => {}
     }
     map.insert("action".into(), json!(verb));
     let change: FocusAction = read_as(map)?;
@@ -425,20 +575,37 @@ fn edit(engine: &Engine, args: &Value) -> Outcome {
     let mut map = object(
         args,
         &[
-            "id",
+            "session",
             "intention",
             "project",
-            "project_id",
-            "options",
+            "list",
+            "break_every_ms",
+            "break_ms",
+            "checkin_every_ms",
             "reference",
         ],
     )?;
-    let id = take_id(&mut map, "id")?;
+    let session = take_id(&mut map, "session")?;
+    let done = finished(engine, session)?;
+    // The patch replaces all options, so start from what the session has.
+    let mut options = match &done {
+        Some(s) => s.options.clone(),
+        None => engine
+            .focus_current()?
+            .map(|s| s.options)
+            .unwrap_or_default(),
+    };
+    let given = apply_options(engine, &mut map, &mut options)?;
     named_project(engine, &mut map)?;
-    let patch: SessionPatch = read_as(map)?;
-    match of_record(engine, id)? {
-        Some(finished) => value(engine.focus_session_edit(finished, &patch)?),
-        None => value(engine.focus_action(FocusAction::Edit { patch }, id)?),
+    clear_word(&mut map, "reference");
+    let mut patch: SessionPatch = read_as(map)?;
+    patch.options = given.then_some(options);
+    if patch == SessionPatch::default() {
+        return Err(Fail::invalid("Give something to change."));
+    }
+    match done {
+        Some(s) => value(engine.focus_session_edit(s.id, &patch)?),
+        None => value(engine.focus_action(FocusAction::Edit { patch }, session)?),
     }
 }
 
@@ -448,10 +615,13 @@ fn goal(engine: &Engine, args: &Value) -> Outcome {
     let verb = map
         .remove("do")
         .ok_or_else(|| Fail::invalid("do is one of add, edit, done, remove."))?;
+    if verb == "done" {
+        map.entry("done").or_insert(json!(true));
+    }
     map.insert("goal".into(), verb);
     let change: GoalChange = read_as(map)?;
-    match of_record(engine, session)? {
-        Some(finished) => value(engine.focus_session_goal(finished, &change)?),
+    match finished(engine, session)? {
+        Some(s) => value(engine.focus_session_goal(s.id, &change)?),
         None => value(engine.focus_action(FocusAction::Goal { change }, session)?),
     }
 }
@@ -460,28 +630,44 @@ fn skip(engine: &Engine, args: &Value) -> Outcome {
     let mut map = object(args, &["id", "day", "undo"])?;
     let id = need_id(&mut map)?;
     let undo = map.get("undo").and_then(Value::as_bool).unwrap_or(false);
-    let day = match map.get("day") {
-        Some(day) => day_of(day)?,
-        None => {
-            let planned = engine.focus_schedules()?;
-            let found = planned
-                .iter()
-                .find(|p| p.schedule.id == id)
-                .ok_or_else(|| Fail::not_found(format!("There is no planned session {id}.")))?;
-            let next = if undo {
-                found.skipped_day
-            } else {
-                found.next_ts.map(end_core::storage::day_of)
-            };
-            next.ok_or_else(|| Fail::invalid("There is no such day. Give \"day\"."))?
-        }
-    };
-    let change = FocusAction::Skip {
-        schedule_id: id,
-        day,
-        undo,
-    };
-    value(engine.focus_action(change, None)?)
+    let day = day_of(map.get("day").unwrap_or(&Value::Null))?;
+    engine.focus_schedule_skip(id, day, undo)?;
+    Ok(json!({ "id": id, "day": day, "skipped": !undo }))
+}
+
+/// `schedule_create`, or with `old` the change of that planned session.
+fn schedule(engine: &Engine, name: &str, args: &Value) -> Outcome {
+    let mut known = vec!["name", "day", "weekdays", "start"];
+    known.extend(SESSION);
+    if name == "schedule_update" {
+        known.extend(["id", "enabled"]);
+    }
+    let mut map = object(args, &known)?;
+    let fields: Map<String, Value> = SESSION
+        .iter()
+        .filter_map(|key| map.remove_entry(*key))
+        .collect();
+    schedule_times(&mut map)?;
+    if name == "schedule_create" {
+        let mut session = NewSession::default();
+        apply_session(engine, fields, &mut session)?;
+        map.insert("session".into(), value(session)?);
+        let new: NewSchedule = read_as(map)?;
+        return value(engine.focus_schedule_create(&new)?);
+    }
+    let id = need_id(&mut map)?;
+    let old = engine
+        .focus_schedules()?
+        .into_iter()
+        .find(|p| p.schedule.id == id)
+        .ok_or_else(|| Fail::not_found(format!("There is no planned session {id}.")))?
+        .schedule
+        .session;
+    let mut session = old.clone();
+    apply_session(engine, fields, &mut session)?;
+    let mut patch: SchedulePatch = read_as(map)?;
+    patch.session = (session != old).then_some(session);
+    value(engine.focus_schedule_update(id, &patch)?)
 }
 
 fn deleted(gone: bool, what: &str) -> Outcome {
@@ -509,36 +695,14 @@ fn goal_value(engine: &Engine, map: &mut Map<String, Value>) -> Outcome<()> {
 fn act_raw(engine: &Engine, name: &str, args: &Value, hidden: Option<&Hidden>) -> Outcome {
     match name {
         "focus_start" => {
-            let new = new_session(engine, args)?;
+            let mut new = NewSession::default();
+            apply_session(engine, object(args, &SESSION)?, &mut new)?;
             value(engine.focus_action(FocusAction::Start { new }, None)?)
         }
         "focus_control" => control(engine, args),
         "focus_edit" => edit(engine, args),
         "focus_goal" => goal(engine, args),
-        "schedule_create" | "schedule_update" => {
-            let mut map = object(
-                args,
-                &[
-                    "id", "name", "enabled", "day", "weekdays", "start", "start_minute", "session",
-                ],
-            )?;
-            schedule_times(&mut map)?;
-            if let Some(session) = map.get("session") {
-                let session = value(new_session(engine, session)?)?;
-                map.insert("session".into(), session);
-            }
-            if name == "schedule_create" {
-                if map.contains_key("id") || map.contains_key("enabled") {
-                    return Err(Fail::invalid("A new planned session takes no id or enabled."));
-                }
-                let new: NewSchedule = read_as(map)?;
-                value(engine.focus_schedule_create(&new)?)
-            } else {
-                let id = need_id(&mut map)?;
-                let patch: SchedulePatch = read_as(map)?;
-                value(engine.focus_schedule_update(id, &patch)?)
-            }
-        }
+        "schedule_create" | "schedule_update" => schedule(engine, name, args),
         "schedule_delete" => {
             let id = need_id(&mut object(args, &["id"])?)?;
             deleted(engine.focus_schedule_delete(id)?, "planned session")
@@ -551,11 +715,15 @@ fn act_raw(engine: &Engine, name: &str, args: &Value, hidden: Option<&Hidden>) -
         "block_list_update" => {
             let mut map = object(args, &["id", "name", "mode", "items"])?;
             let id = need_id(&mut map)?;
-            // New items replace all, so whoever cannot read them does not write them.
-            if map.contains_key("items") && hidden.is_some_and(|h| !h.titles) {
-                return Err(Fail::invalid(
-                    "Changing a list's items needs window titles to be allowed for Endroll's AI.",
-                ));
+            // New items replace all: what the caller cannot read stays.
+            if let Some(hidden) = hidden
+                && let Some(Value::Array(items)) = map.get_mut("items")
+            {
+                for list in engine.block_lists()?.into_iter().filter(|l| l.id == id) {
+                    for item in list.items.iter().filter(|i| hidden.hides(&i.pattern)) {
+                        items.push(value(item)?);
+                    }
+                }
             }
             value(engine.block_list_update(id, &read_as(map)?)?)
         }
@@ -564,11 +732,9 @@ fn act_raw(engine: &Engine, name: &str, args: &Value, hidden: Option<&Hidden>) -
             deleted(engine.block_list_delete(id)?, "list")
         }
         "todo_create" => {
-            let mut map = object(
-                args,
-                &["title", "note", "project", "project_id", "reference"],
-            )?;
+            let mut map = object(args, &["title", "note", "project", "reference"])?;
             named_project(engine, &mut map)?;
+            clear_word(&mut map, "reference");
             let new: NewTodo = read_as(map)?;
             value(engine.todo_add(&new)?)
         }
@@ -576,11 +742,19 @@ fn act_raw(engine: &Engine, name: &str, args: &Value, hidden: Option<&Hidden>) -
             let mut map = object(
                 args,
                 &[
-                    "id", "title", "note", "project", "project_id", "done", "before", "reference",
+                    "id",
+                    "title",
+                    "note",
+                    "project",
+                    "done",
+                    "before",
+                    "reference",
                 ],
             )?;
             let id = need_id(&mut map)?;
             named_project(engine, &mut map)?;
+            clear_word(&mut map, "before");
+            clear_word(&mut map, "reference");
             let patch: TodoPatch = read_as(map)?;
             value(engine.todo_update(id, &patch)?)
         }
@@ -635,7 +809,7 @@ pub(crate) fn for_assistant(
                 .map(|n| n.to_string())
                 .or_else(|| text("id")),
             query: text("query"),
-            limit: None,
+            limit: args["limit"].as_u64().and_then(|n| usize::try_from(n).ok()),
             cursor: None,
         };
         fetch(engine, &read, Some(hidden))
@@ -679,9 +853,11 @@ pub(crate) fn reads() -> Vec<protocol::Entry> {
         ),
         kind(
             "focus_sessions",
-            "Focus sessions with events and summary. query is days, or after:N for the sessions \
-             finished with finish_no above N, in that order, each once.",
-            json!({ "query": text(&format!("{days} Or after:N.")), "id": one() }),
+            "Focus sessions with events and summary, newest first. query is days, or after:N \
+             for the sessions finished with finish_no above N, lowest first, each once; pass the \
+             returned last_no next time.",
+            json!({ "query": text("Days as YYYY-MM-DD[..YYYY-MM-DD], or after:N; all when left out."),
+                    "id": one() }),
         ),
         kind(
             "focus_schedules",
@@ -697,7 +873,7 @@ pub(crate) fn reads() -> Vec<protocol::Entry> {
         kind(
             "todos",
             "To-dos by position. query is open for those not done, or after:N for everything \
-             changed with change_no above N, deleted ones too.",
+             changed with change_no above N, deleted ones too (pass the returned last_no next time).",
             json!({ "query": text("open or after:N."), "id": one() }),
         ),
         kind(
@@ -726,37 +902,42 @@ pub(crate) fn actions() -> Vec<protocol::Entry> {
     let d = |d: &str| json!({ "type": "string", "description": d });
     let ms = |d: &str| json!({ "type": "integer", "description": d });
     let one = |v: &[&str]| json!({ "type": "string", "enum": v });
-    let project = || d("A project's name; \"none\" for no project.");
-    let options = || {
-        json!({ "type": "object", "description":
-            "list_id, break_every_ms, break_ms, checkin_every_ms; durations in ms." })
-    };
+    let project = || d("A project's name or id; \"none\" for no project.");
     let reference = || {
-        json!({ "type": "object", "description": "Your own name for it.",
+        json!({ "type": ["object", "string"], "description": "Your own name for it; \"none\" removes it.",
                 "properties": { "source": { "type": "string" }, "id": { "type": "string" } } })
     };
-    let session = json!({
-        "planned_ms": ms("Length in ms, 1 minute to 10 hours; left out: no end."),
-        "intention": s(),
-        "goals": { "type": "array", "description": "Texts, or {text, todo_id}.", "items": {} },
-        "project": project(),
-        "todo_id": n(),
-        "options": options(),
-        "reference": reference(),
+    let options = json!({
+        "list": d("Block or allow list by name or id; \"none\" for no list."),
+        "break_every_ms": ms("Suggest a break after this much work, ms; 0 for none."),
+        "break_ms": ms("Length of a break, ms; 0 for the default."),
+        "checkin_every_ms": ms("Ask whether still on track every this many ms; 0 for none."),
     });
+    let session = flat(
+        json!({
+            "planned_ms": ms("Length in ms, 1 minute to 10 hours; 0 or left out: no end."),
+            "intention": s(),
+            "goals": { "type": "array", "description": "Texts, or {text, todo_id}.", "items": {} },
+            "project": project(),
+            "todo_id": n(),
+            "reference": reference(),
+        }),
+        options.clone(),
+    );
     let items = json!({ "type": "array", "description":
         "{kind: app|site, pattern: exe name or host[/path], action: close|minimize}.",
         "items": { "type": "object" } });
     let mode = || one(&["block", "allow"]);
     let weekdays = json!({ "type": "array", "items": one(&WEEKDAYS) });
-    let planned = json!({
-        "name": s(),
-        "day": d("YYYY-MM-DD, for once. Give day or weekdays."),
-        "weekdays": weekdays,
-        "start": d("Local time HH:MM."),
-        "session": { "type": "object", "description": "As the arguments of focus_start.",
-                     "properties": session.clone() },
-    });
+    let planned = flat(
+        json!({
+            "name": s(),
+            "day": d("YYYY-MM-DD, today or tomorrow, for once. Give day or weekdays."),
+            "weekdays": weekdays,
+            "start": d("Local time HH:MM."),
+        }),
+        session.clone(),
+    );
     let with = |base: &Value, more: Value| flat(base.clone(), more);
     let id = json!({ "id": n() });
     let goal_times = json!({
@@ -775,34 +956,39 @@ pub(crate) fn actions() -> Vec<protocol::Entry> {
         entry(
             "focus_control",
             "Controls the current session. do: pause, resume, add_time (ms, may be negative), \
-             set_end (ends_ts, a local time or none), end, continue, take_break (ms), \
-             postpone_break (skip), start_missed (schedule_id, day), allow (subject, minutes), \
-             checkin (answer).",
+             set_end (end, a local time or none), end, continue, take_break (ms), \
+             postpone_break (skip), start_missed (schedule_id, day), allow (app or site, \
+             minutes), checkin (answer).",
             json!({
-                "do": one(&CONTROL),
+                "do": one(&CONTROL.map(|c| c.0)),
                 "session": ms("Refuse unless this is the current session's id."),
                 "ms": ms("Milliseconds."),
-                "ends_ts": d("Local time YYYY-MM-DD HH:MM, or none."),
+                "end": d("Local time YYYY-MM-DD HH:MM, or none."),
                 "skip": b(),
                 "schedule_id": n(),
-                "day": d("YYYY-MM-DD"),
-                "subject": { "type": "object", "description": "{kind: app|site, name}." },
-                "minutes": ms("Minutes; left out: the rest of the session."),
+                "day": d("YYYY-MM-DD; default today."),
+                "app": d("Executable name to allow."),
+                "site": d("Website to allow."),
+                "minutes": ms("allow: for this many minutes; left out: the rest of the session."),
                 "answer": one(&["on_track", "sidetracked", "not_now"]),
             }),
             &["do"],
         ),
         entry(
             "focus_edit",
-            "Changes the given fields of the current session, or of the finished one id names.",
-            json!({ "id": n(), "intention": s(), "project": project(), "options": options(),
-                    "reference": reference() }),
+            "Changes the given fields of the current session, or corrects the finished one \
+             session names.",
+            flat(
+                json!({ "session": n(), "intention": s(), "project": project(),
+                        "reference": reference() }),
+                options.clone(),
+            ),
             &[],
         ),
         entry(
             "focus_goal",
-            "Changes goals. do: add (text or todo_id), edit (id, text), done (id, done), remove \
-             (id). id is the goal's; session defaults to the current one.",
+            "Changes goals. do: add (text or todo_id), edit (id, text), done (id; done false \
+             reopens), remove (id). id is the goal's; session defaults to the current one.",
             json!({ "do": one(&["add", "edit", "done", "remove"]), "session": n(), "id": n(),
                     "text": s(), "todo_id": n(), "done": b() }),
             &["do"],
@@ -815,14 +1001,19 @@ pub(crate) fn actions() -> Vec<protocol::Entry> {
         ),
         entry(
             "schedule_update",
-            "Changes the given fields of a planned session; session replaces all of it.",
+            "Changes the given fields of a planned session.",
             with(&planned, json!({ "id": n(), "enabled": b() })),
             &["id"],
         ),
-        entry("schedule_delete", "Deletes a planned session.", id.clone(), &["id"]),
+        entry(
+            "schedule_delete",
+            "Deletes a planned session.",
+            id.clone(),
+            &["id"],
+        ),
         entry(
             "schedule_skip",
-            "Leaves out one day of a planned session, by default the next; undo takes it back.",
+            "Leaves out a planned session on one day, by default today; undo takes it back.",
             json!({ "id": n(), "day": d("YYYY-MM-DD"), "undo": b() }),
             &["id"],
         ),
@@ -847,10 +1038,11 @@ pub(crate) fn actions() -> Vec<protocol::Entry> {
         ),
         entry(
             "todo_update",
-            "Changes the given fields of a to-do; done ticks or reopens, before moves it (null: \
-             last).",
+            "Changes the given fields of a to-do; done ticks or reopens, before moves it.",
             json!({ "id": n(), "title": s(), "note": s(), "project": project(), "done": b(),
-                    "before": n(), "reference": reference() }),
+                    "before": { "type": ["integer", "string"],
+                                "description": "A to-do's id; \"none\": put it last." },
+                    "reference": reference() }),
             &["id"],
         ),
         entry(

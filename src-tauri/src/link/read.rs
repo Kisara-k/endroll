@@ -19,8 +19,8 @@ use super::settings;
 use crate::engine::Engine;
 
 /// Items of a list when the caller names no limit, and at most.
-const PAGE: usize = 50;
-const MAX_PAGE: usize = 500;
+pub(super) const PAGE: usize = 50;
+pub(super) const MAX_PAGE: usize = 500;
 /// A page stops growing past this many bytes; it always holds one item.
 const PAGE_BYTES: usize = 200_000;
 const MAX_DAYS: i64 = 400;

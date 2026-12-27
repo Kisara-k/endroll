@@ -131,10 +131,9 @@ impl Engine {
 
     /// Sessions and schedules that name it have no list from then on.
     pub fn block_list_delete(&self, id: i64) -> Result<bool> {
-        self.focus_remove(
-            &[Data::BlockLists, Data::Schedules, Data::Sessions],
-            |db| db.block_list_delete(id),
-        )
+        self.focus_remove(&[Data::BlockLists, Data::Schedules, Data::Sessions], |db| {
+            db.block_list_delete(id)
+        })
     }
 
     pub fn block_app_candidates(&self) -> Result<Vec<AppCandidate>> {

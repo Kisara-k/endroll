@@ -3,8 +3,8 @@
 //! recorder is told to read again.
 
 use end_core::focus::{
-    FocusAction, FocusOptions, FocusStatus, GoalChange, NewSchedule, Schedule, SchedulePatch,
-    Session, SessionFilter, SessionPatch, SessionReport,
+    DayState, FocusAction, FocusOptions, FocusStatus, GoalChange, NewSchedule, Schedule,
+    SchedulePatch, Session, SessionFilter, SessionPatch, SessionReport,
 };
 use end_core::ipc::{self, Request, Response};
 use end_core::storage::day_of;
@@ -175,15 +175,16 @@ impl Engine {
                 .map(|schedule| {
                     let one = std::slice::from_ref(&schedule);
                     let next_ts = plan::next_start(one, &days, now).map(|n| n.start_ts);
-                    let skipped_day = plan::next_start(one, &[], now)
-                        .map(|n| n.day)
-                        .filter(|day| {
-                            days.iter().any(|d| {
-                                d.schedule_id == schedule.id
-                                    && d.day == *day
-                                    && d.state == end_core::focus::DayState::Skipped
-                            })
-                        });
+                    let skipped_day =
+                        plan::next_start(one, &[], now)
+                            .map(|n| n.day)
+                            .filter(|day| {
+                                days.iter().any(|d| {
+                                    d.schedule_id == schedule.id
+                                        && d.day == *day
+                                        && d.state == DayState::Skipped
+                                })
+                            });
                     PlannedSession {
                         schedule,
                         next_ts,
@@ -202,6 +203,12 @@ impl Engine {
         self.focus_write(&[Data::Schedules], |db| {
             db.schedule_update(id, patch, now_ms())
         })
+    }
+
+    /// Leave a day out, or with `undo` take that back.
+    pub fn focus_schedule_skip(&self, id: i64, day: u32, undo: bool) -> Result<()> {
+        let state = (!undo).then_some(DayState::Skipped);
+        self.focus_write(&[Data::Schedules], |db| db.schedule_mark(id, day, state))
     }
 
     pub fn focus_schedule_delete(&self, id: i64) -> Result<bool> {
@@ -256,7 +263,13 @@ mod tests {
             .take(1)
             .collect();
         engine.history_undo(&ids).unwrap();
-        assert!(engine.block_lists().unwrap().iter().any(|l| l.id == list.id));
+        assert!(
+            engine
+                .block_lists()
+                .unwrap()
+                .iter()
+                .any(|l| l.id == list.id)
+        );
         assert_eq!(reloads(), 1, "an undo tells it too");
 
         assert_eq!(

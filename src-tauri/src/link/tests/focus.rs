@@ -21,7 +21,12 @@ fn carry_out(
     if session.is_some() && session != current.as_ref().map(|s| s.id) {
         return Err(end_time::Error::Invalid("that is not the session".into()));
     }
-    let id = || current.as_ref().map(|s| s.id).ok_or(end_time::Error::NotFound);
+    let id = || {
+        current
+            .as_ref()
+            .map(|s| s.id)
+            .ok_or(end_time::Error::NotFound)
+    };
     match change {
         FocusAction::Start { new } => drop(db.session_start(&new, StartedBy::default(), now)?),
         FocusAction::Pause => drop(db.session_pause(id()?, PauseKind::User, now, None)?),
@@ -30,17 +35,10 @@ fn carry_out(
             let end = current.as_ref().and_then(|s| s.ends_ts).map(|end| end + ms);
             drop(db.session_set_end(id()?, end, now)?);
         }
+        FocusAction::SetEnd { ends_ts } => drop(db.session_set_end(id()?, ends_ts, now)?),
         FocusAction::End => drop(db.session_finish(id()?, SessionStatus::EndedEarly, now)?),
         FocusAction::Edit { patch } => drop(db.session_edit(id()?, &patch, now)?),
         FocusAction::Goal { change } => drop(db.session_goal(id()?, &change, now)?),
-        FocusAction::Skip {
-            schedule_id,
-            day,
-            undo,
-        } => {
-            let state = (!undo).then_some(end_core::focus::DayState::Skipped);
-            db.schedule_mark(schedule_id, day, state)?;
-        }
         _ => return Err(end_time::Error::Invalid("not in this stand-in".into())),
     }
     Ok(FocusStatus {
@@ -115,8 +113,8 @@ async fn connect_focus_a_session_is_planned_run_and_read_once_by_number() {
         &client,
         "schedule_create",
         json!({ "name": "Morning", "weekdays": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
-                "start": "08:30", "session": { "planned_ms": 1_500_000, "intention": "Write",
-                "reference": { "source": "franziska", "id": "p1" } } }),
+                "start": "08:30", "planned_ms": 1_500_000, "intention": "Write",
+                "reference": { "source": "franziska", "id": "p1" } }),
     )
     .await;
     assert_eq!(planned["start"], "08:30");
@@ -125,11 +123,20 @@ async fn connect_focus_a_session_is_planned_run_and_read_once_by_number() {
     let renamed = action(
         &client,
         "schedule_update",
-        json!({ "id": plan_id, "name": "Early" }),
+        json!({ "id": plan_id, "name": "Early", "checkin_every_ms": 600_000 }),
     )
     .await;
     assert_eq!(renamed["name"], "Early");
-    action(&client, "schedule_skip", json!({ "id": plan_id })).await;
+    assert_eq!(renamed["session"]["intention"], "Write");
+    assert_eq!(renamed["weekdays"][0], "mon");
+    let next = read(&client, "focus_schedules").await["items"][0]["next"].clone();
+    let day = &next.as_str().unwrap()[..10];
+    action(
+        &client,
+        "schedule_skip",
+        json!({ "id": plan_id, "day": day }),
+    )
+    .await;
     let plans = read(&client, "focus_schedules").await;
     assert!(plans["items"][0]["skipped_day"].is_number(), "{plans}");
 
@@ -144,9 +151,31 @@ async fn connect_focus_a_session_is_planned_run_and_read_once_by_number() {
     assert_eq!(session["reference"]["id"], "s1");
     assert_eq!(session["created_by"], "Helper");
     let id = session["id"].clone();
-    action(&client, "focus_edit", json!({ "intention": "Draft the text" })).await;
-    action(&client, "focus_control", json!({ "do": "add_time", "ms": 60_000 })).await;
-    action(&client, "focus_goal", json!({ "do": "add", "text": "Send it" })).await;
+    action(
+        &client,
+        "focus_edit",
+        json!({ "intention": "Draft the text" }),
+    )
+    .await;
+    action(
+        &client,
+        "focus_control",
+        json!({ "do": "add_time", "ms": 60_000 }),
+    )
+    .await;
+    let endless = action(
+        &client,
+        "focus_control",
+        json!({ "do": "set_end", "end": "none" }),
+    )
+    .await;
+    assert!(endless.is_object());
+    action(
+        &client,
+        "focus_goal",
+        json!({ "do": "add", "text": "Send it" }),
+    )
+    .await;
     let goal = session["goals"][0]["id"].clone();
     action(
         &client,
@@ -157,9 +186,16 @@ async fn connect_focus_a_session_is_planned_run_and_read_once_by_number() {
     action(&client, "focus_control", json!({ "do": "pause" })).await;
     let paused = read(&client, "focus").await;
     assert_eq!(paused["recorder_running"], true);
-    action(&client, "focus_control", json!({ "do": "resume", "session": id })).await;
+    action(
+        &client,
+        "focus_control",
+        json!({ "do": "resume", "session": id }),
+    )
+    .await;
     action(&client, "focus_control", json!({ "do": "end" })).await;
 
+    let all = read(&client, "focus_sessions").await;
+    assert_eq!(all["last_no"], all["items"][0]["finish_no"], "{all}");
     let first = query(&client, "focus_sessions", "after:0").await;
     assert_eq!(first.as_array().unwrap().len(), 1, "{first}");
     assert_eq!(first[0]["intention"], "Draft the text");
@@ -169,7 +205,12 @@ async fn connect_focus_a_session_is_planned_run_and_read_once_by_number() {
     let number = first[0]["finish_no"].as_i64().unwrap();
 
     // A finished session is corrected in the record.
-    let corrected = action(&client, "focus_edit", json!({ "id": id, "intention": "Text" })).await;
+    let corrected = action(
+        &client,
+        "focus_edit",
+        json!({ "session": id, "intention": "Text", "break_ms": 300_000 }),
+    )
+    .await;
     assert_eq!(corrected["intention"], "Text");
 
     f.link.close().await;
@@ -290,13 +331,17 @@ async fn connect_focus_names_are_hidden_from_endrolls_ai_only() {
     for name in ["game.exe", "video.example", "secret.example"] {
         assert!(!text.contains(name), "{name}: {text}");
     }
-    let refused = for_assistant(
+    // New items do not throw out the ones it cannot read.
+    let id = f.engine.block_lists().unwrap();
+    let id = id.iter().find(|l| l.name == "Play").unwrap().id;
+    let changed = for_assistant(
         &f.engine,
         "block_list_update",
-        &json!({ "id": 1, "items": [] }),
+        &json!({ "id": id, "items": [] }),
         &hidden,
-    );
-    assert!(refused.is_err());
+    )
+    .unwrap();
+    assert_eq!(changed["hidden"], 2, "{changed}");
 
     hidden.titles = true;
     let text = ai(&hidden, "block_lists") + &ai(&hidden, "time_goals");

@@ -29,20 +29,12 @@ pub fn focus_sessions(engine: State<Engine>, from: i64, to: i64) -> Result<Vec<S
 }
 
 #[tauri::command]
-pub fn focus_session_edit(
-    engine: State<Engine>,
-    id: i64,
-    patch: SessionPatch,
-) -> Result<Session> {
+pub fn focus_session_edit(engine: State<Engine>, id: i64, patch: SessionPatch) -> Result<Session> {
     engine.focus_session_edit(id, &patch)
 }
 
 #[tauri::command]
-pub fn focus_session_goal(
-    engine: State<Engine>,
-    id: i64,
-    change: GoalChange,
-) -> Result<Session> {
+pub fn focus_session_goal(engine: State<Engine>, id: i64, change: GoalChange) -> Result<Session> {
     engine.focus_session_goal(id, &change)
 }
 
@@ -150,11 +142,7 @@ pub fn time_goal_create(engine: State<Engine>, goal: NewTimeGoal) -> Result<Time
 }
 
 #[tauri::command]
-pub fn time_goal_update(
-    engine: State<Engine>,
-    id: i64,
-    patch: TimeGoalPatch,
-) -> Result<TimeGoal> {
+pub fn time_goal_update(engine: State<Engine>, id: i64, patch: TimeGoalPatch) -> Result<TimeGoal> {
     engine.time_goal_update(id, &patch)
 }
 
