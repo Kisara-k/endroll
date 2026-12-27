@@ -13,6 +13,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::OpenTarget;
+use super::focus;
 use super::functions::{Fail, Outcome, request_item, request_number, value};
 use super::settings;
 use crate::engine::Engine;
@@ -381,6 +382,7 @@ pub(super) fn read(engine: &Engine, args: ReadArgs) -> Outcome {
             args.limit,
             args.cursor.as_deref(),
         ),
+        what if focus::is_read(what) => focus::read(engine, &args),
         other => Err(Fail::not_found(format!(
             "There is nothing called {other} to read."
         ))),
@@ -480,4 +482,11 @@ pub(super) fn kinds() -> Vec<protocol::Entry> {
             json!({ "id": id("A request_id, to list its changes.") }),
         ),
     ]
+    .into_iter()
+    .chain(focus::reads().into_iter().map(|mut entry| {
+        entry.args["properties"]["limit"] = json!({ "type": "integer" });
+        entry.args["properties"]["cursor"] = id("next_cursor of the page before.");
+        entry
+    }))
+    .collect()
 }

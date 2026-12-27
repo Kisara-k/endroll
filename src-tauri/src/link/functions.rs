@@ -25,7 +25,8 @@ const POLL: Duration = Duration::from_millis(100);
 const PROGRESS_LINES: usize = 10;
 
 const ABOUT: &str = "Endroll: the owner's time tracker, countdown timers and record of what was on \
-the screen. What is listed here is read or done directly. Sorting the unmatched activity of \
+the screen, with focus sessions, planned sessions, block lists, to-dos and time goals. open with \
+what \"focus\" shows the Focus view. What is listed here is read or done directly. Sorting the unmatched activity of \
 some days into projects is the workflow sort_activity, which has its own review and leaves alone \
 what the owner undid. Everything else the owner could ask (fix or fill in a timesheet, answer a \
 question about their time) is handed to Endroll's own AI with request. Changes made either way are \
@@ -342,6 +343,7 @@ impl Functions {
             }
             "setting" => view("settings"),
             "history" => view("history"),
+            "focus" => view("focus"),
             other => return Err(Fail::invalid(format!("Endroll cannot open \"{other}\"."))),
         })
     }

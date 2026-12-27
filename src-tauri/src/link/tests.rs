@@ -15,8 +15,10 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::ai::model::{Library, Model, Reply, Scripted};
-use crate::engine::Caller;
 use crate::engine::testutil::Events;
+use crate::engine::{Caller, Pipe};
+
+mod focus;
 
 struct Fixture {
     dir: TempDir,
@@ -33,6 +35,11 @@ impl Fixture {
     }
 
     fn with(dir: TempDir, model: Arc<dyn Model>) -> Fixture {
+        let pipe: Pipe = Arc::new(|_| Err(std::io::ErrorKind::NotFound.into()));
+        Fixture::piped(dir, model, pipe)
+    }
+
+    fn piped(dir: TempDir, model: Arc<dyn Model>, pipe: Pipe) -> Fixture {
         Settings {
             archive_dir: dir.path().join("archive").to_string_lossy().into_owned(),
             ..Settings::default()
@@ -43,7 +50,7 @@ impl Fixture {
         let engine = Engine::with_model(
             dir.path().to_path_buf(),
             events.clone(),
-            Arc::new(|_| Err(std::io::ErrorKind::NotFound.into())),
+            pipe,
             model,
         );
         let shown = Arc::new(AtomicU32::new(0));
