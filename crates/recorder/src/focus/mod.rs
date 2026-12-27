@@ -5,7 +5,11 @@
 pub mod blocker;
 pub mod breaks;
 pub mod checkins;
+mod effects;
 pub mod machine;
+mod planned;
+mod texts;
+mod thread;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -13,7 +17,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::Duration;
 
 use end_core::browser::FromBrowser;
-use end_core::focus::FocusAction;
+use end_core::focus::{FocusAction, FocusStatus};
+use end_core::paths;
 
 use crate::prompt::Answer;
 use crate::shared::Shared;
@@ -126,16 +131,28 @@ pub fn call(
 
 /// The thread, until `Shutdown` or the channel closes.
 pub fn run(rx: Receiver<FocusMsg>, shared: Arc<Shared>) {
-    let _ = shared;
-    while let Ok(msg) = rx.recv() {
-        match msg {
-            FocusMsg::Shutdown => break,
-            FocusMsg::Call(call) if call.claim.take() => {
-                let _ = call.reply.send(Err("not available yet".to_string()));
-            }
-            _ => {}
-        }
+    let mut focus = thread::Focus::new(
+        effects::DbRecord::new(paths::time_db_path()),
+        effects::System(shared),
+        planned::Planner::default(),
+        midnight_after,
+    );
+    focus.start();
+    focus.serve(rx);
+}
+
+/// The first local midnight after `ts`.
+fn midnight_after(ts: i64) -> i64 {
+    end_time::local_day_range(end_core::storage::day_of(ts)).1
+}
+
+/// The status with the session's times as of `now`.
+pub fn at(mut status: FocusStatus, now: i64) -> FocusStatus {
+    if let Some(c) = &mut status.current {
+        c.left_ms = c.session.left_at(now);
+        c.focused_ms = c.session.focused_at(now);
     }
+    status
 }
 
 #[cfg(test)]
