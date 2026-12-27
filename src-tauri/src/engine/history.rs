@@ -775,6 +775,17 @@ impl Engine {
         if !data.is_empty() {
             self.data_changed(data);
         }
+        // The recorder reads these again.
+        let focus = [
+            Data::Sessions,
+            Data::Schedules,
+            Data::BlockLists,
+            Data::Todos,
+            Data::TimeGoals,
+        ];
+        if data.iter().any(|d| focus.contains(d)) {
+            self.reload_recorder();
+        }
         if settings {
             self.settings_restored();
         }

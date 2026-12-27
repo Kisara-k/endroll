@@ -15,6 +15,7 @@ use end_time::{
 use serde_json::{Value, json};
 
 use super::approval::{DELETE, DELETE_SCREENSHOT};
+use super::focus;
 use super::functions::{Fail, Outcome, needs_approval, parse, value};
 use super::read::{item, parse_day, project_names, range, shot, stamp, time_of};
 use crate::engine::{Caller, DELETE_LIMIT, Engine, Guard, Target, Verdict};
@@ -92,7 +93,7 @@ fn words(args: &Value, key: &str) -> Vec<String> {
 }
 
 /// A project given by id or name.
-fn project(engine: &Engine, given: &Value) -> Outcome<i64> {
+pub(super) fn project(engine: &Engine, given: &Value) -> Outcome<i64> {
     let projects = engine.projects(true)?;
     let wanted = given.as_str().map(|s| s.trim().to_lowercase());
     projects
@@ -106,7 +107,7 @@ fn project(engine: &Engine, given: &Value) -> Outcome<i64> {
 }
 
 /// `project` of a call: absent leaves it, `"none"` clears it.
-fn project_field(engine: &Engine, args: &Value) -> Outcome<Option<Option<i64>>> {
+pub(super) fn project_field(engine: &Engine, args: &Value) -> Outcome<Option<Option<i64>>> {
     match &args["project"] {
         Value::Null => Ok(None),
         Value::String(s) if s.trim().is_empty() || s.trim().eq_ignore_ascii_case("none") => {
@@ -120,7 +121,8 @@ fn rule_field(given: &str) -> Outcome<RuleField> {
     match given {
         "app" => Ok(RuleField::App),
         "title" => Ok(RuleField::Title),
-        _ => Err(Fail::invalid("field is \"app\" or \"title\".")),
+        "site" => Ok(RuleField::Site),
+        _ => Err(Fail::invalid("field is \"app\", \"title\" or \"site\".")),
     }
 }
 
@@ -440,9 +442,9 @@ fn organise(engine: &Engine, name: &str, args: &Value) -> Outcome {
                 end_ts: time_of(&args["end"])?,
                 app: text(args, "app")?.to_string(),
                 title: optional(args, "title").map(str::to_string),
+                site: optional(args, "site").map(str::to_string),
                 project_id: project(engine, &args["project"])?,
                 source: String::new(),
-                ..Default::default()
             };
             value(as_caller(engine, |e| {
                 e.assignment_create(maker(), assignment)
@@ -487,6 +489,7 @@ pub(super) fn run(engine: &Engine, call: ActionArgs) -> Outcome {
         "rule_delete" => delete_action(engine, "rule", &args),
         "assignment_delete" => delete_action(engine, "assignment", &args),
         "delete_screenshot" => delete_screenshot(engine, &args),
+        name if focus::is_action(name) => as_caller(engine, |e| focus::act(e, name, &args)),
         "countdown" => {
             let action: CountdownAction = parse(args)?;
             let status = as_caller(engine, |e| e.countdown_action(action))?;
@@ -611,7 +614,7 @@ pub(super) fn offered() -> Vec<protocol::Entry> {
         offer(
             "rule_create",
             "Adds a rule. from is now, always (the default) or a day.",
-            json!({ "project": project(), "field": { "type": "string", "enum": ["app", "title"] },
+            json!({ "project": project(), "field": { "type": "string", "enum": ["app", "title", "site"] },
                     "pattern": s(), "from": s(), "priority": n(), "enabled": flag() }),
             &["project", "field", "pattern"],
         ),
@@ -630,8 +633,10 @@ pub(super) fn offered() -> Vec<protocol::Entry> {
         ),
         offer(
             "assignment_create",
-            "Assigns the activity of one application in a time range to a project.",
-            json!({ "start": at(), "end": at(), "app": s(), "title": s(), "project": project() }),
+            "Assigns the activity of one application in a time range to a project, optionally only \
+             of one website.",
+            json!({ "start": at(), "end": at(), "app": s(), "title": s(), "site": s(),
+                    "project": project() }),
             &["start", "end", "app", "project"],
         ),
         offer(
@@ -684,4 +689,7 @@ pub(super) fn offered() -> Vec<protocol::Entry> {
             &["id"],
         ),
     ]
+    .into_iter()
+    .chain(focus::actions())
+    .collect()
 }

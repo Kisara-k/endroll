@@ -13,13 +13,14 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::OpenTarget;
+use super::focus;
 use super::functions::{Fail, Outcome, request_item, request_number, value};
 use super::settings;
 use crate::engine::Engine;
 
 /// Items of a list when the caller names no limit, and at most.
-const PAGE: usize = 50;
-const MAX_PAGE: usize = 500;
+pub(super) const PAGE: usize = 50;
+pub(super) const MAX_PAGE: usize = 500;
 /// A page stops growing past this many bytes; it always holds one item.
 const PAGE_BYTES: usize = 200_000;
 const MAX_DAYS: i64 = 400;
@@ -323,9 +324,10 @@ pub(super) fn read(engine: &Engine, args: ReadArgs) -> Outcome {
                 None | Some("app") => ActivityGroup::App,
                 Some("title") => ActivityGroup::Title,
                 Some("project") => ActivityGroup::Project,
+                Some("site") => ActivityGroup::Site,
                 Some(other) => {
                     return Err(Fail::invalid(format!(
-                        "id is app, title or project, not {other}."
+                        "id is app, title, project or site, not {other}."
                     )));
                 }
             };
@@ -381,6 +383,7 @@ pub(super) fn read(engine: &Engine, args: ReadArgs) -> Outcome {
             args.limit,
             args.cursor.as_deref(),
         ),
+        what if focus::is_read(what) => focus::read(engine, &args),
         other => Err(Fail::not_found(format!(
             "There is nothing called {other} to read."
         ))),
@@ -435,8 +438,8 @@ pub(super) fn kinds() -> Vec<protocol::Entry> {
         ),
         kind(
             "activity_summary",
-            "Activity time per application, window title or project.",
-            json!({ "query": days(), "id": id("app (default), title or project.") }),
+            "Activity time per application, window title, project or website.",
+            json!({ "query": days(), "id": id("app (default), title, project or site.") }),
         ),
         kind(
             "report",
@@ -480,4 +483,11 @@ pub(super) fn kinds() -> Vec<protocol::Entry> {
             json!({ "id": id("A request_id, to list its changes.") }),
         ),
     ]
+    .into_iter()
+    .chain(focus::reads().into_iter().map(|mut entry| {
+        entry.args["properties"]["limit"] = json!({ "type": "integer" });
+        entry.args["properties"]["cursor"] = id("next_cursor of the page before.");
+        entry
+    }))
+    .collect()
 }

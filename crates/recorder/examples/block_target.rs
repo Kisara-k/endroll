@@ -5,6 +5,8 @@
 //!
 //! Modes: `closes`, `refuses`, `asks` (a question window of its own on close), `hides`,
 //! `restores` (refuses, and comes back after being minimized), `hangs` (stops answering).
+//! With BLOCK_TARGET_FRONT set it tells Windows' listeners that it came to the front, again after
+//! it was restored, and prints the times. The keyboard stays where it is.
 
 use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
@@ -15,17 +17,33 @@ use windows_sys::Win32::Graphics::Gdi::{
     COLOR_WINDOW, EnumDisplayMonitors, GetMonitorInfoW, HBRUSH, HDC, HMONITOR, MONITORINFO,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::Accessibility::NotifyWinEvent;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, MSG,
-    PostQuitMessage, RegisterClassW, SIZE_MINIMIZED, SW_HIDE, SW_SHOWNOACTIVATE, SetTimer,
-    ShowWindow, TranslateMessage, WM_CLOSE, WM_DESTROY, WM_SIZE, WM_TIMER, WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EVENT_SYSTEM_FOREGROUND,
+    GetMessageW, MSG, PostQuitMessage, RegisterClassW, SIZE_MINIMIZED, SW_HIDE, SW_SHOWNOACTIVATE,
+    SetTimer, ShowWindow, TranslateMessage, WM_CLOSE, WM_DESTROY, WM_SIZE, WM_TIMER, WNDCLASSW,
     WS_OVERLAPPEDWINDOW, WS_POPUP,
 };
 
 const END: usize = 1;
 const COME_BACK: usize = 2;
 const HANG: usize = 3;
+
+/// Say that the window came to the front, when asked to.
+fn front(hwnd: HWND) {
+    if std::env::var_os("BLOCK_TARGET_FRONT").is_some() {
+        println!("front {}", now_ms());
+        // SAFETY: an event about a window of this process. 0, 0: the window itself.
+        unsafe { NotifyWinEvent(EVENT_SYSTEM_FOREGROUND, hwnd, 0, 0) };
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
 
 static MODE: OnceLock<String> = OnceLock::new();
 static PLACE: OnceLock<(i32, i32)> = OnceLock::new();
@@ -79,6 +97,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
     unsafe {
         match msg {
             WM_CLOSE => {
+                if std::env::var_os("BLOCK_TARGET_FRONT").is_some() {
+                    println!("asked {}", now_ms());
+                }
                 println!("close-requested");
                 match mode {
                     "refuses" | "restores" => {}
@@ -116,6 +137,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                         windows_sys::Win32::UI::WindowsAndMessaging::KillTimer(hwnd, COME_BACK);
                         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                         println!("restored");
+                        front(hwnd);
                     }
                     HANG => {
                         println!("hanging");
@@ -168,6 +190,7 @@ fn main() {
             SetTimer(hwnd, HANG, 300, None);
         }
         println!("ready {}", hwnd as isize);
+        front(hwnd);
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);

@@ -5,15 +5,20 @@
 
 mod activity;
 mod archive;
+mod browsers;
 mod countdowns;
+mod focus;
+mod goals;
 mod guard;
 mod history;
+mod lists;
 mod recorder;
 mod reports;
 mod settings;
 #[cfg(test)]
 pub(crate) mod testutil;
 mod time;
+mod todos;
 
 use std::io;
 use std::path::PathBuf;
@@ -29,9 +34,12 @@ use crate::ai::model::{Model, default_model};
 use crate::requests::Queue;
 use activity::Activity;
 pub use archive::ArchiveInfo;
+pub use browsers::BrowserSetup;
 pub use countdowns::{Preview, PreviewVisual, Theme};
+pub use focus::{LastSettings, PlannedSession};
 pub use guard::{DELETE_LIMIT, Guard, Target, Verdict, mentions};
 pub use history::{ChangeView, HistoryPage, Side, UndoResult};
+pub use lists::AppCandidate;
 pub use reports::{Period, ProjectTime, UnsortedGroup, unsorted_groups};
 pub(crate) use settings::owner_only;
 pub use time::{Caller, SpanView};

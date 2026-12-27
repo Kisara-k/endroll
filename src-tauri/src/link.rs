@@ -5,6 +5,7 @@
 
 mod actions;
 mod approval;
+pub(crate) mod focus;
 mod functions;
 mod read;
 mod settings;

@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 
 use crate::ai::model::ASSISTANT;
 use crate::engine::{Caller, DELETE_LIMIT, Engine, Result, Target, Verdict, mentions};
+use crate::link::focus;
 use crate::requests::{
     Call, Failure, Figures, Planned, ProjectFigure, Question, QuestionKind, Request, Review, State,
     Step, Stopper,
@@ -64,7 +65,7 @@ const CHANGING: [&str; 16] = [
 ];
 
 fn is_changing(name: &str) -> bool {
-    CHANGING.contains(&name) || name == "suggestion_accept"
+    CHANGING.contains(&name) || name == "suggestion_accept" || focus::is_action(name)
 }
 
 const SYSTEM: &str = "You are the Assistant inside Endroll, the user's time tracker. You carry out \
@@ -351,7 +352,7 @@ pub fn tools() -> Vec<ToolDef> {
             "Adds a rule: activity of an application, or with a window title holding the text, \
              belongs to the project. from is \"now\" (from now on), \"always\" (past activity \
              too) or a day.",
-            json!({ "project": s(), "field": { "type": "string", "enum": ["app", "title"] },
+            json!({ "project": s(), "field": { "type": "string", "enum": ["app", "title", "site"] },
                     "pattern": s(), "from": s() }),
             &["project", "field", "pattern", "from"],
         ),
@@ -370,8 +371,9 @@ pub fn tools() -> Vec<ToolDef> {
         tool(
             "assign_activity",
             "Assigns the recorded activity of one application in a time range to a project, \
-             optionally only windows whose title holds a text.",
-            json!({ "start": s(), "end": s(), "app": s(), "title": s(), "project": s() }),
+             optionally only windows whose title holds a text or one website.",
+            json!({ "start": s(), "end": s(), "app": s(), "title": s(), "site": s(),
+                    "project": s() }),
             &["start", "end", "app", "project"],
         ),
         tool(
@@ -395,6 +397,18 @@ pub fn tools() -> Vec<ToolDef> {
             &["question", "kind"],
         ),
     ]
+    .into_iter()
+    .chain(
+        focus::reads()
+            .into_iter()
+            .chain(focus::actions())
+            .map(|e| ToolDef {
+                name: e.name,
+                description: e.description,
+                schema: e.args,
+            }),
+    )
+    .collect()
 }
 
 enum Halt {
@@ -442,6 +456,16 @@ impl Host {
 
     fn excluded(&self) -> Result<Exclusions> {
         Ok(Exclusions::from(&self.engine.settings()?))
+    }
+
+    /// A function of the focus suite, shared with the connection.
+    fn focus(&self, engine: &Engine, name: &str, args: &Value) -> Result<Value> {
+        let settings = engine.settings()?;
+        let hidden = focus::Hidden {
+            titles: settings.ai_titles_allowed(),
+            excluded: Exclusions::from(&settings),
+        };
+        focus::for_assistant(engine, name, args, &hidden)
     }
 
     /// Run a change as the Assistant, in this request's journal request, begun with the first.
@@ -788,6 +812,7 @@ impl Host {
                     })
                     .collect()
             }
+            name if focus::is_read(name) => self.focus(&self.engine, name, args)?,
             other => return Err(format!("There is no tool {other}.")),
         };
         Ok(quoted(&value))
@@ -1034,7 +1059,13 @@ impl Host {
                 let field = match args["field"].as_str() {
                     Some("title") => RuleField::Title,
                     Some("app") => RuleField::App,
-                    _ => return Err("field is \"app\" or \"title\".".to_string()),
+                    Some("site") if self.titles() => RuleField::Site,
+                    Some("site") => {
+                        return Err("Rules for websites need window titles to be allowed for \
+                                    Endroll's AI."
+                            .to_string());
+                    }
+                    _ => return Err("field is \"app\", \"title\" or \"site\".".to_string()),
                 };
                 let from_ts = rule_start(text_arg(args, "from")?)?;
                 // Before every other rule, so that it decides for the activity it is about.
@@ -1073,9 +1104,16 @@ impl Host {
                     end_ts: parse_stamp(text_arg(args, "end")?)?,
                     app: text_arg(args, "app")?.to_string(),
                     title: optional(args, "title").map(str::to_string),
+                    site: match optional(args, "site") {
+                        Some(_) if !self.titles() => {
+                            return Err("Assigning by website needs window titles to be \
+                                        allowed for Endroll's AI."
+                                .to_string());
+                        }
+                        site => site.map(str::to_string),
+                    },
                     project_id: self.project(text_arg(args, "project")?)?,
                     source: String::new(),
-                    ..Default::default()
                 };
                 let a = self.act(|e| e.assignment_create(by, assignment))?;
                 Ok(json!({ "assignment": a.id }))
@@ -1097,6 +1135,7 @@ impl Host {
                 let sort = self.engine.sort_submit(&from, &to, origin)?;
                 Ok(json!({ "sort_in_line": sort.text, "request": sort.id }))
             }
+            name if focus::is_action(name) => self.act(|e| self.focus(e, name, args)),
             other => Err(format!("There is no tool {other}.")),
         }
     }
@@ -1174,6 +1213,8 @@ impl Host {
                 Some(to) => format!("Sort the activity of {} to {to}", at("from")),
                 None => format!("Sort the activity of {}", at("from")),
             },
+            "focus_start" => "Start a focus session".to_string(),
+            "focus_control" => format!("Focus session: {}", at("do").replace('_', " ")),
             "ask_user" => "Asking you".to_string(),
             other => format!("Using {other}"),
         }
@@ -1195,9 +1236,11 @@ impl Host {
             name: name.to_string(),
             args: args.clone(),
             summary: self.sentence(name, args),
+            // The ids of the focus suite are not those of entries.
             was: self
                 .about(args)
                 .iter()
+                .filter(|_| !focus::is_action(name))
                 .filter_map(|e| serde_json::to_value(e).ok())
                 .collect(),
         });

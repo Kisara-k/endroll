@@ -58,7 +58,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::countdown::{Announcement, Shown, clock_text, display_name, duration_text, status_text};
 use crate::focus::FocusMsg;
 use crate::log::log;
-use crate::prompt::Prompts;
+use crate::prompt::{Placement, Prompts};
 use crate::shared::{SUSPEND_ASLEEP, SUSPEND_DISPLAY_OFF, SUSPEND_LOCKED, Shared};
 use crate::timer::TimerInfo;
 use crate::win::wide;
@@ -1448,12 +1448,20 @@ pub fn run(shared: Arc<Shared>) {
         );
         if let Some(TrayCell(tray)) = TRAY.get() {
             let answers = shared.clone();
-            *tray.prompts.borrow_mut() = Some(Prompts::new(
+            let mut prompts = Prompts::new(
                 hwnd,
                 Box::new(move |answer| {
                     answers.send_focus(FocusMsg::Answer(answer));
                 }),
-            ));
+            );
+            // For the check scripts: prompts work as ever but nothing appears on the screen.
+            if std::env::var_os("ENDROLL_HIDDEN_PROMPTS").is_some() {
+                prompts.place(Placement {
+                    hidden: true,
+                    ..Placement::default()
+                });
+            }
+            *tray.prompts.borrow_mut() = Some(prompts);
             sync_icon(hwnd, tray, &shared.settings(), true);
             // Registers the shortcut, announces what ended while the recorder was off and arms
             // the timer.

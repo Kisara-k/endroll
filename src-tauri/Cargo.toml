@@ -20,6 +20,8 @@ agent-kit = { workspace = true, features = ["connect", "models"] }
 async-trait = "0.1"
 # Local days and times in what the Assistant reads and writes.
 chrono.workspace = true
+# Only the registration of the browser helper.
+end-browser = { path = "../crates/browser" }
 end-core.workspace = true
 end-countdown.workspace = true
 end-time.workspace = true
@@ -35,7 +37,12 @@ tokio = { version = "1", features = ["sync"] }
 
 [dependencies.windows-sys]
 version = "0.59"
-features = ["Win32_Foundation", "Win32_System_Registry"]
+features = [
+    "Win32_Foundation",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+]
 
 [dev-dependencies]
 tempfile.workspace = true
