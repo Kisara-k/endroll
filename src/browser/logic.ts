@@ -1,6 +1,6 @@
 // Website names and the excluded lists of the settings, as they are stored.
 
-/** "https://www.GitHub.com/a?b" becomes "www.github.com"; "" for text that names no host. */
+/** "https://www.GitHub.com/a?b" becomes "github.com"; "" for text that names no host. */
 export function hostName(text: string): string {
   const host = text
     .trim()
@@ -10,7 +10,8 @@ export function hostName(text: string): string {
     .split("@")
     .pop()!
     .replace(/:\d*$/, "")
-    .replace(/\.$/, "");
+    .replace(/\.$/, "")
+    .replace(/^www\./, "");
   return /\s/.test(host) ? "" : host;
 }
 

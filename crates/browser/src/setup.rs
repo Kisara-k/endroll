@@ -43,21 +43,14 @@ impl Place {
     }
 }
 
-/// What is registered now.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct State {
-    /// Every browser is pointed to the manifest, and the manifest to a helper that is there.
-    pub registered: bool,
-    /// Executable name of each browser and whether its registry value is in place.
-    pub browsers: Vec<(&'static str, bool)>,
+/// Write (`on`) or remove the registration of the helper `exe` for a browser, given by its
+/// executable name.
+pub fn register(exe: &Path, browser: &str, on: bool) -> Result<(), String> {
+    register_in(&Place::user(), exe, browser, on)
 }
 
-/// Write (`on`) or remove the registration of the helper `exe`.
-pub fn register(exe: &Path, on: bool) -> Result<(), String> {
-    register_in(&Place::user(), exe, on)
-}
-
-pub fn state() -> State {
+/// The executable name of each browser, and whether it is pointed to a helper that is there.
+pub fn state() -> Vec<(&'static str, bool)> {
     state_in(&Place::user())
 }
 
@@ -65,7 +58,12 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
-fn register_in(place: &Place, exe: &Path, on: bool) -> Result<(), String> {
+fn register_in(place: &Place, exe: &Path, browser: &str, on: bool) -> Result<(), String> {
+    let Some((_, name)) = BROWSERS.iter().find(|(b, _)| *b == browser) else {
+        return Err(format!(
+            "{browser} is not a browser the extension works in."
+        ));
+    };
     let manifest = place.manifest();
     if on {
         if !exe.is_file() {
@@ -83,28 +81,28 @@ fn register_in(place: &Place, exe: &Path, on: bool) -> Result<(), String> {
             .map_err(|e| format!("{} could not be written: {e}", manifest.display()))?;
     }
     let value = wide(&manifest.to_string_lossy());
-    for (_, browser) in BROWSERS {
-        let key = wide(&place.key(browser));
-        // SAFETY: nul-terminated strings; the size is that of the value in bytes.
-        let code = unsafe {
-            if on {
-                RegSetKeyValueW(
-                    HKEY_CURRENT_USER,
-                    key.as_ptr(),
-                    null(),
-                    REG_SZ,
-                    value.as_ptr().cast(),
-                    (value.len() * 2) as u32,
-                )
-            } else {
-                RegDeleteKeyW(HKEY_CURRENT_USER, key.as_ptr())
-            }
-        };
-        if code != ERROR_SUCCESS && !(code == ERROR_FILE_NOT_FOUND && !on) {
-            return Err(format!("The registry could not be changed (error {code})."));
+    let key = wide(&place.key(name));
+    // SAFETY: nul-terminated strings; the size is that of the value in bytes.
+    let code = unsafe {
+        if on {
+            RegSetKeyValueW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                null(),
+                REG_SZ,
+                value.as_ptr().cast(),
+                (value.len() * 2) as u32,
+            )
+        } else {
+            RegDeleteKeyW(HKEY_CURRENT_USER, key.as_ptr())
         }
+    };
+    if code != ERROR_SUCCESS && !(code == ERROR_FILE_NOT_FOUND && !on) {
+        return Err(format!("The registry could not be changed (error {code})."));
     }
+    // The last browser takes the manifest with it.
     if !on
+        && !BROWSERS.iter().any(|(_, name)| points(place, name))
         && let Err(e) = std::fs::remove_file(&manifest)
         && e.kind() != std::io::ErrorKind::NotFound
     {
@@ -133,24 +131,21 @@ fn registry_text(key: &str) -> Option<String> {
     (code == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&buffer[..length]))
 }
 
-fn state_in(place: &Place) -> State {
+/// Whether the browser's registry value names the manifest.
+fn points(place: &Place, name: &str) -> bool {
+    registry_text(&place.key(name)).is_some_and(|value| Path::new(&value) == place.manifest())
+}
+
+fn state_in(place: &Place) -> Vec<(&'static str, bool)> {
     let manifest = place.manifest();
     let helper_there = std::fs::read(&manifest)
         .ok()
         .and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok())
         .is_some_and(|m| m["path"].as_str().is_some_and(|p| Path::new(p).is_file()));
-    let browsers: Vec<_> = BROWSERS
+    BROWSERS
         .iter()
-        .map(|(exe, browser)| {
-            let points = registry_text(&place.key(browser))
-                .is_some_and(|value| Path::new(&value) == manifest);
-            (*exe, points)
-        })
-        .collect();
-    State {
-        registered: helper_there && browsers.iter().all(|(_, on)| *on),
-        browsers,
-    }
+        .map(|(exe, name)| (*exe, helper_there && points(place, name)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -166,22 +161,36 @@ mod tests {
             dir: dir.path().join("home"),
         };
         let exe = dir.path().join("endroll-browser.exe");
-        assert!(register_in(&place, &exe, true).is_err(), "no helper");
+        let on = || -> Vec<&str> {
+            let state = state_in(&place);
+            state
+                .into_iter()
+                .filter(|(_, on)| *on)
+                .map(|(b, _)| b)
+                .collect()
+        };
+        assert!(
+            register_in(&place, &exe, "chrome.exe", true).is_err(),
+            "no helper"
+        );
         std::fs::write(&exe, "").unwrap();
 
-        assert!(!state_in(&place).registered);
-        register_in(&place, &exe, true).unwrap();
-        assert!(state_in(&place).registered);
+        assert!(register_in(&place, &exe, "firefox.exe", true).is_err());
+        assert!(on().is_empty());
+        register_in(&place, &exe, "chrome.exe", true).unwrap();
+        register_in(&place, &exe, "brave.exe", true).unwrap();
+        assert_eq!(on(), ["chrome.exe", "brave.exe"]);
         let manifest: serde_json::Value =
             serde_json::from_slice(&std::fs::read(place.manifest()).unwrap()).unwrap();
         assert_eq!(manifest["name"], HOST_NAME);
+        register_in(&place, &exe, "chrome.exe", false).unwrap();
+        assert_eq!(on(), ["brave.exe"], "the manifest stays for the other one");
         std::fs::remove_file(&exe).unwrap();
-        assert!(!state_in(&place).registered, "the helper is gone");
+        assert!(on().is_empty(), "the helper is gone");
 
-        register_in(&place, &exe, false).unwrap();
-        register_in(&place, &exe, false).unwrap();
+        register_in(&place, &exe, "brave.exe", false).unwrap();
+        register_in(&place, &exe, "brave.exe", false).unwrap();
         assert!(!place.manifest().exists());
-        assert!(state_in(&place).browsers.iter().all(|(_, on)| !on));
 
         // Remove the keys above the removed ones, inner first.
         let mut keys = Vec::new();
