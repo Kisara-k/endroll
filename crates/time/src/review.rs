@@ -477,7 +477,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs T1"]
     fn review_lists_the_sessions_of_the_day() {
         let (_d, db) = open();
         let (from, _) = local_day_range(20260615);
