@@ -186,7 +186,7 @@ impl ForegroundReader {
 }
 
 /// The FileDescription of an executable's version resource ("Google Chrome", "Notepad").
-fn file_description(path: &str) -> Option<String> {
+pub(crate) fn file_description(path: &str) -> Option<String> {
     let wpath = wide(path);
     // SAFETY: the version block is sized by the API; pointers returned by VerQueryValueW point
     // into that block and are read before it is dropped.

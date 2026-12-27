@@ -36,8 +36,8 @@ describe("time goals", () => {
 
 describe("sessions and hours", () => {
   it("reads check-in answers", () => {
-    const event = { id: 1, session_id: 1, ts: 5, kind: "checkin" as const, subject: "sidetracked", note: "", until_ts: null };
-    expect(checkins([event, { ...event, id: 2, kind: "break" }])).toEqual([{ id: 1, ts: 5, answer: "Sidetracked", note: "" }]);
+    const event = { id: 1, session_id: 1, ts: 5, kind: "checkin" as const, subject: "", note: "sidetracked", until_ts: null };
+    expect(checkins([event, { ...event, id: 2, note: "asked" }])).toEqual([{ id: 1, ts: 5, answer: "Sidetracked" }]);
   });
   it("scales the chart to round steps", () => {
     expect(chartMax([0, 0])).toBe(15 * M);

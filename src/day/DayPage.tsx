@@ -160,7 +160,7 @@ export function DayPage({ day, onShowScreenshots, onOpen, onGoals }: Props) {
           )}
           {pauses.length > 0 && (
             <p className="panel-note">
-              Breaks in sessions: {pauses.map((b) => `${formatClock(b.ts)} to ${b.until_ts ? formatClock(b.until_ts) : "now"}`).join(", ")}
+              Breaks in sessions: {pauses.map((b) => `${formatClock(b.ts)} to ${b.end ? formatClock(b.end) : "now"}`).join(", ")}
             </p>
           )}
         </Panel>
@@ -340,7 +340,6 @@ function Session({ report, projects }: { report: SessionReport; projects: Projec
             <li key={a.id}>
               <span className="num">{formatClock(a.ts)}</span>
               <span>{a.answer}</span>
-              {a.note && <span className="muted">{a.note}</span>}
             </li>
           ))}
         </ul>

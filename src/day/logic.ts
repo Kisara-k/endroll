@@ -44,13 +44,19 @@ export const SESSION_STATUS: Record<SessionStatus, string> = {
 
 const ANSWERS: Record<string, string> = { on_track: "On track", sidetracked: "Sidetracked", not_now: "Not now" };
 
-/** The check-ins of a session. The answer is the event's subject. */
+/** The answered check-ins of a session. The event's note is the answer, or `asked`. */
 export const checkins = (events: SessionEvent[]) =>
   events
-    .filter((e) => e.kind === "checkin")
-    .map((e) => ({ id: e.id, ts: e.ts, answer: ANSWERS[e.subject] ?? "No answer", note: e.note }));
+    .filter((e) => e.kind === "checkin" && e.note !== "asked")
+    .map((e) => ({ id: e.id, ts: e.ts, answer: ANSWERS[e.note] ?? "No answer" }));
 
-export const sessionBreaks = (events: SessionEvent[]) => events.filter((e) => e.kind === "break");
+/** The breaks of a session: its pauses for a break, each up to the next resume. */
+export const sessionBreaks = (events: SessionEvent[]) =>
+  events.flatMap((e, i) =>
+    e.kind === "paused" && e.note === "break"
+      ? [{ id: e.id, ts: e.ts, end: events.slice(i).find((r) => r.kind === "resumed")?.ts ?? null }]
+      : [],
+  );
 
 /** The top of the hour chart: the next quarter, half or full hour above the largest value. */
 export function chartMax(values: number[]): number {

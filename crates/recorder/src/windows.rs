@@ -12,9 +12,6 @@ use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Security::{
     GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
 };
-use windows_sys::Win32::Storage::FileSystem::{
-    GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
-};
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
@@ -28,6 +25,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_SYSCOMMAND, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
+use crate::capture::file_description;
 use crate::win::wide;
 
 /// A top-level window as the taskbar shows it, with the program it belongs to.
@@ -385,47 +383,6 @@ fn is_elevated(process: HANDLE) -> Option<bool> {
         );
         CloseHandle(token);
         (ok != 0).then_some(info.TokenIsElevated != 0)
-    }
-}
-
-/// The FileDescription of an executable's version resource, as `capture` reads it.
-fn file_description(path: &str) -> Option<String> {
-    let wpath = wide(path);
-    // SAFETY: the version block is sized by the API; pointers returned by VerQueryValueW point
-    // into that block and are read before it is dropped.
-    unsafe {
-        let size = GetFileVersionInfoSizeW(wpath.as_ptr(), null_mut());
-        if size == 0 {
-            return None;
-        }
-        let mut block = vec![0u8; size as usize];
-        if GetFileVersionInfoW(wpath.as_ptr(), 0, size, block.as_mut_ptr().cast()) == 0 {
-            return None;
-        }
-        let mut ptr: *mut core::ffi::c_void = null_mut();
-        let mut len = 0u32;
-        let query = wide(r"\VarFileInfo\Translation");
-        if VerQueryValueW(block.as_ptr().cast(), query.as_ptr(), &mut ptr, &mut len) == 0 || len < 4
-        {
-            return None;
-        }
-        let pair = std::slice::from_raw_parts(ptr as *const u16, 2);
-        let query = wide(&format!(
-            r"\StringFileInfo\{:04x}{:04x}\FileDescription",
-            pair[0], pair[1]
-        ));
-        if VerQueryValueW(block.as_ptr().cast(), query.as_ptr(), &mut ptr, &mut len) == 0
-            || len == 0
-            || ptr.is_null()
-        {
-            return None;
-        }
-        let text = std::slice::from_raw_parts(ptr as *const u16, len as usize);
-        let s = String::from_utf16_lossy(text)
-            .trim_end_matches('\0')
-            .trim()
-            .to_string();
-        (!s.is_empty()).then_some(s)
     }
 }
 

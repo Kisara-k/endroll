@@ -78,10 +78,13 @@ function sessions(day: number): SessionReport[] {
     const events: SessionReport["events"] = [];
     const event = (ts: number, kind: SessionReport["events"][number]["kind"], subject = "", note = "", until: number | null = null) =>
       events.push({ id: id * 10 + events.length, session_id: id, ts, kind, subject, note, until_ts: until });
-    if (breakMs > 0) event(breakAt, "break", "", "", breakAt + breakMs);
-    if (i === 0) event(end - 5 * MIN, "checkin", "on_track");
+    if (breakMs > 0) {
+      event(breakAt, "paused", "", "break", breakAt + breakMs);
+      event(breakAt + breakMs, "resumed");
+    }
+    if (i === 0) event(end - 5 * MIN, "checkin", "", "on_track");
     else {
-      event(e.start_ts + 30 * MIN, "checkin", "sidetracked", "Chasing an unrelated warning");
+      event(e.start_ts + 30 * MIN, "checkin", "", "sidetracked");
       event(e.start_ts + 36 * MIN, "blocked", "youtube.com");
     }
     const complete = focused >= planned;

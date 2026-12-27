@@ -353,7 +353,7 @@ export default function App() {
       {view === "timers" && (
         <TimersView settings={settings} onSettingsSaved={setSettings} onStartRecorder={toggleRecording} busy={busy} />
       )}
-      {view === "reports" && <ReportsView onShowScreenshots={showScreenshots} />}
+      {view === "reports" && <ReportsView onShowScreenshots={showScreenshots} onView={changeView} />}
       {view === "projects" && <ProjectsView onShowScreenshots={showScreenshots} />}
       {view === "history" && <HistoryView />}
       <UndoNotice />
