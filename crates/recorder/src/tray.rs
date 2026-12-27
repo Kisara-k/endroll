@@ -802,12 +802,7 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
             }
         }
         MenuAction::Focus(choice) => {
-            if let Some((session, change)) = focus::change(choice, &status, last.as_ref())
-                && let Err(message) = crate::focus::call(shared, session, None, change)
-            {
-                log(&message);
-                balloon(hwnd, "Endroll", &fit_units(&message, 255), true);
-            }
+            change_session(hwnd, tray, choice, &status, last.as_ref());
         }
         MenuAction::Countdown(command) => {
             if let Some(shown) = shown {
@@ -886,6 +881,30 @@ fn change(hwnd: HWND, tray: &Tray, action: &CountdownAction) {
         log(&message);
     }
     saved_and_refreshed(hwnd, tray);
+}
+
+fn change_session(
+    hwnd: HWND,
+    tray: &Tray,
+    choice: focus::Choice,
+    status: &FocusStatus,
+    last: Option<&focus::Last>,
+) {
+    if let Some((session, change)) = focus::change(choice, status, last)
+        && let Err(message) = crate::focus::call(&tray.shared, session, None, change)
+    {
+        log(&message);
+        balloon(hwnd, "Endroll", &fit_units(&message, 255), true);
+    }
+}
+
+/// A click pauses or goes on with what the icon shows: the session, else the countdown.
+fn toggle_icon(hwnd: HWND, tray: &Tray) {
+    let status = tray.shared.focus_status();
+    match focus::toggle(&status) {
+        Some(choice) => change_session(hwnd, tray, choice, &status, None),
+        None => toggle_shown(hwnd, tray),
+    }
 }
 
 fn toggle_shown(hwnd: HWND, tray: &Tray) {
@@ -1203,7 +1222,7 @@ fn release_hotkeys(hwnd: HWND, tray: &Tray) {
 fn click(hwnd: HWND, tray: &Tray, action: ClickAction) {
     match action {
         ClickAction::OpenWindow => open_viewer_or_tell(hwnd),
-        ClickAction::ToggleStartPause => toggle_shown(hwnd, tray),
+        ClickAction::ToggleStartPause => toggle_icon(hwnd, tray),
         ClickAction::ShowMenu => show_menu(hwnd, tray),
         ClickAction::None => {}
     }
@@ -1224,7 +1243,7 @@ unsafe extern "system" fn wnd_proc(
         WM_TRAY => {
             match lparam as u32 {
                 WM_LBUTTONUP => click(hwnd, tray, shared.settings().countdown.left_click),
-                WM_MBUTTONUP => toggle_shown(hwnd, tray),
+                WM_MBUTTONUP => toggle_icon(hwnd, tray),
                 WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(hwnd, tray),
                 WM_MOUSEMOVE => {
                     // The tooltip shows the time left as of the last redraw; hovering brings

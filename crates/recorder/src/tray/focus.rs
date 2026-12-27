@@ -155,6 +155,15 @@ pub fn change(
     })
 }
 
+/// What a click that pauses or goes on means for the session in the icon.
+pub fn toggle(status: &FocusStatus) -> Option<Choice> {
+    let session = &status.current.as_ref()?.session;
+    Some(match session.status {
+        SessionStatus::Paused => Choice::Resume,
+        _ => Choice::Pause,
+    })
+}
+
 /// The session in one line, for the tooltip and the menu.
 pub fn session_text(session: &Session, now: i64) -> String {
     let left = session.left_at(now).map(clock_text);
@@ -714,5 +723,14 @@ pub mod tests {
         assert_eq!(ten(next.start_ts, None), Notice::Nothing);
         assert_eq!(notice(Some(&next), 0, NOW, None), Notice::Nothing);
         assert_eq!(notice(None, 10, NOW, None), Notice::Nothing);
+    }
+
+    #[test]
+    fn tray_click_acts_on_the_session_in_the_icon() {
+        assert_eq!(toggle(&FocusStatus::default()), None);
+        let active = session(Some(25 * 60_000), 60_000);
+        assert_eq!(toggle(&running(active.clone())), Some(Choice::Pause));
+        let paused = paused(active, PauseKind::Break);
+        assert_eq!(toggle(&running(paused)), Some(Choice::Resume));
     }
 }
