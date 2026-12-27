@@ -257,7 +257,7 @@
   .link-toggle svg { width: var(--ui-icon-lg); height: var(--ui-icon-lg); }
   .link-toggle[aria-pressed="true"] { color: var(--t-accent-text); }
   .slider {
-    appearance: none; width: 180px; height: var(--ui-check-size); margin: 0; background: transparent; cursor: pointer;
+    appearance: none; width: calc(180px * var(--ui-text-room)); height: var(--ui-check-size); margin: 0; background: transparent; cursor: pointer;
     --slider-track: linear-gradient(to right, var(--t-accent) var(--slider-fill, 0%), var(--t-raised-hover) var(--slider-fill, 0%));
   }
   .slider::-webkit-slider-runnable-track { height: var(--ui-slider-track-height); border-radius: calc(var(--ui-slider-track-height) / 2); background: var(--slider-track); }
@@ -284,7 +284,7 @@
      --at is a level's place, 0 to 1; the thumb's middle travels the track less one thumb. */
   .level-slider { position: relative; display: inline-flex; align-items: center; gap: var(--ui-space-md); }
   .field-row:has(.level-slider) { margin-bottom: calc(var(--ui-text-sm) * var(--ui-line-height)); } /* the names hang below, so the label lines up with the track */
-  .level-slider .slider { width: 260px; --slider-fill: calc(var(--ui-slider-thumb-size) / 2 + var(--at) * (100% - var(--ui-slider-thumb-size))); }
+  .level-slider .slider { --slider-fill: calc(var(--ui-slider-thumb-size) / 2 + var(--at) * (100% - var(--ui-slider-thumb-size))); }
   .level-track { position: relative; display: grid; }
   .level-dot {
     position: absolute; top: 50%; left: calc(var(--ui-slider-thumb-size) / 2 + var(--at) * (100% - var(--ui-slider-thumb-size))); translate: -50% -50%;

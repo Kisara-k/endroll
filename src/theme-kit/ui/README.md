@@ -91,7 +91,8 @@ has the copy. Components use the results:
 | `--ui-success` | Done, healthy, added |
 | `--ui-info` | Neutral news, in progress |
 | `--ui-<one of these>-subtle` | A pale fill behind that text |
-| `--ui-danger-fill`, `--ui-on-danger-fill` | A strong fill and the text on it: a window's close button |
+
+A window's close button has the same hover color as minimize and maximize, not red.
 
 Never write such a color in an app. A color that only tells things apart (chart series, projects, kinds of
 note) has no such meaning: it is an app token named by position or kind. A color in a terminal, a diff or a

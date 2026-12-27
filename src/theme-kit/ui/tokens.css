@@ -34,8 +34,6 @@
     --ui-warning-subtle: color-mix(in srgb, var(--ui-warning) var(--ui-status-fill), transparent);
     --ui-success-subtle: color-mix(in srgb, var(--ui-success) var(--ui-status-fill), transparent);
     --ui-info-subtle: color-mix(in srgb, var(--ui-info) var(--ui-status-fill), transparent);
-    --ui-danger-fill: oklch(from var(--ui-danger-color) 0.5 c h); /* a window's close button */
-    --ui-on-danger-fill: #fff;
 
     /* Masters: one value that moves a whole group ------------------------------------------------ */
     --ui-text-scale: var(--t-text-scale, 1); /* every text size: the Text size setting */
