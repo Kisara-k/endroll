@@ -7,7 +7,7 @@ $cliExe = Join-Path $root 'target\release\endroll-cli.exe'
 if (-not (Test-Path $recorderExe) -or -not (Test-Path $cliExe)) { throw 'Run pnpm build:all first.' }
 
 $env:ENDROLL_HOME = Join-Path $env:TEMP "endroll-focus-$PID"
-$env:ENDROLL_HIDDEN_PROMPTS = '1'
+$env:ENDROLL_OFFSCREEN = '1'
 New-Item -ItemType Directory -Force $env:ENDROLL_HOME | Out-Null
 # Nobody may be at the computer while this runs.
 [System.IO.File]::WriteAllText((Join-Path $env:ENDROLL_HOME 'settings.json'),

@@ -1455,7 +1455,7 @@ pub fn run(shared: Arc<Shared>) {
                 }),
             );
             // For the check scripts: prompts work as ever but nothing appears on the screen.
-            if std::env::var_os("ENDROLL_HIDDEN_PROMPTS").is_some() {
+            if std::env::var_os("ENDROLL_OFFSCREEN").is_some() {
                 prompts.place(Placement {
                     hidden: true,
                     ..Placement::default()

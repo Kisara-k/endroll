@@ -16,7 +16,9 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tauri::http::{Response as HttpResponse, StatusCode};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
 
 use engine::{Engine, EventSink};
 use link::Link;
@@ -44,16 +46,31 @@ fn is_quitting(app: &AppHandle) -> bool {
     app.state::<Quitting>().0.load(Ordering::SeqCst)
 }
 
+/// For the check scripts: the window is outside the desktop and never takes the keyboard.
+fn offscreen() -> bool {
+    std::env::var_os("ENDROLL_OFFSCREEN").is_some()
+}
+
 fn create_window(app: &AppHandle) -> tauri::Result<()> {
-    let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
+    let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title("Endroll")
         .inner_size(1360.0, 860.0)
         .min_inner_size(760.0, 480.0)
         // Shown once it has its colors, or it would flash white.
         .visible(false);
+    if offscreen() {
+        builder = builder.position(-20_000.0, 0.0).focused(false);
+    }
     let window = theme::prepare(app, builder).build()?;
     theme::dress(&window);
     window.show()
+}
+
+fn focus(window: &WebviewWindow) -> tauri::Result<()> {
+    if offscreen() {
+        return Ok(());
+    }
+    window.set_focus()
 }
 
 /// Bring the window forward, creating it when there is none. Creating a window in an event
@@ -71,12 +88,10 @@ fn show_window(app: &AppHandle) {
         let shown = match app.get_webview_window(MAIN) {
             Some(window) => {
                 let _ = window.unminimize();
-                window.show().and_then(|()| window.set_focus())
+                window.show().and_then(|()| focus(&window))
             }
-            None => create_window(&app).and_then(|()| {
-                app.get_webview_window(MAIN)
-                    .map_or(Ok(()), |w| w.set_focus())
-            }),
+            None => create_window(&app)
+                .and_then(|()| app.get_webview_window(MAIN).map_or(Ok(()), |w| focus(&w))),
         };
         if let Err(e) = shown {
             eprintln!("The window could not be shown: {e}");

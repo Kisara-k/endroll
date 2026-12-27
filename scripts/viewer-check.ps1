@@ -10,7 +10,9 @@ if (-not (Test-Path $recorderExe)) { throw 'Run pnpm build:all first.' }
 $env:ENDROLL_HOME = Join-Path $env:TEMP "ch-viewer-$PID"
 New-Item -ItemType Directory -Force $env:ENDROLL_HOME | Out-Null
 Set-Content -Encoding ascii (Join-Path $env:ENDROLL_HOME 'settings.json') '{"periodic_interval_s": 5}'
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+# The window stays outside the desktop; a browser pauses such a page unless told not to.
+$env:ENDROLL_OFFSCREEN = '1'
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333 --disable-features=CalculateNativeWinOcclusion'
 
 Start-Process $recorderExe
 try {

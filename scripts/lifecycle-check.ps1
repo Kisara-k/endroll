@@ -18,6 +18,8 @@ New-Item -ItemType Directory -Force $env:ENDROLL_HOME | Out-Null
 Remove-Item Env:AGENTIC_SHARED_DIR -ErrorAction SilentlyContinue
 # Ten minutes without a window or a call, shortened for this run.
 $idleMs = 20000
+# The window stays outside the desktop.
+$env:ENDROLL_OFFSCREEN = '1'
 $env:ENDROLL_IDLE_EXIT_MS = "$idleMs"
 $registrationFile = Join-Path $env:ENDROLL_HOME 'shared\apps\endroll.dev.json'
 $script:failed = 0
@@ -72,7 +74,8 @@ public static class EndrollWindows {
 }
 '@
 function Get-AppWindows {
-    foreach ($p in Get-Ours $viewerExe) { [EndrollWindows]::Of([uint32]$p.ProcessId) }
+    # In parentheses, or two processes (a second start) come as one item.
+    foreach ($p in (Get-Ours $viewerExe)) { [EndrollWindows]::Of([uint32]$p.ProcessId) }
 }
 function Test-Window { @(Get-AppWindows).Count -gt 0 }
 function Get-Registration {
