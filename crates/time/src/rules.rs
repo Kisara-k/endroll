@@ -63,6 +63,31 @@ fn clean_pattern(pattern: &str) -> Result<String> {
     Ok(pattern.to_string())
 }
 
+/// The host name a rule or assignment by website holds: lower case, without scheme, `www.`, port
+/// and path.
+pub(crate) fn clean_site(text: &str) -> Result<String> {
+    let text = text.trim().to_lowercase();
+    let rest = text
+        .split_once("://")
+        .map_or(text.as_str(), |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit('@').next().unwrap_or_default();
+    // An IPv6 address has colons of its own.
+    let host = match host.find(']') {
+        Some(end) => &host[..=end],
+        None => host.split(':').next().unwrap_or_default(),
+    };
+    let host = host.trim();
+    let host = host
+        .strip_prefix("www.")
+        .unwrap_or(host)
+        .trim_end_matches('.');
+    if host.is_empty() {
+        return invalid("a website needs a host name, like example.com");
+    }
+    Ok(host.to_string())
+}
+
 /// The name of who made a rule or an assignment, trimmed.
 pub(crate) fn clean_source(source: &str) -> Result<String> {
     let source = source.trim();
@@ -106,7 +131,10 @@ impl TimeDb {
         source: &str,
     ) -> Result<Rule> {
         let source = clean_source(source)?;
-        let pattern = clean_pattern(&r.pattern)?;
+        let mut pattern = clean_pattern(&r.pattern)?;
+        if r.field == RuleField::Site {
+            pattern = clean_site(&pattern)?;
+        }
         self.journaled(|c, changes| {
             projects::must_exist(c, Some(r.project_id))?;
             c.prepare_cached(
@@ -143,6 +171,9 @@ impl TimeDb {
             }
             if let Some(pattern) = pattern {
                 r.pattern = pattern;
+            }
+            if r.field == RuleField::Site && (patch.field.is_some() || patch.pattern.is_some()) {
+                r.pattern = clean_site(&r.pattern)?;
             }
             if let Some(priority) = patch.priority {
                 r.priority = priority;
@@ -376,6 +407,49 @@ mod tests {
         let cleared = db.rule_update(r.id, &clear).unwrap();
         assert_eq!((cleared.from_ts, cleared.source.as_str()), (None, "helper"));
         assert_eq!(db.rules().unwrap(), vec![cleared]);
+    }
+
+    #[test]
+    fn site_rules_hold_a_host_name_and_match_its_subdomains() {
+        let (_d, db) = open();
+        let p = db.project_create("P", None, T0).unwrap();
+        let r = rule(
+            &db,
+            p.id,
+            RuleField::Site,
+            " HTTPS://www.Example.com:8080/a?b ",
+            0,
+        );
+        assert_eq!(r.pattern, "example.com");
+        let rules = db.rules().unwrap();
+        let by = |site| match_activity(&rules, 0, "firefox.exe", "", "", site).map(|r| r.id);
+        assert_eq!(by("example.com"), Some(r.id));
+        assert_eq!(by("docs.Example.com"), Some(r.id));
+        assert_eq!(by("notexample.com"), None);
+        assert_eq!(by(""), None);
+        for nothing in ["https://", "www.", "/path"] {
+            let new = NewRule {
+                project_id: p.id,
+                field: RuleField::Site,
+                pattern: nothing.into(),
+                priority: 0,
+                enabled: true,
+            };
+            assert!(
+                matches!(db.rule_create(&new), Err(Error::Invalid(_))),
+                "{nothing}"
+            );
+        }
+        // A pattern that becomes a website is cleaned too.
+        let title = rule(&db, p.id, RuleField::Title, "http://Other.org/x", 1);
+        let patch = RulePatch {
+            field: Some(RuleField::Site),
+            ..Default::default()
+        };
+        assert_eq!(
+            db.rule_update(title.id, &patch).unwrap().pattern,
+            "other.org"
+        );
     }
 
     #[test]

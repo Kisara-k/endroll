@@ -3,12 +3,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::EXCLUDED_APP;
 use crate::db::TimeDb;
 use crate::error::Result;
 use crate::intervals::{Interval, clip, subtract, union};
 use crate::model::{OwnerFilter, Span, SuggestOptions, Suggestion};
+use crate::redact::Exclusions;
 use crate::reports::clip_entry;
-use crate::sorter::Sorter;
 
 impl TimeDb {
     /// Suggestions for `[from, to)`, by start.
@@ -16,13 +17,27 @@ impl TimeDb {
     /// Periods that the [`Sorter`] gives the same project are merged when the gap between them is at
     /// most `merge_gap_ms` (whatever fills the gap). Time that entries of `opts.owner` already
     /// cover, in any project, is taken out, which can cut a suggestion in two. What is left is
-    /// dropped when it holds less than `min_ms` of activity. Nothing is written.
+    /// dropped when it holds less than `min_ms` of activity. Activity of a break project is never
+    /// suggested. Nothing is written.
     pub fn suggest(
         &self,
         from: i64,
         to: i64,
         now: i64,
         opts: &SuggestOptions,
+    ) -> Result<Vec<Suggestion>> {
+        self.suggest_excluding(from, to, now, opts, &Exclusions::default())
+    }
+
+    /// [`TimeDb::suggest`] for agents and models: a period that `excluded` covers is listed as
+    /// [`EXCLUDED_APP`] in `apps`. It is still sorted by what it was.
+    pub fn suggest_excluding(
+        &self,
+        from: i64,
+        to: i64,
+        now: i64,
+        opts: &SuggestOptions,
+        excluded: &Exclusions,
     ) -> Result<Vec<Suggestion>> {
         let spans = self.spans_between(from, to)?;
         let sorter = self.sorter()?;
@@ -33,7 +48,9 @@ impl TimeDb {
                 .filter_map(|e| clip_entry(e, from, to, now))
                 .collect(),
         );
-        Ok(build(&spans, &sorter, &covered, from, to, opts))
+        let breaks = self.break_projects()?;
+        let work = |s: &Span| sorter.project_of(s).filter(|p| !breaks.contains(p));
+        Ok(build(&spans, work, excluded, &covered, from, to, opts))
     }
 }
 
@@ -44,11 +61,12 @@ struct Piece<'a> {
     app: &'a str,
 }
 
-/// The suggestions for periods (by start), the sorter and the owner's covered time (sorted, not
+/// The suggestions for periods (by start), the project `work` gives each and the owner's covered time (sorted, not
 /// overlapping).
-pub(crate) fn build(
+fn build(
     spans: &[Span],
-    sorter: &Sorter,
+    work: impl Fn(&Span) -> Option<i64>,
+    excluded: &Exclusions,
     covered: &[Interval],
     from: i64,
     to: i64,
@@ -60,12 +78,16 @@ pub(crate) fn build(
         let Some((start, end)) = clip(s.start_ts, s.end_ts, from, to) else {
             continue;
         };
-        if let Some(project_id) = sorter.project_of(s) {
-            by_project.entry(project_id).or_default().push(Piece {
-                start,
-                end,
-                app: &s.app,
-            });
+        if let Some(project_id) = work(s) {
+            let app = if excluded.covers(&s.app, &s.title, &s.site) {
+                EXCLUDED_APP
+            } else {
+                &s.app
+            };
+            by_project
+                .entry(project_id)
+                .or_default()
+                .push(Piece { start, end, app });
         }
     }
     let mut out = Vec::new();

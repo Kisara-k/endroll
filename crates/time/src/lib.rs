@@ -48,7 +48,7 @@ pub use model::{
     RulePatch, Span, SuggestOptions, Suggestion, Tag,
 };
 pub use projects::PALETTE;
-pub use redact::{REDACT_MERGE_GAP_MS, redact, redact_suggestions, redact_totals};
+pub use redact::{Exclusions, REDACT_MERGE_GAP_MS, redact, redact_suggestions, redact_totals};
 pub use sorter::{Sorted, SortedBy, Sorter};
 pub use tags::MAX_TAG_CHARS;
 
