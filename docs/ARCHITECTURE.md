@@ -8,12 +8,13 @@ Status: implemented (hardware confirmation of touchpad, lock and sleep is open, 
 [PLAN.md](PLAN.md))
 
 ## Context and scope
-Three executables for one Windows user session, built from one Cargo workspace:
+Four executables for one Windows user session, built from one Cargo workspace, and a browser extension:
 `endroll.exe` (recorder, always running, no UI toolkit), `endroll-viewer.exe` (Tauri viewer and
 the home of Endroll's AI and of the connection for agents; runs while its window is open, while
 a request is working or while it was started for it) and `endroll-cli.exe` (agent access: an MCP
 server over standard input and output, and one-shot JSON commands; runs only while an agent uses
-it). Outside: the Windows input, window, session and GDI APIs, the file system, the user, agents
+it) and `endroll-browser.exe` (started by a browser for the extension; passes messages between it and
+the recorder). Outside: the Windows input, window, session and GDI APIs, the file system, the user, agents
 that start the command-line program, a connected agent over the local connection, and the model providers
 of the user's presets (the Claude Code program, OpenRouter, Ollama).
 
@@ -41,6 +42,12 @@ tracker thread   owns the Tracker (pure state machine) and the time database con
                    foreground window itself only on a foreground change and, while screenshots
                    are paused, shortly after input; sleeps on its channel, with a timeout only
                    while a period is open (the idle deadline or that delayed read)
+focus thread     owns the focus session (pure state machine), planned sessions, blocks, breaks,
+                   check-ins and time limits, and a time database connection; sleeps on its channel
+                   until the next moment something is due
+browser threads  a second named pipe for the helpers of browsers: one thread accepts, two per
+                   helper read and write; they pass the website in front to the tracker and
+                   push what is kept away to the extension
 ipc thread       blocking named-pipe server: status, pause and resume (all, screenshots only,
                    tracking only), reload, open viewer, exit, countdown changes, the answer to
                    time away
@@ -63,14 +70,42 @@ triggers a tick. While the session is locked or the display is off the icon is n
 Time away is found by the tracker as an input gap of at least the idle threshold, whatever caused
 it. If the user's timer ran through the gap, the tracking thread stores the absence in the shared
 state; the tray announces it and the status carries it until it is answered (`resolve_away`) or
-the entry stops. Discarding cuts the entry in the recorder (`TimeDb::cut_running`).
+the entry stops. Discarding cuts the entry in the recorder (`TimeDb::cut_running`, or `cut_ended` for
+the entry of a session that ended meanwhile). At the idle deadline the tracker asks Windows whether a
+program keeps the display on or uses the microphone (`presence.rs`); if so a period marked as without
+input begins, asked about again once a minute, and time away counts from its end.
+
+### Focus sessions
+The recorder owns the running session and its record is in `time.db`. Changes come as `Request::Focus`
+over the control pipe, from the tray, and from the prompt window; reading goes to the database.
+- `focus/machine.rs` decides (wall clock in, commands out, next wake-up); `focus/thread.rs` carries it out
+  through two traits, `Record` (database) and `World` (Windows), so it is tested with a fake clock and
+  fake windows. `planned.rs` starts planned sessions, `texts.rs` holds every prompt as data.
+- Every step of a session is one transaction with its entry and the day of its plan. A request has one
+  claim: the thread takes it right before writing, or the caller after 700 ms, which then says "busy"
+  and nothing happens later. An end that cannot be written is kept and tried again.
+- The size of a clock change is measured against a clock that counts sleep; ends move by it.
+- **Applications**: while a list or a used-up limit names some, the hook thread also passes the window that
+  came to the front. `Policy` (`end-core::block`) says whether it is allowed, `focus/blocker.rs` what happens:
+  one close request, a look after five seconds, minimize, then the user is asked. `windows.rs` is the only
+  code that touches other programs' windows, and never waits for them or ends a process.
+- **Websites**: the same `Policy` goes to the extension as a list of hosts. The extension blocks by
+  session rules of the browser and by a look at each tab's address, covers the tab with its own page, and
+  lifts everything by itself when the end time passes or the recorder is gone for a minute. A website is
+  attached to a browser's period only when the reported tab title begins the title Windows gives.
+- **Breaks and check-ins**: `breaks.rs` and `checkins.rs` are pure clocks over time worked; a break is a pause
+  of the session with an end.
+- **Prompts**: one topmost window that never takes the keyboard, on the tray's thread (`prompt.rs`). It shows
+  one prompt at a time; blocks at once, breaks and check-ins at a pause in input within five minutes, looked
+  for every two seconds while one waits. The tray menu offers the same buttons.
 
 Two stores, deliberately apart:
 - The **screenshot archive** (large, expiring): `archive.db` plus image files in the archive
   directory. Written by the recorder, read and pruned by the viewer.
 - The **time record** (small, lasting): `time.db` in the application home. Activity periods are
-  written by the recorder; entries, projects, tags and rules by the viewer, the command-line
-  program and the tray (timer start, stop, continue, and the cut around time away).
+  and the running focus session are written by the recorder; entries, projects, tags, rules, planned
+  and finished sessions, lists, to-dos and time goals by the viewer, the command-line program and, for
+  the timer and time away, the tray. After a change of what the recorder uses they send `reload`.
   All three open it directly (SQLite WAL allows several processes); no process needs another to be
   running. Timestamps link the two stores; neither references the other's rows.
 
@@ -133,26 +168,28 @@ is then made without any model. `progress` refuses an answer to an approval.
 The command-line program exposes one tool registry two ways: `endroll-cli mcp` serves it as MCP
 tools, `endroll-cli call <tool> [json]` runs one tool and prints its JSON result. It reads
 `settings.json` for the privacy switches and never opens the screenshot archive. Its countdown
-tools are the exception to "no process needs another": they go through the control pipe and say
-so when the recorder is not running.
+tools and changes of the running session are the exception to "no process needs another": they go
+through the control pipe and say so when the recorder is not running.
 
 ## Components
 | Component | Responsibility (what it owns, and what it does not) | Location |
 |---|---|---|
-| `end-core` | Settings (file format, defaults, clamping), screenshot archive storage (schema, insert, queries, retention, consistency), scheduler state machine, IPC protocol and client, paths. No Win32 input or capture code, no time record. | `crates/core/` |
+| `end-core` | Settings (file format, defaults, clamping), screenshot archive storage (schema, insert, queries, retention, consistency), scheduler state machine, IPC protocol and client, paths, the types of focus sessions, planned start times, what is kept away (`block`) and the messages of the browser extension. No Win32 input or capture code, no time record. | `crates/core/` |
 | `end-countdown` | Countdown engine (deadlines on a monotonic clock, saved as wall-clock times), tray indicator renderer (tiny-skia, ab_glyph), their settings, wake-up scheduling. Pure: no Win32, no files except reading the system font. Lifted from the tray-timer application. | `crates/countdown/` |
-| `end-time` | The time record: schema and versioned upgrades, activity periods, projects, entries and timers, tags, rules, assignments, the sorter that decides a period's project, the journal of changes, reports, suggestions, CSV export and import, and the redaction applied to what agents see. No Win32, no screenshots, no settings file access (callers pass switches in). | `crates/time/` |
+| `end-time` | The time record: schema and versioned upgrades, activity periods, projects, entries and timers, tags, rules, assignments, the sorter that decides a period's project, focus sessions and plans, lists, to-dos, time goals, figures and the day review, the journal of changes, reports, suggestions, CSV export and import, and the redaction applied to what agents see. No Win32, no screenshots, no settings file access (callers pass switches in). | `crates/time/` |
 | `agent-kit` | Copied shared library (never edited here): model presets and providers, the history journal, the connection protocol and server, the Models page. | `crates/agent-kit/`, `src/agent-kit/` |
 | `theme-kit` | Copied shared library (never edited here): appearance settings and presets, the stylesheet made from them, the web controls and the Appearance panel. | `crates/theme-kit/`, `src/theme-kit/` |
-| `end-recorder` | Process lifecycle, tray (icon, menu, notifications, shortcuts), countdown host, input hooks and key classification, touchpad Raw Input, capture, encode pipeline, activity tracker and time away, the tray's timer controls, IPC server. | `crates/recorder/` |
-| `end-cli` | Tool registry over `end-time` and, for countdowns, the control pipe; MCP server (stdio), one-shot JSON commands, agent identity. No direct SQL. | `crates/cli/` |
+| `end-recorder` | Process lifecycle, tray (icon, menu, notifications, shortcuts), countdown host, input hooks and key classification, touchpad Raw Input, capture, encode pipeline, activity tracker, presence and time away, focus sessions with blocks, breaks and check-ins, the prompt window, the tray's timer controls, IPC server, browser pipe. | `crates/recorder/` |
+| `end-browser` | The helper a browser starts: native messages to pipe lines and back, and the registration of itself for the current user. No decisions, no database. | `crates/browser/` |
+| extension | Rules and block page for listed websites, the website in front. Sees tab addresses, never page contents; only host names and titles leave it. | `extension/` |
+| `end-cli` | Tool registry over `end-time` and, for countdowns, the control pipe; MCP server (stdio), one-shot JSON commands, agent identity. Changes of the running session go through the control pipe. No direct SQL. | `crates/cli/` |
 | viewer backend | `engine` (every operation, over `end-core` and `end-time`), `requests` (queue and its `state.db`), `ai` (model seam, Assistant, Sort activity), `link` (connection for agents), thin Tauri `commands`, `shot` URI scheme, window lifecycle, autostart. No capture logic; its only SQL is `state.db`. | `src-tauri/` |
-| viewer frontend | React UI: Assistant, Sort, Time, Timers (countdowns and the tray icon), Screenshots, Reports, Projects and History views, lightbox, settings with the Models page. | `src/` |
+| viewer frontend | React UI: Assistant, Focus (sessions, plans, lists, to-dos), Sort, Time, Timers (countdowns and the tray icon), Screenshots, Reports (with the day review), Projects and History views, lightbox, settings with the Models page. | `src/` |
 
 ## Dependencies
 - `end-core -> end-countdown` (settings section and pipe types), `end-time -> end-core` (paths and time helpers only), `end-time -> agent-kit` (feature `history` only),
   `end-recorder -> end-core, end-time`, `end-cli -> end-core, end-time`,
-  `src-tauri -> end-core, end-time, agent-kit` (all features), `src-tauri -> theme-kit`, `src -> src-tauri` (commands and
+  `end-browser -> end-core`, `src-tauri -> end-core, end-time, end-browser` (registration only), `src-tauri -> agent-kit` (all features), `src-tauri -> theme-kit`, `src -> src-tauri` (commands and
   events only). The recorder, the viewer and the command-line program never depend on each other's
   code. The recorder links no async runtime, HTTP or MCP code.
 - Inside the viewer: `commands`, `link`, `ai` -> `engine` -> `requests`, `ai::model`. Only
@@ -170,10 +207,11 @@ so when the recorder is not running.
 | Time record `time.db` | `end-time` | recorder (periods), viewer, command-line program | `TimeDb` API in `crates/time/src/lib.rs`; schema version in `PRAGMA user_version` | draft |
 | Countdown state `countdowns.json` | `end-recorder::countdown` | recorder only | a `PersistedEngine` as JSON, written through a temporary file; unreadable files are kept as `.bad` and replaced by the two starter countdowns | draft |
 | Control pipe `\\.\pipe\Endroll.<instance>` | recorder | viewer, command-line program (status, countdowns), second recorder start, CLI flags | one JSON request line, one JSON response line; `Request`/`Response` in `end-core::ipc` | draft |
+| Browser pipe `\\.\pipe\Endroll.<instance>.browser` | recorder | `endroll-browser.exe`, and through it the extension | JSON lines, one connection per direction; `end-core::browser`, mirrored in `extension/src/messages.ts` | draft |
 | Recorder command line | `crates/recorder/src/main.rs` | user, scripts, autostart | no flag: start or open the viewer; `--background`: start without the viewer; `--pause`, `--resume`, `--exit`: control the running recorder | draft |
 | Agent tools | `end-cli` | MCP clients, scripts, other applications | tool names, input schemas and result shapes in `crates/cli/src/tools.rs`; `endroll-cli tools` prints them | draft |
 | Tauri commands and events | `src-tauri/src/commands/` | the `api.ts` file of each view folder, `src/api.ts` | mirrored TypeScript types | draft |
-| History `history.db` | `end-time` (with `agent-kit` history) | recorder (tray, pipe), viewer, command-line program | targets `entry`, `project`, `tag`, `rule`, `assignment`, `countdown`, `setting`; `crates/time/src/changes.rs` | draft |
+| History `history.db` | `end-time` (with `agent-kit` history) | recorder (tray, pipe), viewer, command-line program | targets `entry`, `project`, `tag`, `rule`, `assignment`, `countdown`, `setting`, `session`, `schedule`, `block_list`, `todo`, `time_goal`; `crates/time/src/changes.rs` | draft |
 | Connection for agents | `src-tauri/src/link/` | A connected agent | `agent-kit` `connect::protocol`; `describe` lists reads, the workflow, actions and settings | draft |
 | Appearance `appearance.toml`, command `theme`, event `theme-version` | `src-tauri/src/theme.rs` (with `theme-kit`) | `src/appearance.ts` | operations of `theme_kit::service`; first look in `theme-kit.json`; presets in the shared folder, or `AGENTIC_PRESETS_DIR` | draft |
 | `shot` URI scheme | `src-tauri/src/lib.rs` | `src/api.ts` | `/thumb/<id>` and `/image/<id>`; ids only, no file paths | draft |
@@ -189,10 +227,14 @@ so when the recorder is not running.
 - Archive tables: `screenshots` (time, day, trigger, application, window title, image path, size),
   `thumbs` (one WebP thumbnail BLOB per screenshot, about 512 px wide) and `sessions` (recording
   duration).
-- Time record tables: `spans` (activity periods: start, end, application, display name, title),
+- Time record tables: `spans` (activity periods: start, end, application, display name, title, website,
+  whether without input),
   `projects`, `entries` (start, end or none while running, project, description, owner, creator),
   `tags` with `entry_tags`, `rules` (with a start time and who made them), `assignments`
-  (a time range, an application, optionally a text in the title, a project). Schema version 3; an
+  (a time range, an application, optionally a text in the title, a website, a project); `focus_sessions`
+  with `focus_goals` and `focus_events`, `focus_schedules` with `focus_schedule_days`, `block_lists` with
+  `block_items`, `todos` (deleted ones stay as rows), `time_goals`, and `counters` for numbers that only
+  grow (finished sessions, changes of to-dos). Schema version 9; an
   older build refuses a newer file, so all three programs are rebuilt together. All times are Unix
   milliseconds in UTC; local days are computed by the reader.
 - History: `history.db` beside `time.db`. Every write of the time record records the row before and
@@ -205,6 +247,8 @@ so when the recorder is not running.
   SQLite's default rollback journal.
 - `countdown-ids.json`: the recorder never reuses a countdown id, so an undo that brings a removed
   countdown back gets a new one; this file maps the history's id to the current one.
+- `com.endroll.browser.json` in the app home and one registry value per browser under the user's
+  `Software\...\NativeMessagingHosts` exist only while the user has connected that browser.
 - Owners: `user` is the person; any other owner is an agent's name and marks that agent's own
   work. `created_by` says who wrote the entry (`viewer`, `tray`, or an agent's name), whoever owns it.
 - Write order for screenshots: image to `*.tmp`, rename, then insert the row with its thumbnail in
@@ -223,7 +267,9 @@ so when the recorder is not running.
   tracking and is logged; screenshots continue.
 - Privacy: a key code is classified inside the hook callback into typing, action, shortcut or
   ignored and then discarded; only the class crosses the channel. Excluded applications are skipped
-  at capture time and stored as unnamed periods. What agents see passes one redaction function in
+  at capture time and stored as unnamed periods; so is time on an excluded website or with an excluded
+  text in the title. Host names count as titles. While the extension is connected, a browser window it
+  does not cover is stored without its title. What agents see passes one redaction function in
   `end-time`: titles removed unless the `agent_window_titles` setting is on. Endroll's AI gets
   titles and application names only while `ai_window_titles` is on, and no screenshot ever.
   A connected agent reads everything the window shows, titles and screenshot file paths included; the two
@@ -240,7 +286,7 @@ so when the recorder is not running.
 
 ## Quality strategy
 - N1: every thread blocks on a message queue, channel or pipe; the only timers are the scheduler's
-  next deadline, the tracker's idle deadline and, while a countdown runs or blinks, the tray's
+  next deadline, the tracker's idle deadline, the focus thread's next due moment and, while a countdown runs or blinks, the tray's
   one-shot timer (N8). N2: separate viewer process. N3: GDI capture, no
   Direct3D. N4: per-day queries, thumbnails from the database, virtualized grid. N5: hook callbacks
   classify and send only. N6, N7: the tracker is a pure state machine tested with a fake clock.
@@ -258,7 +304,7 @@ so when the recorder is not running.
   start, `open` and the idle exit.
 
 ## Runtime and deployment
-`pnpm build:all` builds the three executables into `target/release/`. The user starts
+`pnpm build:all` builds the four executables and the extension's folder into `target/release/`. The user starts
 `endroll.exe` (shortcut in the project root, optional autostart entry written by the viewer under
 the user's Run key). Agents are pointed at `endroll-cli.exe mcp`. No installer.
 
@@ -280,6 +326,8 @@ Current outcome only; reasoning, alternatives and superseded decisions are in th
 | D12 | An interface for connected agents with everything the user can read | accepted | 2026-12-22-franziska-full-access |
 | D13 | Appearance and controls come from theme-kit | accepted | 2026-12-24-appearance-from-theme-kit |
 
+| D14 | Focus sessions belong to the recorder and are recorded in `time.db`; Endroll keeps its own to-dos and synchronizes nothing | accepted | 2026-12-27-focus-suite-scope |
+
 ## Risks and open questions
 - The countdown notification, its sound, the indicator at the real tray size and the global
   shortcuts have not been looked at by a person (AC18).
@@ -293,5 +341,7 @@ Current outcome only; reasoning, alternatives and superseded decisions are in th
   in an elevated window ends as idle after the threshold.
 - Application names come from the executable's file description; packaged (UWP) apps may show a
   host name such as Application Frame Host.
-- Reading or watching without input looks idle after the threshold; entries are easy to correct by
-  hand instead of guessing presence.
+- Reading without input looks idle after the threshold unless something keeps the display on; a
+  program that keeps it on for no reason counts as presence for three hours at most.
+- Covering a tab that shows a page opened before the block loses what was typed on it.
+- An application that asks about unsaved work inside its own window is taken as refusing to close.
