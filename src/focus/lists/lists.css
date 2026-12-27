@@ -1,0 +1,26 @@
+/* Lists of applications and websites, and their editor. */
+@layer app {
+.list-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-2xs); }
+.list-row { display: flex; align-items: center; gap: var(--ui-space-2xs); padding: var(--ui-space-2xs) var(--ui-space-xs) var(--ui-space-2xs) 0; border-radius: var(--ui-row-radius); }
+.list-row:hover { background: var(--t-raised-hover); }
+.list-open { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-3xs); min-width: 0; padding: var(--ui-space-2xs) var(--ui-space-sm); border: 0; border-radius: var(--ui-row-radius); background: transparent; text-align: left; cursor: pointer; }
+.list-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2xs) var(--ui-space-sm); min-width: 0; }
+.list-name { min-width: 0; overflow-wrap: anywhere; font-weight: var(--ui-weight-semibold); }
+.list-glance { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t-text-2); font-size: var(--ui-text-sm); }
+
+.dialog.framed:has(.list-editor) { --ui-dialog-width: 560px; }
+.list-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-lg); }
+.list-editor .seg { align-self: flex-start; }
+.list-kind { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-sm); }
+.list-kind h3 { font: var(--ui-title-card); }
+.list-hint { color: var(--t-text-2); font-size: var(--ui-text-sm); overflow-wrap: anywhere; }
+.list-add { display: flex; gap: var(--ui-space-sm); }
+.list-add .input { flex: 1; min-width: 0; }
+.list-items { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-3xs); }
+.list-items li { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ui-space-sm); min-height: var(--ui-control-height); padding: var(--ui-space-3xs) var(--ui-space-2xs) var(--ui-space-3xs) var(--ui-space-sm); border-radius: var(--ui-row-radius); background: var(--t-raised); }
+.list-item-name { display: flex; flex: 1 1 18ch; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ui-space-sm); min-width: 0; overflow-wrap: anywhere; }
+.list-item-name small, .app-picker-note { color: var(--t-text-2); font-size: var(--ui-text-xs); }
+.app-picker { width: 100%; }
+.app-picker .input { padding-inline-end: var(--ui-space-md); cursor: text; }
+.list-link { display: inline; padding: 0; border: 0; border-radius: var(--ui-row-radius); background: transparent; color: var(--t-accent-text); text-decoration: underline; cursor: pointer; }
+}
