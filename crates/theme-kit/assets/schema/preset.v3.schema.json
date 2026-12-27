@@ -79,11 +79,15 @@
         },
         "density": {
           "enum": [
+            "spacious",
             "comfortable",
-            "compact"
+            "cozy",
+            "compact",
+            "tight",
+            "tightest"
           ],
           "default": "comfortable",
-          "description": "compact reduces gaps, padding and the height of controls."
+          "description": "Gaps, padding and the height of controls, from the most room to the least."
         },
         "font": {
           "type": "string",

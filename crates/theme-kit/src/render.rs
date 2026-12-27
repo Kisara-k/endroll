@@ -4,7 +4,7 @@
 //! matches exactly one block whatever the source order. More contrast (setting or media query) always
 //! implies solid surfaces.
 
-use crate::model::{Look, Modes, SYSTEM_FONT, Values, number, text};
+use crate::model::{Look, Modes, SYSTEM_FONT, Values, density, number, text};
 use crate::resolve::{Level, Material, Mode, Variant, resolve};
 
 const FORCED: &str = "(forced-colors: active)";
@@ -54,7 +54,7 @@ fn shape(values: &Values) -> String {
         format!("  --t-button-border-color: {};", border("button_border", "--t-field-border-color")),
         format!(
             "  --t-compact: {}; --t-text-scale: {};",
-            u8::from(text(values, "density") == "compact"),
+            density(text(values, "density")),
             number(values, "text_size").unwrap_or(100) as f64 / 100.0
         ),
     ];

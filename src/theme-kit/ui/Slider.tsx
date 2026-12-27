@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { NumberField } from './NumberField'
+import { useRelease } from './useRelease'
 
 /**
  * Slider with an editable value beside it (ui-kit README, "Slider"). Dragging calls `onPreview`
@@ -14,17 +15,8 @@ export function Slider({ value, onChange, onPreview, min, max, step = 1, unit, d
   const [seen, setSeen] = useState(value)
   if (value !== seen) { setSeen(value); setDraft(null) } // the saved value arrived
   const range = useRef<HTMLInputElement>(null)
-  const commit = useRef(onChange)
+  const commit = useRelease(range, onChange)
   const typing = useRef(0)
-  useEffect(() => { commit.current = onChange })
-  // React's onChange fires while dragging; the DOM's own "change" fires once, on release.
-  useEffect(() => {
-    const element = range.current
-    if (!element) return
-    const released = () => commit.current(Number(element.value))
-    element.addEventListener('change', released)
-    return () => element.removeEventListener('change', released)
-  }, [])
 
   const shown = draft ?? value
   const fill = `${((shown - min) / (max - min)) * 100}%`

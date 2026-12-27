@@ -1,10 +1,11 @@
 import { MoreHorizontal } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
-import { ZOOM, type AppearanceSettings as Settings, type Mode, type NumberSetting, type PresetSummary, type SystemSwitch } from '../appearance'
+import { DENSITY, ZOOM, type AppearanceSettings as Settings, type Density, type Mode, type NumberSetting, type PresetSummary, type SystemSwitch } from '../appearance'
 import { ColorSwatch, SavedColorMenu } from './ColorPicker'
 import { Combobox, Select } from './Combobox'
 import { FieldRow } from './FieldRow'
 import { installedFonts } from './fonts'
+import { LevelSlider, type Level } from './LevelSlider'
 import { LinkedSliders, type LinkedSliderRow } from './LinkedSliders'
 import { Slider } from './Slider'
 import { toast } from './toast'
@@ -20,7 +21,9 @@ const BACKGROUNDS = [
 ]
 const MODES: { label: string; value: Mode }[] = [{ label: 'System', value: 'system' }, { label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }]
 const SWITCH: { label: string; value: SystemSwitch }[] = [{ label: 'System', value: 'system' }, { label: 'On', value: 'on' }, { label: 'Off', value: 'off' }]
-const DENSITY: { label: string; value: Settings['density'] }[] = [{ label: 'Comfortable', value: 'comfortable' }, { label: 'Compact', value: 'compact' }]
+const DENSITIES: Level<Density>[] = (Object.keys(DENSITY) as Density[]).map((value) => ({
+  value, label: value[0].toUpperCase() + value.slice(1), marked: value === 'comfortable' || value === 'compact',
+}))
 
 /**
  * Every appearance setting of the app in the surrounding AppearanceProvider, its presets and a
@@ -63,15 +66,15 @@ export function AppearanceSettings() {
       <FieldRow label="Font" htmlFor={`${id}-font`}>
         <Combobox id={`${id}-font`} value={v.font} onChange={(font) => void patch({ font })} options={fontOptions(v.font)} />
       </FieldRow>
-      {/* Both apply on release: while dragging, the slider would move away from the pointer. */}
+      {/* These apply on release: while dragging, the slider would move away from the pointer. */}
       <FieldRow label="Text size">
         <Slider aria-label="Text size" min={85} max={130} step={5} unit="%" value={v.text_size} onChange={(text_size) => void patch({ text_size })} />
       </FieldRow>
       {state.zoom_available && <FieldRow label="Zoom">
         <Slider aria-label="Zoom" min={ZOOM.min} max={ZOOM.max} step={5} unit="%" value={v.zoom} onChange={(zoom) => void patch({ zoom })} />
       </FieldRow>}
-      <FieldRow label="Density" id={`${id}-density`}>
-        <ToggleBar aria-labelledby={`${id}-density`} value={v.density} onChange={(density) => void patch({ density })} options={DENSITY} />
+      <FieldRow label="Density">
+        <LevelSlider aria-label="Density" value={v.density} onChange={(density) => void patch({ density })} levels={DENSITIES} />
       </FieldRow>
 
       <h3 className="subhead">Colors</h3>

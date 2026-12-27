@@ -24,7 +24,7 @@
     --app-selection-height: calc(43px - 6px * var(--ui-compact)); /* under the time axis: the same with and without buttons */
     --app-day-totals-height: calc(44px - 6px * var(--ui-compact));
     --app-history-row-height: calc(40px - 6px * var(--ui-compact));
-    --app-change-row-height: calc(34px - 5px * var(--ui-compact)); /* a change the assistant made */
+    --app-change-row-height: calc(34px - 4px * var(--ui-compact)); /* a change the assistant made */
     --app-axis-ticks-height: calc(16px * var(--ui-text-scale));
     --app-hour-height: calc(20px * var(--ui-text-scale) + 20px - 8px * var(--ui-compact)); /* 40px, 32px */
     --app-thumb-caption-height: calc(20px * var(--ui-text-scale) + 4px - 4px * var(--ui-compact)); /* 24px, 20px */

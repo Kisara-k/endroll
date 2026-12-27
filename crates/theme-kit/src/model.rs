@@ -42,6 +42,25 @@ pub const SETTING_KEYS: [&str; 16] = [
 pub type Values = Map<String, Value>;
 pub type Warnings = Vec<String>;
 
+/// Density by name, and how far it is from comfortable (0) towards compact (1): `--t-compact`. Also in
+/// model.py and web/appearance.ts.
+const DENSITY: [(&str, f64); 6] =
+    [("spacious", -0.5), ("comfortable", 0.0), ("cozy", 0.5), ("compact", 1.0), ("tight", 1.5), ("tightest", 2.0)];
+const DENSITY_NAMES: [&str; DENSITY.len()] = {
+    let mut names = [""; DENSITY.len()];
+    let mut i = 0;
+    while i < names.len() {
+        names[i] = DENSITY[i].0;
+        i += 1;
+    }
+    names
+};
+
+/// How far a density is from comfortable towards compact.
+pub fn density(name: &str) -> f64 {
+    DENSITY.iter().find(|(n, _)| *n == name).map_or(0.0, |(_, level)| *level)
+}
+
 enum Kind {
     Choice(&'static [&'static str]),
     Number { lowest: i64, highest: i64, linkable: bool, unit: &'static str },
@@ -56,7 +75,7 @@ fn kind(key: &str) -> Option<Kind> {
         "mode" => Kind::Choice(&["system", "light", "dark"]),
         "contrast" => Kind::Choice(&["standard", "more"]),
         "animations" | "transparency" => Kind::Choice(&["system", "on", "off"]),
-        "density" => Kind::Choice(&["comfortable", "compact"]),
+        "density" => Kind::Choice(&DENSITY_NAMES),
         "font" => Kind::Font,
         "text_size" => Kind::Number { lowest: 85, highest: 130, linkable: false, unit: "percent" },
         "zoom" => Kind::Number { lowest: 70, highest: 150, linkable: false, unit: "percent" },

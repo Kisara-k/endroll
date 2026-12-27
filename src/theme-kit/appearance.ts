@@ -12,6 +12,9 @@ export type HexColor = `#${string}`
 export type Mode = 'system' | 'light' | 'dark'
 export type SystemSwitch = 'system' | 'on' | 'off'
 export type Linkable = number | 'linked'
+/** Density by name, and how far it is from comfortable (0) towards compact (1): `--t-compact`. Also in model.py and model.rs. */
+export const DENSITY = { spacious: -0.5, comfortable: 0, cozy: 0.5, compact: 1, tight: 1.5, tightest: 2 } as const
+export type Density = keyof typeof DENSITY
 /** Every setting; all of them can be part of a preset. Corners are px, borders 0 to 100 percent. */
 export interface AppearanceSettings {
   mode: Mode
@@ -19,7 +22,7 @@ export interface AppearanceSettings {
   /** system follows Windows' "Animation effects" and "Transparency effects". */
   animations: SystemSwitch
   transparency: SystemSwitch
-  density: 'comfortable' | 'compact'
+  density: Density
   /** A font family's name; system is Windows' interface font. */
   font: string
   /** 85 to 130 percent, text only. */

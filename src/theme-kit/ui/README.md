@@ -19,6 +19,7 @@ here, as a token, a class or a component, and let every screen use it. Rules sel
 | `ui-kit.css` | Every control class |
 | `NumberField.tsx` | Number field with step buttons and an optional unit (replaces `type="number"`) |
 | `Slider.tsx` | Slider with its value in an editable field |
+| `LevelSlider.tsx` | Slider over a few named levels |
 | `LinkedSliders.tsx` | Slider rows that can follow the one above |
 | `FieldRow.tsx` | Label with its control to the right, on a shared left edge |
 | `ToggleBar.tsx` | One of a few choices, all visible |
@@ -47,6 +48,7 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Slider | `<Slider value onChange onPreview min max unit="px">` | `onPreview` runs while dragging and saves nothing; `onChange` runs once on release or after typing |
 | Switch | `<input type="checkbox" role="switch" class="switch">` | For a setting that takes effect at once. A checkbox is for options sent with a button |
 | Checkbox, radio | plain `<input type="checkbox">`, `<input type="radio">` | Styled without a class; `<label class="check">` for the text |
+| Level slider | `<LevelSlider aria-label="Density" value onChange levels={[{ value, label, marked }]}>` | Steps with names. The chosen name stands beside it; `marked` levels are also named under the track. `onChange` runs once, on release |
 | Linked sliders | `<LinkedSliders what="corner rounding" min max unit rows={[{ label, value, linked, onChange, onPreview }]}>` | Linked rows move along while one is dragged. `onChange(null)` links a row again |
 | Label and control row | `<FieldRow label id htmlFor note>` | Every control starts on one left edge, `--ui-label-width` in |
 | Toggle bar | `<ToggleBar value onChange options={[{ value, label }]}>` | The highlight glides to the chosen button and reaches the bar's edge |
@@ -116,10 +118,14 @@ callout that means one of the four refers to it. Canvas, 3D and terminal views u
 - **Spacing is one scale with names by size:** `--ui-space-3xs` to `-3xl` are 2, 4, 6, 8, 10, 12, 16, 24 and
   32 px. Obsidian (`--size-4-2`) and Primer (`--base-size-8`) put pixels in the name; that would be wrong here,
   because the value depends on the Density setting. A gap, padding or margin takes the nearest step.
-- **Compact shrinks space, not content.** `--ui-compact` is 1 or 0. Every step becomes three quarters, rounded down to
+- **Compact shrinks space, not content.** `--ui-compact` is 1 for compact and 0 for comfortable. Every step becomes three quarters, rounded down to
   whole pixels (1, 3, 4, 6, 7, 9, 12, 18, 24), and controls, menu items and navigation items get 4 px lower. Text, icons, checkboxes,
   switches, borders and column widths stay. Cloudscape's compact mode does the same: less space between elements, comfortable by default.
   A row or bar with a fixed height does it in the app's tokens: `--app-row-height: calc(36px - 6px * var(--ui-compact))`.
+- **Density has levels between and beyond those two:** spacious -0.5, cozy 0.5, tight 1.5 and tightest 2 (gaps half of
+  comfortable, controls 8 px lower). Sizes come from the same formula, so a level needs none of its own. Take an even number of
+  pixels off, so that half levels stay whole, and check that a row still holds its text at tightest and text size 130%;
+  where it does not, `max()` with the height of the text. The setting stores the level's name, so files keep their meaning if a number changes.
 - **Text size and Zoom are different settings.** Text size changes `--ui-text-scale` alone. Zoom is the web
   view's own, so layouts adapt as in a browser; CSS `zoom` would leave `100vh` and media queries at the old size.
 - **Titles have four roles**, `--ui-title-page`, `-section`, `-card` and `-group`, each a whole `font` value. Text a
@@ -139,7 +145,7 @@ callout that means one of the four refers to it. Canvas, 3D and terminal views u
 
 | Variable | Setting | Values |
 |---|---|---|
-| `--t-compact` | Density | 1 or 0 |
+| `--t-compact` | Density | -0.5 to 2 in halves; 0 is comfortable, 1 compact |
 | `--t-text-scale` | Text size | 0.85 to 1.3 |
 | `--t-font` | Font | A quoted family name; unset for the Windows default |
 | `--t-field-radius` | Corner rounding, Fields | 0 to 20 px; linked (the default) it is the panel radius |
