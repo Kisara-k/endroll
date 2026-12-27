@@ -15,6 +15,10 @@ export interface Segment {
   name: string;
   /** Window title of a period; description of an entry. */
   detail: string;
+  /** Website of a browser period. */
+  site?: string;
+  /** Without input: a video or a call. */
+  passive?: boolean;
 }
 
 export interface Selection {
@@ -83,7 +87,9 @@ function Lane({ name, lane, label, segments, axis, ticks, selected, onSelect }: 
         {placed.map(({ s, at }) => {
           const isSelected = selected?.kind === s.kind && selected.id === s.id;
           const times = segmentTimes(s);
-          const text = [s.name, s.detail, times, formatLength(s.end - s.start)].filter(Boolean).join(", ");
+          const text = [s.name, s.site, s.detail, times, formatLength(s.end - s.start), s.passive ? "without input" : ""]
+            .filter(Boolean)
+            .join(", ");
           return (
             <button
               key={s.id}
@@ -92,6 +98,7 @@ function Lane({ name, lane, label, segments, axis, ticks, selected, onSelect }: 
               data-kind={s.kind}
               data-id={s.id}
               data-running={s.running ? "true" : undefined}
+              data-passive={s.passive ? "true" : undefined}
               aria-label={text}
               data-tooltip={text}
               data-tooltip-color={s.color}

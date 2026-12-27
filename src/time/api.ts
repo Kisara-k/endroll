@@ -93,6 +93,10 @@ export interface ImportReport {
 /** The totals of a whole range, counted by the backend; all in milliseconds. */
 export interface RangeTotals {
   active_ms: number;
+  /** Activity in projects that are breaks, not part of `active_ms`; absent from an older backend. */
+  break_ms?: number;
+  /** The part of `active_ms` without input. */
+  passive_ms?: number;
   /** Time covered by the user's entries; overlapping entries count once. */
   user_ms: number;
   agent_ms: number;
@@ -142,7 +146,7 @@ export interface Rule {
 export type NewRule = Omit<Rule, "id" | "from_ts" | "source">;
 export type RulePatch = Partial<NewRule> & { from_ts?: number | null };
 
-export type ActivityGroup = "app" | "title" | "project";
+export type ActivityGroup = "app" | "title" | "project" | "site";
 
 export interface ActivityTotal {
   key: string;
@@ -171,6 +175,8 @@ export interface DayTotal {
   /** Local day as YYYYMMDD. */
   day: number;
   active_ms: number;
+  break_ms?: number;
+  passive_ms?: number;
   user_ms: number;
   agent_ms: number;
 }

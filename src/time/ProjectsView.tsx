@@ -3,11 +3,15 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { ColorSwatch } from "../theme-kit/ui/ColorPicker";
 import { Select } from "../theme-kit/ui/Combobox";
 import { NumberField } from "../theme-kit/ui/NumberField";
+import { TimeGoalsPanel } from "../day/TimeGoalsPanel";
+import { hostName } from "../browser/logic";
 import { IconButton, Switch } from "../ui";
 import { type Project, type ProjectTime, type Rule, type RuleField, timeApi } from "./api";
 import { PALETTE, formatLength, presetRange } from "./logic";
 import { ConfirmDialog, Dot, type ViewProps, errorText, useRefresh } from "./parts";
 import { useTagManagement } from "./TagsSection";
+
+import "./time-extra.css";
 
 const REFRESH_MS = 15_000;
 const TOTAL_DAYS = 30;
@@ -16,7 +20,15 @@ const COLOR_NAMES = ["Blue", "Green", "Amber", "Red", "Violet", "Cyan", "Pink", 
 const FIELDS: { value: RuleField; label: string }[] = [
   { value: "app", label: "Application" },
   { value: "title", label: "Window title" },
+  { value: "site", label: "Website" },
 ];
+const PATTERN_HINTS: Record<RuleField, string> = {
+  app: "Part of the application name",
+  title: "Part of the window title",
+  site: "Website, for example github.com",
+};
+/** What a rule stores: a website as its host name. */
+const ruleText = (field: RuleField, text: string) => (field === "site" ? hostName(text) : text.trim());
 /** A priority is saved once it has stood still for this long. */
 const SAVE_MS = 500;
 
@@ -40,8 +52,8 @@ function RuleRow({ rule, onChange, onDelete }: RuleRowProps) {
   useEffect(() => setPriority(rule.priority), [rule.priority]);
 
   const commit = () => {
-    const text = pattern.trim();
-    if (text === "") setPattern(rule.pattern);
+    const text = ruleText(rule.field, pattern);
+    if (text === "" || text === rule.pattern) setPattern(rule.pattern);
     else if (text !== rule.pattern) onChange({ pattern: text });
   };
   const changePriority = (next: number) => {
@@ -88,6 +100,7 @@ export function ProjectsView(_props: ViewProps) {
   const [error, setError] = useState("");
   const [newName, setNewName] = useState("");
   const [name, setName] = useState("");
+  const [why, setWhy] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [newRule, setNewRule] = useState<{ field: RuleField; pattern: string; priority: number }>({
     field: "app",
@@ -120,6 +133,11 @@ export function ProjectsView(_props: ViewProps) {
   const rules = (data?.rules ?? []).filter((r) => r.project_id === selectedId);
 
   useEffect(() => setName(selected?.name ?? ""), [selected?.id, selected?.name]);
+  useEffect(() => setWhy(selected?.why ?? ""), [selected?.id, selected?.why]);
+
+  const saveWhy = () => {
+    if (selected && why.trim() !== selected.why) run(() => timeApi.projectUpdate(selected.id, { why: why.trim() }));
+  };
 
   /** Run a change, then read everything again. */
   const run = async (action: () => Promise<unknown>) => {
@@ -151,9 +169,10 @@ export function ProjectsView(_props: ViewProps) {
 
   const addRule = (e: FormEvent) => {
     e.preventDefault();
-    if (!selected || !newRule.pattern.trim()) return;
+    const pattern = ruleText(newRule.field, newRule.pattern);
+    if (!selected || !pattern) return;
     run(() =>
-      timeApi.ruleCreate({ project_id: selected.id, field: newRule.field, pattern: newRule.pattern.trim(), priority: newRule.priority, enabled: true }),
+      timeApi.ruleCreate({ project_id: selected.id, field: newRule.field, pattern, priority: newRule.priority, enabled: true }),
     ).then((made) => made && setNewRule((r) => ({ ...r, pattern: "" })));
   };
 
@@ -198,6 +217,7 @@ export function ProjectsView(_props: ViewProps) {
                   >
                     <Dot color={p.color} />
                     <span className="day-name">{p.name}</span>
+                    {p.is_break && <span className="badge">Break</span>}
                     {p.archived && <span className="badge">Archived</span>}
                     <span className="day-count">{tracked(p.id) > 0 ? formatLength(tracked(p.id)) : ""}</span>
                   </button>
@@ -245,6 +265,7 @@ export function ProjectsView(_props: ViewProps) {
                   )}
                   {selected.archived && <span>Archived: hidden from the project pickers</span>}
                 </p>
+                {selected.why && <p className="project-why">{selected.why}</p>}
               </div>
               <div className="day-nav">
                 <button
@@ -264,7 +285,7 @@ export function ProjectsView(_props: ViewProps) {
             </header>
 
             <div className="view-scroll">
-              <section className="panel" aria-label="Name and color">
+              <section className="panel" aria-label="About the project">
                 <form className="project-form" onSubmit={rename}>
                   <label className="field project-name">
                     <span>Name</span>
@@ -288,7 +309,33 @@ export function ProjectsView(_props: ViewProps) {
                     ))}
                   </div>
                 </div>
+                <label className="field project-reason">
+                  <span>Why it matters</span>
+                  <input
+                    type="text"
+                    className="input"
+                    maxLength={200}
+                    placeholder="One line, for yourself"
+                    value={why}
+                    onChange={(e) => setWhy(e.target.value)}
+                    onBlur={saveWhy}
+                    onKeyDown={(e) => e.key === "Enter" && saveWhy()}
+                  />
+                </label>
+                <label className="switch-line">
+                  <Switch
+                    label="Counts as a break"
+                    checked={selected.is_break}
+                    onChange={(is_break) => run(() => timeApi.projectUpdate(selected.id, { is_break }))}
+                  />
+                  <span>
+                    <span>Counts as a break</span>
+                    <span className="muted">Its activity is shown apart from work in reports and sessions.</span>
+                  </span>
+                </label>
               </section>
+
+              <TimeGoalsPanel key={selected.id} projectId={selected.id} />
 
               <section className="panel" aria-labelledby="rules-title">
                 <div className="panel-head">
@@ -299,7 +346,7 @@ export function ProjectsView(_props: ViewProps) {
                 </div>
                 <p className="panel-note">
                   A rule gives activity to this project when its text appears in the application name or in the window title,
-                  ignoring case. Across all projects the enabled rule with the lowest priority number that matches decides.
+                  ignoring case, or when the website in front is the one it names or one of its subdomains. Across all projects the enabled rule with the lowest priority number that matches decides.
                 </p>
                 <table className="rule-table">
                   <thead>
@@ -337,7 +384,7 @@ export function ProjectsView(_props: ViewProps) {
                     type="text"
                     className="input rule-new-pattern"
                     aria-label="Text the new rule finds"
-                    placeholder={newRule.field === "app" ? "Part of the application name" : "Part of the window title"}
+                    placeholder={PATTERN_HINTS[newRule.field]}
                     spellCheck={false}
                     value={newRule.pattern}
                     onChange={(e) => setNewRule({ ...newRule, pattern: e.target.value })}
@@ -346,7 +393,7 @@ export function ProjectsView(_props: ViewProps) {
                     <span className="unit">Priority</span>
                     <NumberField value={newRule.priority} onChange={(priority) => setNewRule({ ...newRule, priority })} style={{ width: "calc(72px * var(--ui-text-room))" }} />
                   </label>
-                  <button type="submit" className="btn" data-action="add-rule" disabled={!newRule.pattern.trim()}>
+                  <button type="submit" className="btn" data-action="add-rule" disabled={!ruleText(newRule.field, newRule.pattern)}>
                     <Plus size={14} />
                     <span>Add rule</span>
                   </button>

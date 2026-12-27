@@ -1,0 +1,9 @@
+/* Websites, time without input and the project's own fields, on the Time and Projects views. */
+@layer app {
+.axis-seg[data-passive] { opacity: 0.55; }
+.selection-name { display: flex; align-items: center; gap: var(--ui-space-sm); min-width: 0; }
+.selection-name strong { overflow: hidden; text-overflow: ellipsis; }
+.selection-name .muted { font-size: var(--ui-text-sm); }
+.project-why { color: var(--t-text); user-select: text; overflow-wrap: anywhere; }
+.project-reason .input { width: min(100%, 60ch); }
+}
