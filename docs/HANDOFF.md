@@ -72,8 +72,6 @@ M6 to M10 are built. [PLAN.md](PLAN.md) lists what waits for a person (T15 to T1
 - [open] At text size 130% the kit's time field cuts off its "HH:MM" hint; the fix belongs in the kit.
 - `src/dev-theme.css` is written by a test: after a change of `theme-kit.json` or an update of the
   kit, run `cargo test -p endroll-viewer theme` with `ENDROLL_WRITE_SAMPLE=1`.
-- `end-time`'s test `two_connections_racing_to_start_a_timer_leave_one_running_entry` failed once
-  with "database is locked" on a busy computer and passed when run again. Cause not looked into.
 
 ## Next steps
 - The focus suite: T15 to T19 in PLAN.md, by hand. Then Franziska's side
@@ -92,11 +90,12 @@ Focus suite:
 - A page a website serves from its own offline store can run for a moment before it is covered.
 - After the extension disconnects, or with "websites" switched off, a page of an excluded website can leave its
   window title in the record.
-- The prompt window is drawn by hand and screen readers do not read it; the tray menu offers the same.
 - An application that asks about unsaved work inside its own window counts as refusing and is minimized.
 - A crashed program can leave the microphone marked as in use; time then counts as present for three hours.
 - "Time limit reached" is said again after a restart of the recorder.
-- A database held by another program is recognized by the words of the error.
+- The focus thread recognizes a database held by another program by the words of the error. SQLite is built in,
+  so the words change only with an update of `rusqlite`; `focus_a_busy_database_answers_busy_and_never_acts_later`
+  fails then.
 - All four programs must be rebuilt together for schema 9.
 - With titles allowed, a window title holding an instruction could cause a wrong assignment or edit
   without a question; it shows in the history and can be undone. Told to the owner in general terms

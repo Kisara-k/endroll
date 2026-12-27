@@ -269,6 +269,7 @@ named above.
   screenshots or pruned activity periods.
 - Blocks that cannot be ended, blocking on other devices, Firefox (until its signing is worth it),
   websites in private windows, and synchronizing to-dos.
+- Support for screen readers.
 
 ## Acceptance criteria
 - [x] AC1 (R1, R2): Starting the recorder twice leaves one recorder process and opens the viewer; closing the viewer leaves the recorder and no viewer or WebView2 process; the `--exit` command ends the recorder. Check: `scripts/lifecycle-check.ps1`.
