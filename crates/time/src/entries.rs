@@ -913,8 +913,10 @@ mod tests {
                 let barrier = barrier.clone();
                 std::thread::spawn(move || {
                     let db = TimeDb::open(&path).unwrap();
-                    barrier.wait();
                     for i in 0..ROUNDS {
+                        // All start together each round. Without this a thread that writes again
+                        // at once can keep another waiting past the busy timeout on a slow disk.
+                        barrier.wait();
                         db.timer_start(&timer(USER), T0 + (n * ROUNDS + i) as i64)
                             .unwrap();
                     }
