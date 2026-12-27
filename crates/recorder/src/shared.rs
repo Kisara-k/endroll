@@ -540,7 +540,7 @@ impl Shared {
             now_ts: end_core::now_ms(),
             countdowns: self.host().views(),
             away: self.away(),
-            focus: self.focus_status(),
+            focus: crate::focus::at(self.focus_status(), end_core::now_ms()),
         }
     }
 
