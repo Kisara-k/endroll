@@ -2,7 +2,7 @@
 //! project, owner and day from entries. Everything is clipped to the asked range `[from, to)`;
 //! a running entry ends at `now`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::days::{DayOf, local_day, split_days};
 use crate::db::TimeDb;
@@ -10,8 +10,9 @@ use crate::error::Result;
 use crate::intervals::{Interval, clip, union};
 use crate::model::{
     ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, Entry, EntryFilter, EntryTotal,
-    OwnerFilter, OwnerTotal, RangeDay, RangeTotals,
+    OwnerFilter, OwnerTotal, RangeDay, RangeTotals, Span,
 };
+use crate::redact::Exclusions;
 use crate::sorter::Sorter;
 use crate::{EXCLUDED_APP, USER};
 
@@ -40,20 +41,58 @@ pub(crate) fn clip_entry(e: &Entry, from: i64, to: i64, now: i64) -> Option<Inte
 }
 
 impl TimeDb {
-    /// Time of the activity periods in `[from, to)` per application, per window or per project
-    /// (as the [`crate::Sorter`] decides), longest first. See [`ActivityTotal`] for what each grouping fills in.
+    /// Ids of the projects whose activity counts as a break.
+    pub(crate) fn break_projects(&self) -> Result<HashSet<i64>> {
+        Ok(self
+            .projects(true)?
+            .into_iter()
+            .filter(|p| p.is_break)
+            .map(|p| p.id)
+            .collect())
+    }
+
+    /// Time of the activity periods in `[from, to)` per application, per window, per website or
+    /// per project (as the [`crate::Sorter`] decides), longest first. See [`ActivityTotal`] for
+    /// what each grouping fills in.
     pub fn activity_summary(
         &self,
         from: i64,
         to: i64,
         by: ActivityGroup,
     ) -> Result<Vec<ActivityTotal>> {
-        let spans = self.spans_between(from, to)?;
+        self.summarize(self.spans_between(from, to)?, from, to, by)
+    }
+
+    /// [`TimeDb::activity_summary`] for agents and models: a period that `excluded` covers, also
+    /// one recorded before it was excluded, counts as an unnamed one.
+    pub fn activity_summary_excluding(
+        &self,
+        from: i64,
+        to: i64,
+        by: ActivityGroup,
+        excluded: &Exclusions,
+    ) -> Result<Vec<ActivityTotal>> {
+        let mut spans = self.spans_between(from, to)?;
+        for s in &mut spans {
+            if excluded.covers(&s.app, &s.title, &s.site) {
+                excluded.unname(s);
+            }
+        }
+        self.summarize(spans, from, to, by)
+    }
+
+    fn summarize(
+        &self,
+        spans: Vec<Span>,
+        from: i64,
+        to: i64,
+        by: ActivityGroup,
+    ) -> Result<Vec<ActivityTotal>> {
         let (sorter, names) = if by == ActivityGroup::Project {
-            let names: HashMap<i64, String> = self
+            let names: HashMap<i64, (String, bool)> = self
                 .projects(true)?
                 .into_iter()
-                .map(|p| (p.id, p.name))
+                .map(|p| (p.id, (p.name, p.is_break)))
                 .collect();
             (self.sorter()?, names)
         } else {
@@ -75,6 +114,8 @@ impl TimeDb {
                             app_name: String::new(),
                             project_id: None,
                             ms: 0,
+                            site: String::new(),
+                            is_break: false,
                         });
                     // The most recent display name wins.
                     if !s.app_name.is_empty() {
@@ -92,6 +133,8 @@ impl TimeDb {
                         app_name: String::new(),
                         project_id: None,
                         ms: 0,
+                        site: String::new(),
+                        is_break: false,
                     });
                     if !s.app_name.is_empty() {
                         t.app_name = s.app_name.clone();
@@ -104,13 +147,31 @@ impl TimeDb {
                     groups.entry(key.clone()).or_insert_with(|| ActivityTotal {
                         key,
                         label: project_id
-                            .and_then(|id| names.get(&id).cloned())
+                            .and_then(|id| names.get(&id).map(|p| p.0.clone()))
                             .unwrap_or_else(|| NO_PROJECT_LABEL.to_string()),
                         app: String::new(),
                         app_name: String::new(),
                         project_id,
                         ms: 0,
+                        site: String::new(),
+                        is_break: project_id
+                            .and_then(|id| names.get(&id))
+                            .is_some_and(|p| p.1),
                     })
+                }
+                ActivityGroup::Site => {
+                    groups
+                        .entry(s.site.clone())
+                        .or_insert_with(|| ActivityTotal {
+                            key: s.site.clone(),
+                            label: s.site.clone(),
+                            app: String::new(),
+                            app_name: String::new(),
+                            project_id: None,
+                            ms: 0,
+                            site: s.site.clone(),
+                            is_break: false,
+                        })
                 }
             };
             total.ms += end - start;
@@ -271,11 +332,15 @@ impl TimeDb {
         out.owners.sort_by_key(|o| std::cmp::Reverse(o.ms));
         for d in self.daily_totals_with(from, to, now, tag, day_of)? {
             out.active_ms += d.active_ms;
+            out.break_ms += d.break_ms;
+            out.passive_ms += d.passive_ms;
             out.user_ms += d.user_ms;
             out.agent_ms += d.agent_ms;
             out.days.push(RangeDay {
                 day: d.day,
                 active_ms: d.active_ms,
+                break_ms: d.break_ms,
+                passive_ms: d.passive_ms,
                 user_ms: d.user_ms,
                 agent_ms: d.agent_ms,
                 entered_ms: entered.get(&d.day).copied().unwrap_or(0),
@@ -285,7 +350,7 @@ impl TimeDb {
     }
 
     /// Totals per local day in `[from, to)`, oldest first; days without any time are left out.
-    /// `active_ms` comes from activity periods. `user_ms` and `agent_ms` come from entries and
+    /// `active_ms` and `break_ms` come from activity periods. `user_ms` and `agent_ms` come from entries and
     /// count the time an owner's entries cover once, however many of them overlap.
     pub fn daily_totals(&self, from: i64, to: i64, now: i64) -> Result<Vec<DayTotal>> {
         self.daily_totals_filtered(from, to, now, None)
@@ -315,15 +380,28 @@ impl TimeDb {
             days.entry(day).or_insert(DayTotal {
                 day,
                 active_ms: 0,
+                break_ms: 0,
+                passive_ms: 0,
                 user_ms: 0,
                 agent_ms: 0,
             })
         }
         let mut days: BTreeMap<u32, DayTotal> = BTreeMap::new();
+        let sorter = self.sorter()?;
+        let breaks = self.break_projects()?;
         for s in self.spans_between(from, to)? {
             if let Some((start, end)) = clip(s.start_ts, s.end_ts, from, to) {
+                let is_break = sorter.project_of(&s).is_some_and(|p| breaks.contains(&p));
                 split_days(start, end, day_of, |d, a, b| {
-                    day(&mut days, d).active_ms += b - a;
+                    let t = day(&mut days, d);
+                    if is_break {
+                        t.break_ms += b - a;
+                    } else {
+                        t.active_ms += b - a;
+                        if s.passive {
+                            t.passive_ms += b - a;
+                        }
+                    }
                 });
             }
         }
@@ -361,7 +439,7 @@ mod tests {
     use crate::entries::testutil::{entry, timer};
     use crate::rules::testutil::rule;
     use crate::spans::testutil::span;
-    use crate::{NewSpan, NewTimer, RuleField, local_day_range};
+    use crate::{NewSpan, NewTimer, ProjectPatch, RuleField, local_day_range};
 
     fn brief(totals: &[ActivityTotal]) -> Vec<(&str, &str, i64)> {
         totals
@@ -413,6 +491,8 @@ mod tests {
                 app_name: "Code".into(),
                 project_id: None,
                 ms: 30 * MIN,
+                site: String::new(),
+                is_break: false,
             }
         );
         assert!(
@@ -604,12 +684,16 @@ mod tests {
                 DayTotal {
                     day: 20260615,
                     active_ms: 2 * HOUR,
+                    break_ms: 0,
+                    passive_ms: 0,
                     user_ms: 2 * HOUR,
                     agent_ms: 4 * HOUR,
                 },
                 DayTotal {
                     day: 20260616,
                     active_ms: HOUR,
+                    break_ms: 0,
+                    passive_ms: 0,
                     user_ms: 3 * HOUR + 30 * MIN,
                     agent_ms: 0,
                 },
@@ -624,6 +708,8 @@ mod tests {
             vec![DayTotal {
                 day: 20260615,
                 active_ms: HOUR,
+                break_ms: 0,
+                passive_ms: 0,
                 user_ms: HOUR,
                 agent_ms: 0,
             }]
@@ -724,6 +810,8 @@ mod tests {
         let day = |day: u32, active_ms, user_ms, agent_ms, entered_ms| RangeDay {
             day,
             active_ms,
+            break_ms: 0,
+            passive_ms: 0,
             user_ms,
             agent_ms,
             entered_ms,
@@ -732,6 +820,8 @@ mod tests {
             got,
             RangeTotals {
                 active_ms: 2 * HOUR,
+                break_ms: 0,
+                passive_ms: 0,
                 user_ms: 2 * HOUR,
                 agent_ms: 3 * HOUR,
                 entered_ms: 3 * HOUR,
@@ -751,6 +841,90 @@ mod tests {
     }
 
     #[test]
+    fn site_totals_group_by_website_and_add_up_like_the_others() {
+        let (_d, db) = open();
+        for (start, site) in [
+            (0, "a.example"),
+            (10, ""),
+            (30, "a.example"),
+            (40, "b.example"),
+        ] {
+            let id = db
+                .span_open(&NewSpan {
+                    start_ts: T0 + start * MIN,
+                    app: "firefox.exe".into(),
+                    site: site.into(),
+                    ..Default::default()
+                })
+                .unwrap();
+            db.span_touch(id, T0 + (start + 10) * MIN).unwrap();
+        }
+        let totals = db
+            .activity_summary(T0, T0 + HOUR, ActivityGroup::Site)
+            .unwrap();
+        assert_eq!(
+            brief(&totals),
+            vec![
+                ("a.example", "a.example", 20 * MIN),
+                ("", "", 10 * MIN),
+                ("b.example", "b.example", 10 * MIN),
+            ]
+        );
+        assert_eq!(totals[0].site, "a.example");
+        let apps = db
+            .activity_summary(T0, T0 + HOUR, ActivityGroup::App)
+            .unwrap();
+        assert_eq!(apps[0].ms, totals.iter().map(|t| t.ms).sum::<i64>());
+    }
+
+    #[test]
+    fn break_time_stands_beside_the_active_time_and_passive_time_inside_it() {
+        let (_d, db) = open();
+        let utc = fixed_day(0);
+        let pause = db.project_create("Pause", None, T0).unwrap();
+        let patch = ProjectPatch {
+            is_break: Some(true),
+            ..Default::default()
+        };
+        db.project_update(pause.id, &patch).unwrap();
+        rule(&db, pause.id, RuleField::App, "game", 0);
+        span(&db, T0, T0 + 30 * MIN, "code.exe", "a");
+        span(&db, T0 + 30 * MIN, T0 + 40 * MIN, "game.exe", "b");
+        let id = db
+            .span_open(&NewSpan {
+                start_ts: T0 + 40 * MIN,
+                app: "vlc.exe".into(),
+                passive: true,
+                ..Default::default()
+            })
+            .unwrap();
+        db.span_touch(id, T0 + 45 * MIN).unwrap();
+
+        let got = db
+            .range_totals_with(T0, T0 + HOUR, T0 + HOUR, None, &utc)
+            .unwrap();
+        let parts = (35 * MIN, 10 * MIN, 5 * MIN);
+        assert_eq!((got.active_ms, got.break_ms, got.passive_ms), parts);
+        let day = &got.days[0];
+        assert_eq!((day.active_ms, day.break_ms, day.passive_ms), parts);
+        let projects = db
+            .activity_summary(T0, T0 + HOUR, ActivityGroup::Project)
+            .unwrap();
+        assert_eq!(
+            projects
+                .iter()
+                .map(|t| (t.project_id, t.is_break))
+                .collect::<Vec<_>>(),
+            vec![(None, false), (Some(pause.id), true)]
+        );
+        assert!(
+            db.suggest(T0, T0 + HOUR, T0 + HOUR, &Default::default())
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn the_public_reports_use_the_local_days_of_this_machine() {
         let (_d, db) = open();
         let day = end_core::storage::day_of(T0);
@@ -765,12 +939,16 @@ mod tests {
                 DayTotal {
                     day,
                     active_ms: 30 * MIN,
+                    break_ms: 0,
+                    passive_ms: 0,
                     user_ms: 20 * MIN,
                     agent_ms: 0,
                 },
                 DayTotal {
                     day: next,
                     active_ms: 30 * MIN,
+                    break_ms: 0,
+                    passive_ms: 0,
                     user_ms: 10 * MIN,
                     agent_ms: 0,
                 },

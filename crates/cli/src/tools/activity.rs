@@ -5,7 +5,8 @@
 use std::collections::BTreeMap;
 
 use end_time::{
-    ActivityGroup, EXCLUDED_APP, SuggestOptions, USER, redact, redact_suggestions, redact_totals,
+    ActivityGroup, EXCLUDED_APP, Exclusions, SuggestOptions, USER, redact, redact_suggestions,
+    redact_totals,
 };
 use serde_json::{Map, Value, json};
 
@@ -48,7 +49,7 @@ pub(super) const ACTIVITY_SUMMARY: Tool = Tool {
 fn project_totals(
     ctx: &Ctx,
     range: Range,
-    excluded: &[String],
+    excluded: &Exclusions,
 ) -> Result<Vec<(Option<i64>, i64)>, super::ToolError> {
     let db = ctx.db()?;
     let sorter = db.sorter()?;
@@ -78,6 +79,7 @@ fn activity_summary(ctx: &Ctx, args: &Args) -> ToolResult {
         .trim()
         .to_lowercase();
     let titles = settings.agent_window_titles;
+    let excluded = Exclusions::from(&settings);
     let mut note = None;
     let group = match wanted.as_str() {
         "app" => "app",
@@ -98,7 +100,7 @@ fn activity_summary(ctx: &Ctx, args: &Args) -> ToolResult {
     let mut total_ms = 0;
     if group == "project" {
         let projects = Projects::load(&ctx.db()?)?;
-        for (project_id, ms) in project_totals(ctx, range, &settings.excluded_apps)? {
+        for (project_id, ms) in project_totals(ctx, range, &excluded)? {
             total_ms += ms;
             let mut item = Map::new();
             item.insert("project".into(), projects.name(project_id));
@@ -112,8 +114,10 @@ fn activity_summary(ctx: &Ctx, args: &Args) -> ToolResult {
         } else {
             ActivityGroup::App
         };
-        let totals = ctx.db()?.activity_summary(range.from, range.to, by)?;
-        for t in redact_totals(totals, titles, &settings.excluded_apps) {
+        let totals = ctx
+            .db()?
+            .activity_summary_excluding(range.from, range.to, by, &excluded)?;
+        for t in redact_totals(totals, titles, &excluded) {
             total_ms += t.ms;
             let mut item = Map::new();
             item.insert("app".into(), json!(t.app));
@@ -179,7 +183,7 @@ fn activity_timeline(ctx: &Ctx, args: &Args) -> ToolResult {
     let spans = ctx.db()?.spans_between(range.from, range.to)?;
     // Redact first: periods that differ only in their title become one, and count as one
     // against `min_ms`.
-    let periods: Vec<Value> = redact(spans, titles, &settings.excluded_apps)
+    let periods: Vec<Value> = redact(spans, titles, &Exclusions::from(&settings))
         .iter()
         .filter_map(|s| {
             let (start, end) = (s.start_ts.max(range.from), s.end_ts.min(range.to));
@@ -252,9 +256,10 @@ fn suggest_entries(ctx: &Ctx, args: &Args) -> ToolResult {
     }
     let db = ctx.db()?;
     let projects = Projects::load(&db)?;
+    let excluded = Exclusions::from(&settings);
     let mut suggestions = redact_suggestions(
-        db.suggest(range.from, range.to, ctx.now, &opts)?,
-        &settings.excluded_apps,
+        db.suggest_excluding(range.from, range.to, ctx.now, &opts, &excluded)?,
+        &excluded,
     );
     // `end-time` builds suggestions from the periods as recorded. One that rests only on
     // applications that are excluded now would tell that such an application was in use for a

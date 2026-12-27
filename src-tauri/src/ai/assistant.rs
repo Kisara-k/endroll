@@ -15,8 +15,8 @@ use async_trait::async_trait;
 use chrono::{Days, Local, NaiveDate, NaiveDateTime, TimeZone};
 use end_time::history::{Origin, RequestState};
 use end_time::{
-    ActivityGroup, Actor, Entry, EntryPatch, NewAssignment, NewRule, ProjectPatch, RuleField,
-    RulePatch, USER, local_day_range, redact_totals,
+    ActivityGroup, Actor, EXCLUDED_APP, Entry, EntryPatch, Exclusions, NewAssignment, NewRule,
+    ProjectPatch, RuleField, RulePatch, USER, local_day_range, redact_totals,
 };
 use serde_json::{Value, json};
 
@@ -440,8 +440,8 @@ impl Host {
         self.engine.settings().is_ok_and(|s| s.ai_titles_allowed())
     }
 
-    fn excluded(&self) -> Result<Vec<String>> {
-        Ok(self.engine.settings()?.excluded_apps)
+    fn excluded(&self) -> Result<Exclusions> {
+        Ok(Exclusions::from(&self.engine.settings()?))
     }
 
     /// Run a change as the Assistant, in this request's journal request, begun with the first.
@@ -622,10 +622,14 @@ impl Host {
             "activity_by_project": by_project,
         });
         if self.titles() {
-            let windows =
-                self.engine
-                    .activity_summary(days.start, days.end, ActivityGroup::Title)?;
-            out["activity_by_window"] = redact_totals(windows, true, &self.excluded()?)
+            let excluded = self.excluded()?;
+            let windows = self.engine.activity_summary_excluding(
+                days.start,
+                days.end,
+                ActivityGroup::Title,
+                &excluded,
+            )?;
+            out["activity_by_window"] = redact_totals(windows, true, &excluded)
                 .into_iter()
                 .take(60)
                 .map(|t| json!({ "app": t.app, "title": t.label, "time": length(t.ms) }))
@@ -714,11 +718,16 @@ impl Host {
                 .collect(),
             "rules" => {
                 let (names, titles) = (names()?, self.titles());
+                let excluded = self.excluded()?;
                 self.engine
                     .rules()?
                     .into_iter()
                     .map(|r| {
-                        let hidden = r.field == RuleField::Title && !titles;
+                        let hidden = match r.field {
+                            RuleField::App => false,
+                            RuleField::Title => !titles,
+                            RuleField::Site => !titles || excluded.covers_site(&r.pattern),
+                        };
                         json!({
                             "id": r.id,
                             "project": names.get(&r.project_id),
@@ -737,8 +746,12 @@ impl Host {
                     .assignments()?
                     .into_iter()
                     .map(|a| {
-                        let shared =
-                            titles && !excluded.iter().any(|x| x.eq_ignore_ascii_case(&a.app));
+                        let shared = titles
+                            && !excluded.covers(
+                                &a.app,
+                                a.title.as_deref().unwrap_or_default(),
+                                a.site.as_deref().unwrap_or_default(),
+                            );
                         json!({
                             "id": a.id,
                             "project": names.get(&a.project_id),
@@ -746,6 +759,7 @@ impl Host {
                             "end": stamp(a.end_ts),
                             "app": shared.then_some(a.app),
                             "title": a.title.filter(|_| shared),
+                            "site": a.site.filter(|_| shared),
                         })
                     })
                     .collect()
@@ -756,13 +770,13 @@ impl Host {
                 let (names, titles) = (names()?, self.titles());
                 let excluded = self.excluded()?;
                 self.engine
-                    .suggestions(days.start, days.end)?
+                    .suggestions_excluding(days.start, days.end, &excluded)?
                     .into_iter()
                     .map(|s| {
                         let apps: Vec<&String> = s
                             .apps
                             .iter()
-                            .filter(|a| !excluded.iter().any(|x| x.eq_ignore_ascii_case(a)))
+                            .filter(|a| *a != EXCLUDED_APP && !excluded.covers(a, "", ""))
                             .collect();
                         json!({
                             "start": stamp(s.start_ts),

@@ -1,7 +1,7 @@
 //! Projects and rules.
 
 use end_core::settings::Settings;
-use end_time::{NewRule, Project, ProjectPatch, Rule, RuleField};
+use end_time::{Exclusions, NewRule, Project, ProjectPatch, Rule, RuleField};
 use serde_json::{Value, json};
 
 use super::{
@@ -135,12 +135,16 @@ const TITLES_OFF: &str = "Rules on window titles are not listed because window t
 
 /// Whether an agent may see a rule.
 ///
-/// Title rules hold text from window titles and stay hidden while titles are not shared.
+/// Title rules hold text from window titles, and website rules count as such: both stay hidden
+/// while titles are not shared, and a rule that names an excluded website stays hidden too.
 /// Application rules whose text names an application that is excluded now stay hidden too, so
 /// the rule list never names an excluded application.
 fn visible(rule: &Rule, settings: &Settings) -> bool {
     match rule.field {
-        RuleField::Title | RuleField::Site => settings.agent_window_titles,
+        RuleField::Title => settings.agent_window_titles,
+        RuleField::Site => {
+            settings.agent_window_titles && !Exclusions::from(settings).covers_site(&rule.pattern)
+        }
         RuleField::App => {
             let pattern = rule.pattern.trim().to_lowercase();
             !settings

@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use agent_kit::models::{AnswerRequest, Message, Role, quote_untrusted};
 use chrono::{Days, Local, NaiveDate};
 use end_time::history::{Origin, RequestId, RequestState};
-use end_time::{Actor, EXCLUDED_APP, NewAssignment, NewRule, Project, RuleField, local_day_range};
+use end_time::{
+    Actor, EXCLUDED_APP, Exclusions, NewAssignment, NewRule, Project, RuleField, local_day_range,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -274,6 +276,12 @@ fn candidates(engine: &Engine, from: i64, to: i64) -> Result<(Vec<Period>, Vec<U
     let settings = engine.settings()?;
     let mut periods = engine.periods(from, to)?;
     periods.retain(|p| p.app != EXCLUDED_APP && !settings.is_excluded(&p.app));
+    // A period with an excluded website or title is never asked about; it stays in the list, so
+    // that no assignment's range reaches over it.
+    let excluded = Exclusions::from(&settings);
+    for p in &mut periods {
+        p.sorted |= excluded.covers(&p.app, &p.title, &p.site);
+    }
     let memory = Memory::open(engine.home())?;
     let mut groups = Vec::new();
     for g in unsorted_groups(&periods) {
@@ -483,8 +491,9 @@ fn waiting_text(count: usize) -> String {
 
 /// What is sent to the model: the projects, the rules and the groups, all inside the marked block.
 fn prompt(engine: &Engine, projects: &[Project], groups: &[UnsortedGroup]) -> Result<String> {
-    let excluded: Vec<String> = engine
-        .settings()?
+    let settings = engine.settings()?;
+    let sites = Exclusions::from(&settings);
+    let excluded: Vec<String> = settings
         .excluded_apps
         .iter()
         .map(|a| a.trim().to_lowercase())
@@ -503,6 +512,7 @@ fn prompt(engine: &Engine, projects: &[Project], groups: &[UnsortedGroup]) -> Re
         .into_iter()
         .filter(|r| r.enabled && projects.iter().any(|p| p.id == r.project_id))
         .filter(|r| !(r.field == RuleField::App && names_excluded(&r.pattern)))
+        .filter(|r| !(r.field == RuleField::Site && sites.covers_site(&r.pattern)))
         .map(|r| json!({ "project_id": r.project_id, "field": r.field, "pattern": r.pattern }))
         .collect();
     let projects: Vec<_> = projects
@@ -583,7 +593,10 @@ async fn sort(
     if groups.is_empty() {
         return Ok(End::Done("There was nothing to sort.".to_string()));
     }
-    let projects = engine.projects(false)?;
+    let mut projects = engine.projects(false)?;
+    // Content is never judged a break by a model (R77): break projects are neither offered nor
+    // taken from an answer.
+    projects.retain(|p| !p.is_break);
     if projects.is_empty() {
         return Ok(End::Done(
             "There are no projects to sort into. Add one in Projects first.".to_string(),
@@ -980,7 +993,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use agent_kit::models::Error;
-    use end_time::{NewSpan, TimeDb, USER};
+    use end_time::{NewSpan, ProjectPatch, TimeDb, USER};
     use serde_json::Value;
 
     use super::*;
@@ -1247,6 +1260,28 @@ mod tests {
             [message.find(opening).unwrap() + opening.len()..message.rfind(closing).unwrap()];
         assert!(inside.contains(hostile));
         assert_eq!(text.matches(hostile).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn sort_never_offers_or_takes_a_break_project() {
+        let h = home(vec![]);
+        project(&h, "Castle");
+        let pause = project(&h, "Pause");
+        let patch = ProjectPatch {
+            is_break: Some(true),
+            ..Default::default()
+        };
+        h.engine.project_update(pause, &patch).unwrap();
+        two_groups(&h);
+        let h = set_script(
+            h,
+            vec![form(&[(1, Some(pause), true), (2, Some(pause), false)])],
+        );
+        run(&h, 1, 1).await;
+        assert!(!h.model.asked(0).text().contains("Pause"));
+        assert!(assigned(&h).is_empty());
+        let guesses: Vec<_> = waiting(&h).into_iter().map(|(_, g)| g.guess).collect();
+        assert_eq!(guesses, [None, None]);
     }
 
     #[tokio::test]
