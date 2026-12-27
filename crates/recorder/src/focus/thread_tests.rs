@@ -313,7 +313,7 @@ fn focus_a_break_after_the_end_continues_at_the_click() {
     focus.start_session(new);
     focus.to(nine() + 26 * MIN);
     focus.press("Session complete", "Take a break");
-    assert_eq!(focus.world.countdowns, [30 * MIN]);
+    assert!(focus.world.countdowns.is_empty(), "its end is told once");
 
     // The break is remembered over a restart.
     focus.shutdown();

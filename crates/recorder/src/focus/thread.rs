@@ -530,7 +530,6 @@ impl<R: Record, W: World> Focus<R, W> {
             if ms <= 0 {
                 return Err("A break needs a length.".into());
             }
-            self.world.break_countdown(ms)?;
             self.machine.rest(now + ms);
             let taken = event(now, SessionEventKind::Break, "", TAKEN, Some(now + ms));
             self.events.push((id, taken));
