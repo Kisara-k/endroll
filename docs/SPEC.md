@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-22
+updated: 2026-12-27
 ---
 
 # Specification: endroll
@@ -9,6 +9,13 @@ Required product behavior: what must be true and why, not how. Design is in
 [ARCHITECTURE.md](ARCHITECTURE.md), work in [PLAN.md](PLAN.md). Requirements and acceptance criteria
 exist only here (no separate PRD or requirements document); other documents refer to their ids.
 Lasting behavior only; per-change visual detail belongs in design, plan or tests.
+
+## Vision
+Endroll is to become a complete focus and productivity suite for one person on Windows: it helps
+them decide where their attention goes, protects it while they work, and shows honestly where it
+went. The record of time below is its foundation. The vision guides choices and requires nothing by
+itself; what could come next is in [directions/](directions/README.md)
+([record](history/records/2026-12-27-focus-and-productivity-suite.md)).
 
 ## Objective
 One person wants to know what they did on their Windows computer and where their time went.
@@ -189,7 +196,7 @@ Endroll's AI tasks uses. No model is built in.
   model (Endroll's AI works on the time record only, R54), multiple users, an installer, capture of the secure desktop (lock screen, UAC prompts).
 - Live synchronization with an online time tracker (files are exchanged by hand, R42), clients,
   billable rates, billing and invoicing, team features, and time tracking on other devices.
-- A stopwatch, alarms at a time of day, more than one tray icon, and custom notification sounds.
+- Alarms at a time of day, more than one tray icon, and custom notification sounds.
 - A model or model name built into the application, web search by Endroll's AI, Sort activity while
   the viewer program is not running (it catches up at its next start), and undo of deleted
   screenshots or pruned activity periods.

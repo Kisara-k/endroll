@@ -1,7 +1,7 @@
 ---
 updated: 2026-12-27
 branch: main
-history: [2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
+history: [2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
 plan: docs/PLAN.md
 ---
 
@@ -60,6 +60,10 @@ criteria wait for a real day of use and for Franziska herself.
   kit, run `cargo test -p endroll-viewer theme` with `ENDROLL_WRITE_SAMPLE=1`.
 - `end-time`'s test `two_connections_racing_to_start_a_timer_leave_one_running_entry` failed once
   with "database is locked" on a busy computer and passed when run again. Cause not looked into.
+
+## State (vision and directions, 2026-12-27)
+- SPEC has a Vision section (focus and productivity suite) and [directions/](directions/README.md)
+  holds the researched possibilities. Documents only; none is adopted, so nothing is to be built.
 
 ## Next steps
 0. After E1 is merged: `pnpm build:all` in the main checkout, then refresh the root `.lnk`
