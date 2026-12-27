@@ -10,12 +10,15 @@
     "app:dev": "cargo build -p end-recorder && tauri dev",
     "build:all": "tauri build --no-bundle && cargo build --release -p end-recorder -p end-cli",
     "demo": "node scripts/demo.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p extension",
     "test": "vitest run",
     "rust:test": "cargo test --workspace -q",
     "rust:clippy": "cargo clippy --workspace --all-targets -q -- -D warnings",
     "rust:fmt": "cargo fmt --all --check",
-    "verify": "pnpm typecheck && pnpm test && pnpm rust:fmt && pnpm rust:clippy && pnpm rust:test"
+    "verify": "pnpm typecheck && pnpm test && pnpm rust:fmt && pnpm rust:clippy && pnpm rust:test",
+    "extension:build": "node extension/build.mjs",
+    "extension:test": "vitest run extension",
+    "extension:check": "node scripts/extension-check.mjs"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3",
@@ -28,9 +31,11 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
+    "@types/chrome": "^0.3.10",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
+    "playwright-core": "~1.64.1",
     "typescript": "~6.0.3",
     "vite": "^8.0.16",
     "vitest": "^5"

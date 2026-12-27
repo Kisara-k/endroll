@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use end_core::now_ms;
 use end_time::{
-    ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, EntryTotal, RangeTotals,
+    ActivityGroup, ActivityTotal, DayProjectTotal, DayTotal, EntryTotal, Exclusions, RangeTotals,
     SuggestOptions, Suggestion, USER,
 };
 use serde::Serialize;
@@ -31,6 +31,7 @@ pub struct Period {
     pub app: String,
     pub app_name: String,
     pub title: String,
+    pub site: String,
     /// An assignment or a rule already gives it a project.
     pub sorted: bool,
 }
@@ -81,6 +82,7 @@ impl Engine {
                     app: s.app,
                     app_name: s.app_name,
                     title: s.title,
+                    site: s.site,
                 })
                 .collect())
         })
@@ -120,6 +122,17 @@ impl Engine {
         self.time(|db| db.activity_summary(from, to, by))
     }
 
+    /// [`Engine::activity_summary`] without what is excluded now.
+    pub fn activity_summary_excluding(
+        &self,
+        from: i64,
+        to: i64,
+        by: ActivityGroup,
+        excluded: &Exclusions,
+    ) -> Result<Vec<ActivityTotal>> {
+        self.time(|db| db.activity_summary_excluding(from, to, by, excluded))
+    }
+
     /// Entry time in `[from, to)` per project and owner, for every owner.
     pub fn entry_summary(
         &self,
@@ -155,6 +168,18 @@ impl Engine {
     /// Entries the activity in `[from, to)` suggests for the user.
     pub fn suggestions(&self, from: i64, to: i64) -> Result<Vec<Suggestion>> {
         self.time(|db| db.suggest(from, to, now_ms(), &SuggestOptions::default()))
+    }
+
+    /// [`Engine::suggestions`] where excluded periods are unnamed in `apps`.
+    pub fn suggestions_excluding(
+        &self,
+        from: i64,
+        to: i64,
+        excluded: &Exclusions,
+    ) -> Result<Vec<Suggestion>> {
+        self.time(|db| {
+            db.suggest_excluding(from, to, now_ms(), &SuggestOptions::default(), excluded)
+        })
     }
 }
 
@@ -229,6 +254,7 @@ mod tests {
     #[test]
     fn reports_unsorted_groups_add_up_the_periods_without_a_project() {
         let period = |start_ts, ms, app: &str, title: &str, sorted| Period {
+            site: String::new(),
             start_ts,
             ms,
             app: app.into(),

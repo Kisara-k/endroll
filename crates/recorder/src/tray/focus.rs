@@ -728,9 +728,9 @@ pub mod tests {
     #[test]
     fn tray_click_acts_on_the_session_in_the_icon() {
         assert_eq!(toggle(&FocusStatus::default()), None);
-        let running = session(Some(25 * 60_000), 60_000);
-        assert_eq!(toggle(&running(running.clone())), Some(Choice::Pause));
-        let paused = paused(running, PauseKind::Break);
+        let active = session(Some(25 * 60_000), 60_000);
+        assert_eq!(toggle(&running(active.clone())), Some(Choice::Pause));
+        let paused = paused(active, PauseKind::Break);
         assert_eq!(toggle(&running(paused)), Some(Choice::Resume));
     }
 }

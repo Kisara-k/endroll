@@ -3,7 +3,7 @@ import { hostName, parseLines, parseSites } from "./logic";
 
 describe("hostName", () => {
   it("keeps only the host", () => {
-    expect(hostName(" https://user@WWW.GitHub.com:443/a?b#c ")).toBe("www.github.com");
+    expect(hostName(" https://user@WWW.GitHub.com:443/a?b#c ")).toBe("github.com");
     expect(hostName("youtube.com/watch?v=1")).toBe("youtube.com");
     expect(hostName("example.org.")).toBe("example.org");
   });

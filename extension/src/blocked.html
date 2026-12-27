@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Blocked</title>
+    <link rel="stylesheet" href="blocked.css" />
+  </head>
+  <body>
+    <main>
+      <p class="brand">Endroll</p>
+      <h1 id="heading">This website is kept away</h1>
+      <p id="working" hidden><span class="label">You are working on</span><span id="intention"></span></p>
+      <div id="left" hidden>
+        <span class="label">Still to do</span>
+        <ul id="goals"></ul>
+      </div>
+      <p id="lost" role="status" hidden>Endroll is not reachable. This page opens by itself within a minute.</p>
+      <div class="actions">
+        <button id="back" class="primary" type="button">Go back to work</button>
+        <button id="minutes" type="button" disabled>Allow for 5 minutes</button>
+        <button id="session" type="button">Allow for the rest of the session</button>
+      </div>
+    </main>
+    <script type="module" src="blocked.js"></script>
+  </body>
+</html>
