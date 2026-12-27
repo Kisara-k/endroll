@@ -12,9 +12,10 @@ use std::time::Duration;
 
 use end_core::Settings;
 use end_core::ipc::Away;
-use end_time::{NewSpan, TimeDb};
+use end_time::{Entry, NewSpan, OwnerFilter, TimeDb};
 
 use crate::capture::{Foreground, ForegroundReader};
+use crate::focus::{Activity, FocusMsg};
 use crate::log::log;
 use crate::shared::{Shared, TrackMsg, bump};
 use crate::tracker::{Command, TrackEvent, Tracker, TrackerConfig};
@@ -39,6 +40,11 @@ pub struct Tracking<R, O> {
     /// Local day (YYYYMMDD) of the last retention run.
     pruned_day: Option<u32>,
     last_error: Option<String>,
+    /// Whether something keeps the user there; `run` asks Windows, tests answer themselves.
+    presence: Box<dyn FnMut() -> bool>,
+    /// The focus thread heard of a period that has not ended for it, and when it was closed.
+    focus_open: bool,
+    closed_at: i64,
 }
 
 impl<R, O> Tracking<R, O>
@@ -62,6 +68,9 @@ where
             row: None,
             pruned_day: None,
             last_error: None,
+            presence: Box::new(|| false),
+            focus_open: false,
+            closed_at: 0,
         }
     }
 
@@ -107,7 +116,22 @@ where
                 }
                 self.configure(now);
             }
-            Some(TrackMsg::Tab { .. } | TrackMsg::NoTab { .. } | TrackMsg::Browser { .. }) => {}
+            Some(TrackMsg::Tab {
+                browser,
+                title,
+                host,
+            }) => self.feed(
+                TrackEvent::Tab {
+                    browser,
+                    title,
+                    host,
+                },
+                now,
+            ),
+            Some(TrackMsg::NoTab { browser }) => self.feed(TrackEvent::NoTab { browser }, now),
+            Some(TrackMsg::Browser { browser, connected }) => {
+                self.feed(TrackEvent::Browser { browser, connected }, now)
+            }
             Some(TrackMsg::Shutdown) => self.feed(TrackEvent::Shutdown, now),
         }
     }
@@ -150,6 +174,11 @@ where
     }
 
     fn feed(&mut self, event: TrackEvent, now: i64) {
+        // Input cannot change it, and comes too often to copy the policy each time.
+        if event != TrackEvent::Input {
+            let listed = !self.shared.site_policy().is_free();
+            self.tracker.set_sites_listed(listed);
+        }
         let mut events = VecDeque::from([event]);
         let mut commands = Vec::new();
         while let Some(event) = events.pop_front() {
@@ -165,25 +194,52 @@ where
                         app,
                         app_name,
                         title,
-                    } => self.open_period(
-                        NewSpan {
-                            start_ts,
-                            app,
-                            app_name,
-                            title,
-                            ..Default::default()
-                        },
-                        end_ts,
-                    ),
+                        site,
+                        passive,
+                    } => {
+                        self.focus_open = true;
+                        self.shared.send_focus(FocusMsg::Activity(Activity {
+                            ts: start_ts,
+                            app: app.clone(),
+                            app_name: app_name.clone(),
+                            title: title.clone(),
+                            site: site.clone(),
+                            passive,
+                        }));
+                        self.open_period(
+                            NewSpan {
+                                start_ts,
+                                app,
+                                app_name,
+                                title,
+                                site,
+                                passive,
+                            },
+                            end_ts,
+                        );
+                    }
+                    Command::ReadPresence => {
+                        events.push_back(TrackEvent::Presence((self.presence)()));
+                    }
+                    Command::Uncovered(exe) => {
+                        self.shared.send_focus(FocusMsg::Uncovered(exe));
+                    }
                     Command::Away { from_ts, to_ts } => self.on_away(from_ts, to_ts),
                     Command::Touch { end_ts } => self.write_end(end_ts),
                     Command::Close { end_ts } => {
                         self.write_end(end_ts);
+                        self.closed_at = end_ts;
                         self.current = None;
                         self.row = None;
                     }
                 }
             }
+        }
+        // Nobody there, or tracking stopped: no period follows the one that was closed.
+        if self.focus_open && !self.tracker.has_period() {
+            self.focus_open = false;
+            self.shared
+                .send_focus(FocusMsg::ActivityEnded(self.closed_at));
         }
     }
 
@@ -191,6 +247,7 @@ where
     /// they left, remember the absence for them to keep or discard (R41). The time record is
     /// asked here and only here, so a countdown or a recorder without absences never reads it.
     fn on_away(&mut self, from_ts: i64, to_ts: i64) {
+        self.shared.send_focus(FocusMsg::Back { from_ts, to_ts });
         if !self.settings.away_prompt {
             return;
         }
@@ -205,18 +262,29 @@ where
                 return;
             }
         };
-        // An unanswered absence whose entry has since stopped is no longer a question.
+        // Also the entries that ended during the absence: a session's may have.
+        let entries = db.entries_between(from_ts, to_ts, &OwnerFilter::User);
+        let entries = match entries {
+            Ok(entries) => entries,
+            Err(e) => {
+                self.report(format!("the time entries could not be read: {e}"));
+                return;
+            }
+        };
+        // An unanswered absence whose entry has since stopped is no longer a question, unless
+        // its session ended during that absence.
         if let Some(pending) = self.shared.away()
             && !running.iter().any(|e| e.id == pending.entry_id)
+            && !matches!(
+                db.entry(pending.entry_id),
+                Ok(Some(e)) if session_ended_within(&e, pending.from_ts, pending.to_ts)
+            )
         {
             self.shared.set_away(None);
         }
-        if let Some(entry) = running
-            .iter()
-            .find(|e| e.owner == end_time::USER && e.start_ts < from_ts)
-        {
+        if let Some(entry_id) = away_entry(&running, &entries, from_ts, to_ts) {
             self.shared.set_away(Some(Away {
-                entry_id: entry.id,
+                entry_id,
                 from_ts,
                 to_ts,
             }));
@@ -312,11 +380,33 @@ where
     }
 }
 
+/// The entry an absence is asked about: the user's running one, or one of a session that ended
+/// during the absence (R61). Either must have started before the user left.
+fn away_entry(running: &[Entry], others: &[Entry], from_ts: i64, to_ts: i64) -> Option<i64> {
+    running
+        .iter()
+        .find(|e| e.owner == end_time::USER && e.start_ts < from_ts)
+        .or_else(|| {
+            others
+                .iter()
+                .find(|e| session_ended_within(e, from_ts, to_ts))
+        })
+        .map(|e| e.id)
+}
+
+fn session_ended_within(e: &Entry, from_ts: i64, to_ts: i64) -> bool {
+    e.owner == end_time::USER
+        && e.session_id.is_some()
+        && e.start_ts < from_ts
+        && e.end_ts.is_some_and(|end| end > from_ts && end <= to_ts)
+}
+
 /// Body of the tracker thread. Returns after [`TrackMsg::Shutdown`], with the open period
 /// closed.
 pub fn run(rx: Receiver<TrackMsg>, shared: Arc<Shared>) {
     let mut reader = ForegroundReader::default();
     let mut tracking = Tracking::new(shared, move || reader.read(), TimeDb::open_default);
+    tracking.presence = Box::new(|| crate::presence::read().there());
     tracking.start(end_core::now_ms());
     loop {
         let msg = match tracking.next_wake() {
@@ -875,5 +965,87 @@ mod tests {
         });
         rig.deliver(901);
         assert_eq!(rig.shared.away(), None);
+    }
+
+    #[test]
+    fn tracker_thread_away_asks_about_a_session_entry_that_ended_meanwhile() {
+        let entry = |id, start_ts, end_ts, session_id| Entry {
+            id,
+            start_ts,
+            end_ts,
+            project_id: None,
+            description: String::new(),
+            owner: end_time::USER.into(),
+            created_by: end_time::USER.into(),
+            created_ts: 0,
+            updated_ts: 0,
+            tags: Vec::new(),
+            session_id,
+            todo_id: None,
+        };
+        let ended = entry(2, 0, Some(500), Some(1));
+        assert_eq!(
+            away_entry(&[], std::slice::from_ref(&ended), 100, 900),
+            Some(2)
+        );
+        let running = entry(3, 0, None, None);
+        assert_eq!(
+            away_entry(&[running], std::slice::from_ref(&ended), 100, 900),
+            Some(3)
+        );
+        // Ended at the last input (a pause), or no session's: nothing to ask.
+        assert_eq!(away_entry(&[], &[ended], 500, 900), None);
+        let plain = entry(4, 0, Some(500), None);
+        assert_eq!(away_entry(&[], &[plain], 100, 900), None);
+    }
+
+    #[test]
+    fn tracker_thread_marks_passive_periods_and_tells_the_focus_thread() {
+        let mut rig = Rig::started(Settings::default());
+        let (tx, focus) = std::sync::mpsc::channel();
+        rig.shared.install_focus(tx);
+        let there = Rc::new(Cell::new(true));
+        rig.tracking.presence = Box::new({
+            let there = there.clone();
+            move || there.get()
+        });
+        rig.step(0, TrackMsg::Input);
+        rig.step(10, TrackMsg::Input);
+        let wake = rig.tracking.next_wake().unwrap();
+        rig.tracking.step(None, wake);
+        there.set(false);
+        let wake = rig.tracking.next_wake().unwrap();
+        rig.tracking.step(None, wake);
+        assert_eq!(rig.tracking.next_wake(), None);
+        rig.step(1000, TrackMsg::Input);
+        let passive: Vec<bool> = rig
+            .db()
+            .spans_between(rig.t0, rig.t0 + DAY_MS)
+            .unwrap()
+            .iter()
+            .map(|s| s.passive)
+            .collect();
+        assert_eq!(passive, vec![false, true]);
+
+        let sent: Vec<String> = focus
+            .try_iter()
+            .map(|m| match m {
+                FocusMsg::Activity(a) => format!("activity {} {}", (a.ts - rig.t0) / S, a.passive),
+                FocusMsg::ActivityEnded(ts) => format!("ended {}", (ts - rig.t0) / S),
+                FocusMsg::Back { from_ts, to_ts } => {
+                    format!("back {} {}", (from_ts - rig.t0) / S, (to_ts - rig.t0) / S)
+                }
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            sent,
+            [
+                "activity 0 false",
+                "activity 10 true",
+                "ended 190",
+                "back 190 1000"
+            ]
+        );
     }
 }
