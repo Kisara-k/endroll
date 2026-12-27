@@ -68,7 +68,7 @@ function RuleRow({ rule, onChange, onDelete }: RuleRowProps) {
         />
       </td>
       <td>
-        <NumberField aria-label="Priority" value={priority} onChange={changePriority} style={{ width: "calc(72px * var(--ui-text-scale))" }} />
+        <NumberField aria-label="Priority" value={priority} onChange={changePriority} style={{ width: "calc(72px * var(--ui-text-room))" }} />
       </td>
       <td>
         <Switch label="Rule enabled" checked={rule.enabled} onChange={(enabled) => onChange({ enabled })} />
@@ -344,7 +344,7 @@ export function ProjectsView(_props: ViewProps) {
                   />
                   <label className="inline-controls">
                     <span className="unit">Priority</span>
-                    <NumberField value={newRule.priority} onChange={(priority) => setNewRule({ ...newRule, priority })} style={{ width: "calc(72px * var(--ui-text-scale))" }} />
+                    <NumberField value={newRule.priority} onChange={(priority) => setNewRule({ ...newRule, priority })} style={{ width: "calc(72px * var(--ui-text-room))" }} />
                   </label>
                   <button type="submit" className="btn" data-action="add-rule" disabled={!newRule.pattern.trim()}>
                     <Plus size={14} />

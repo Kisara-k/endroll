@@ -193,7 +193,7 @@ function Preview() {
       <button type="button" className="btn">Secondary</button>
       <button type="button" className="chip" aria-pressed={selected} onClick={() => setSelected(!selected)}>Toggle</button>
       <span className="badge accent">12</span>
-      <input className="input" style={{ width: "calc(96px * var(--ui-text-scale))" }} defaultValue="Text" autoComplete="off" aria-label="Sample text field" />
+      <input className="input" style={{ width: 96 }} defaultValue="Text" autoComplete="off" aria-label="Sample text field" />
       <Select aria-label="Sample dropdown" value={option} onChange={setOption} options={SAMPLE_OPTIONS} />
       <label className="check"><input type="checkbox" defaultChecked />Check</label>
     </div>

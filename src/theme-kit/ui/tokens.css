@@ -39,6 +39,7 @@
 
     /* Masters: one value that moves a whole group ------------------------------------------------ */
     --ui-text-scale: var(--t-text-scale, 1); /* every text size: the Text size setting */
+    --ui-text-room: max(1, var(--ui-text-scale)); /* for a width or height made for one piece of text: grows with it, never shrinks */
     --ui-compact: var(--t-compact, 0); /* the Density setting: 1 is compact. A size that shrinks is calc(<comfortable> - <less> * var(--ui-compact)) */
     --ui-space-unit: calc(2px - 0.5px * var(--ui-compact)); /* every spacing step */
     --ui-motion-scale: var(--t-motion, 1); /* every movement; 0 turns them all off. --t-motion is the app's Animations setting */
@@ -168,7 +169,7 @@
     /* Control shape. Fields and buttons each have a radius (--t-field-radius, --t-button-radius, from
        the Corner rounding settings). The fallbacks are the kit's small radius, so the kit also works
        on a theme-kit that does not send them yet. */
-    --ui-label-width: 132px; /* the label in a label and control row, so controls share a left edge */
+    --ui-label-width: calc(132px * var(--ui-text-room)); /* the label in a label and control row, so controls share a left edge */
     --ui-control-height: calc(30px - 4px * var(--ui-compact));
     --ui-control-height-sm: calc(26px - 4px * var(--ui-compact));
     --ui-control-font-size: var(--ui-text-md); /* one text size for every single-line control */
@@ -196,8 +197,8 @@
     --ui-button-on-text: var(--t-accent-text);
     --ui-button-primary-text: var(--t-on-accent);
     --ui-chip-bg-selected: color-mix(in srgb, var(--t-accent) 22%, var(--t-raised));
-    --ui-badge-height: 18px;
-    --ui-badge-height-mini: 16px;
+    --ui-badge-height: calc(18px * var(--ui-text-room));
+    --ui-badge-height-mini: calc(16px * var(--ui-text-room));
 
 
     /* Check marks (checkbox, radio) and switches. Always edged: without a border an unticked box

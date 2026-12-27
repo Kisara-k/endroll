@@ -222,9 +222,9 @@ function Editor({ countdown: c, now, presets, onAct, onCreated, onDelete, onSave
         </div>
         <fieldset className="editor-duration">
           <legend>Duration</legend>
-          <NumberField aria-label="Hours" unit="h" min={0} max={99} value={Number(draft.h)} onChange={(n) => set("h", String(n))} style={{ width: "calc(76px * var(--ui-text-scale))" }} />
-          <NumberField aria-label="Minutes" unit="min" min={0} max={9999} value={Number(draft.m)} onChange={(n) => set("m", String(n))} style={{ width: "calc(96px * var(--ui-text-scale))" }} />
-          <NumberField aria-label="Seconds" unit="s" min={0} max={9999} value={Number(draft.s)} onChange={(n) => set("s", String(n))} style={{ width: "calc(76px * var(--ui-text-scale))" }} />
+          <NumberField aria-label="Hours" unit="h" min={0} max={99} value={Number(draft.h)} onChange={(n) => set("h", String(n))} style={{ width: "calc(76px * var(--ui-text-room))" }} />
+          <NumberField aria-label="Minutes" unit="min" min={0} max={9999} value={Number(draft.m)} onChange={(n) => set("m", String(n))} style={{ width: "calc(96px * var(--ui-text-room))" }} />
+          <NumberField aria-label="Seconds" unit="s" min={0} max={9999} value={Number(draft.s)} onChange={(n) => set("s", String(n))} style={{ width: "calc(76px * var(--ui-text-room))" }} />
         </fieldset>
       </div>
       {problem !== "" && (

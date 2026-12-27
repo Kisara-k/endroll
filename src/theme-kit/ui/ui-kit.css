@@ -162,7 +162,7 @@
   .combobox-empty { padding: var(--ui-space-xs) var(--ui-space-sm); color: var(--t-text-3); font-size: var(--ui-control-font-size); }
 
   /* Number field (NumberField.tsx) ----------------------------------------------------------- */
-  .stepper { position: relative; display: inline-flex; width: 96px; vertical-align: middle; --stepper-end: 26px; }
+  .stepper { position: relative; display: inline-flex; width: calc(96px * var(--ui-text-room)); vertical-align: middle; --stepper-end: 26px; }
   .stepper.no-buttons { --stepper-end: 8px; }
   .stepper .input { width: 100%; padding-inline-end: var(--stepper-end); font-variant-numeric: tabular-nums; }
   .stepper.has-unit .input { text-align: end; padding-inline-end: calc(var(--stepper-end) + var(--stepper-unit) + 5px); }
@@ -200,7 +200,7 @@
   .field-label { width: var(--ui-label-width); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-medium); color: var(--t-text-2); }
   /* Fields side by side share their columns, so every row lines up; one column when two do not fit. */
   .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, max-content)); max-width: 420px; gap: var(--ui-space-lg) var(--ui-space-2xl); }
-  .field-grid .stepper { width: 130px; }
+  .field-grid .stepper { width: calc(130px * var(--ui-text-room)); }
   label.field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); font-size: var(--ui-text-sm); color: var(--t-text-2); font-weight: var(--ui-weight-medium); }
 
   /* Checkbox and radio: every one in the app, no class needed ----------------------------------- */
@@ -278,7 +278,7 @@
   .slider:focus-visible::-webkit-slider-thumb { outline: var(--ui-focus-line); outline-offset: var(--ui-focus-offset); }
   .slider:focus-visible::-moz-range-thumb { outline: var(--ui-focus-line); outline-offset: var(--ui-focus-offset); }
   .slider:disabled { opacity: var(--ui-disabled-opacity); cursor: default; }
-  .slider-value.stepper { width: calc(66px + var(--slider-extra, 0) * 1ch); } /* longer numbers and units get more room */
+  .slider-value.stepper { width: calc(66px * var(--ui-text-room) + var(--slider-extra, 0) * 1ch); } /* longer numbers and units get more room */
 
   /* Color circles: <button class="swatch" aria-pressed style="background: ..."> in .swatches ---------- */
   .swatches { display: flex; align-items: center; gap: var(--ui-space-xs); flex-wrap: wrap; }
@@ -310,7 +310,7 @@
     border: var(--ui-border-width) solid var(--ui-field-border-color); border-radius: var(--ui-button-radius);
   }
   .seg button {
-    height: var(--ui-control-height); margin-block: calc(-1 * var(--ui-border-width)); padding: 0 var(--ui-space-lg); border: 0;
+    min-height: var(--ui-control-height); margin-block: calc(-1 * var(--ui-border-width)); padding: 0 var(--ui-space-lg); border: 0;
     border-radius: var(--ui-button-radius); background: transparent; color: var(--t-text-2); cursor: pointer; font-size: var(--ui-control-font-size);
     font-weight: var(--ui-weight-medium); /* the same chosen or not, so nothing shifts */
   }
@@ -390,7 +390,7 @@
 
   /* Date and time fields (DateField.tsx, TimeField.tsx) ------------------------------------------ */
   .date-field { position: relative; display: inline-flex; align-items: center; width: fit-content; }
-  .date-field .input.date { width: 132px; padding-inline-end: var(--ui-control-height); font-variant-numeric: tabular-nums; }
+  .date-field .input.date { width: calc(132px * var(--ui-text-room)); padding-inline-end: var(--ui-control-height); font-variant-numeric: tabular-nums; }
   .date-trigger { position: absolute; inset-inline-end: 1px; }
   .date-trigger svg { width: var(--ui-icon-sm); height: var(--ui-icon-sm); }
   .field-error {
@@ -398,7 +398,7 @@
     max-width: min(22rem, 70vw); padding: var(--ui-space-2xs) var(--ui-space-sm); border-radius: var(--ui-box-radius);
     background: var(--ui-popover-bg-solid); color: var(--ui-danger); box-shadow: var(--ui-popover-shadow); font-size: var(--ui-text-sm);
   }
-  .input.time { width: 72px; font-variant-numeric: tabular-nums; }
+  .input.time { width: calc(72px * var(--ui-text-room)); font-variant-numeric: tabular-nums; }
 
   /* Color picker (ColorPicker.tsx) and appearance settings (AppearanceSettings.tsx) ---------------- */
   .popover:has(> .color-editor, > .palette-row) { width: 258px; }
