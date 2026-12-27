@@ -86,7 +86,8 @@ pub struct Focus<R, W> {
     sorter: Sorter,
     goals: Vec<TimeGoal>,
     limited: Vec<Limited>,
-    /// Limits announced, by goal and start of its period.
+    /// Limits announced since the start, by goal and start of its period; the record keeps the
+    /// newest of each.
     announced: HashSet<(i64, i64)>,
     activity: Option<Activity>,
     limit_at: Option<i64>,
@@ -1245,7 +1246,10 @@ impl<R: Record, W: World> Focus<R, W> {
             if p.to_ts > now {
                 self.period_ends = Some(self.period_ends.map_or(p.to_ts, |t| t.min(p.to_ts)));
             }
-            if self.announced.insert((p.goal.id, p.from_ts)) {
+            // When it cannot be noted, telling twice is better than not at all.
+            if self.announced.insert((p.goal.id, p.from_ts))
+                && noted(self.record.limit_told(p.goal.id, p.from_ts)).unwrap_or(true)
+            {
                 let wait = self.world.settings().allow_wait_s;
                 self.show(texts::limit(p.goal.id, &p.name, kept_away.is_some(), wait));
             }

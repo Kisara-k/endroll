@@ -501,7 +501,7 @@ fn block_a_website_allowed_in_the_browser_goes_into_the_policy() {
 }
 
 #[test]
-fn limit_a_reached_limit_is_announced_once_and_keeps_the_application_away() {
+fn limit_a_reached_limit_is_announced_once_also_after_a_restart_and_keeps_the_application_away() {
     let (_dir, path, mut focus) = setup();
     let db = TimeDb::open(&path).unwrap();
     let span = db
@@ -525,14 +525,18 @@ fn limit_a_reached_limit_is_announced_once_and_keeps_the_application_away() {
     .unwrap();
     focus.message(FocusMsg::Reload);
     focus.message(FocusMsg::Reload);
-    let announced = focus
-        .world
-        .prompts
-        .iter()
-        .filter(|a| matches!(a, Ask::Show(m) if m.title == "Time limit reached"))
-        .count();
-    assert_eq!(announced, 1);
+    let announced = |focus: &Thread| {
+        let title = "Time limit reached";
+        let asks = focus.world.prompts.iter();
+        asks.filter(|a| matches!(a, Ask::Show(m) if m.title == title))
+            .count()
+    };
+    assert_eq!(announced(&focus), 1);
     assert_eq!(focus.world.status.limited.len(), 1);
+    drop(focus);
+    let mut focus = start_at(&path, nine() + MIN);
+    assert_eq!(announced(&focus), 0);
+    assert_eq!(focus.world.status.limited.len(), 1, "still kept away");
     focus.to(midnight_after(nine()) + MIN);
     assert!(focus.world.status.limited.is_empty());
 }

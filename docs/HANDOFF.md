@@ -92,10 +92,8 @@ Focus suite:
   window title in the record.
 - An application that asks about unsaved work inside its own window counts as refusing and is minimized.
 - A crashed program can leave the microphone marked as in use; time then counts as present for three hours.
-- "Time limit reached" is said again after a restart of the recorder.
-- The focus thread recognizes a database held by another program by the words of the error. SQLite is built in,
-  so the words change only with an update of `rusqlite`; `focus_a_busy_database_answers_busy_and_never_acts_later`
-  fails then.
+- A `history.db` held by another program is recognized by the words of the error (`time.db` by its code): `agent-kit`
+  passes only text. SQLite is built in, so the words change only with an update of `rusqlite`.
 - All four programs must be rebuilt together for schema 9.
 - With titles allowed, a window title holding an instruction could cause a wrong assignment or edit
   without a question; it shows in the history and can be undone. Told to the owner in general terms

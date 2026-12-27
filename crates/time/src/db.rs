@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use agent_kit::history::Journal;
-use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::changes::Recording;
-use crate::error::{Error, Result, invalid};
+use crate::error::{Result, invalid};
 
 /// Schema version this build reads and writes (`PRAGMA user_version`).
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -271,7 +271,7 @@ pub struct TimeDb {
 
 impl TimeDb {
     /// Open the database at `path`, creating the file, its directory and the schema when missing
-    /// and upgrading an older schema in place. Fails with [`Error::Invalid`] when the file was
+    /// and upgrading an older schema in place. Fails with [`crate::Error::Invalid`] when the file was
     /// written by a newer build.
     pub fn open(path: &Path) -> Result<Self> {
         Self::open_with(path, MIGRATIONS)
@@ -356,20 +356,12 @@ fn upgrade(conn: &Connection, migrations: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn is_busy(e: &Error) -> bool {
-    matches!(
-        e,
-        Error::Db(rusqlite::Error::SqliteFailure(f, _))
-            if matches!(f.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
-    )
-}
-
 /// Repeat `f` while another connection holds the lock, for as long as the busy timeout.
 fn retry_busy<T>(mut f: impl FnMut() -> Result<T>) -> Result<T> {
     let deadline = Instant::now() + BUSY_TIMEOUT;
     loop {
         match f() {
-            Err(e) if is_busy(&e) && Instant::now() < deadline => {
+            Err(e) if e.is_busy() && Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(20));
             }
             other => return other,
@@ -398,7 +390,7 @@ pub(crate) mod testutil {
 mod tests {
     use super::testutil::*;
     use super::*;
-    use crate::{NewEntry, NewSpan, USER};
+    use crate::{Error, NewEntry, NewSpan, USER};
 
     fn version(db: &TimeDb) -> i64 {
         user_version(&db.conn).unwrap()
@@ -426,6 +418,20 @@ mod tests {
             .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
             .unwrap();
         assert_eq!(busy, 5000);
+    }
+
+    #[test]
+    fn a_write_while_another_connection_writes_fails_as_busy() {
+        let (dir, db) = open();
+        let other = TimeDb::open(&dir.path().join("time.db")).unwrap();
+        other.set_busy_timeout(Duration::from_millis(20)).unwrap();
+        db.write(|_| {
+            assert!(other.write(|_| Ok(())).unwrap_err().is_busy());
+            Ok(())
+        })
+        .unwrap();
+        other.write(|_| Ok(())).unwrap();
+        assert!(!Error::NotFound.is_busy());
     }
 
     #[test]

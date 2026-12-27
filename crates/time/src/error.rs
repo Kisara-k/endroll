@@ -2,6 +2,8 @@
 
 use std::io;
 
+use rusqlite::ErrorCode;
+
 /// What can go wrong in the time record. The messages are meant to be shown to a person.
 #[derive(Debug)]
 pub enum Error {
@@ -13,6 +15,18 @@ pub enum Error {
     Invalid(String),
     /// The row asked for does not exist.
     NotFound,
+}
+
+impl Error {
+    /// Another connection held `time.db` for longer than this one waits. Not known for
+    /// `history.db`: its errors arrive as text.
+    pub fn is_busy(&self) -> bool {
+        matches!(
+            self,
+            Error::Db(rusqlite::Error::SqliteFailure(f, _))
+                if matches!(f.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+        )
+    }
 }
 
 impl std::fmt::Display for Error {

@@ -49,6 +49,8 @@ pub trait Record {
     fn sorter(&mut self) -> Result<Sorter>;
     fn time_goals(&mut self) -> Result<Vec<TimeGoal>>;
     fn progress(&mut self, now: i64) -> Result<Vec<GoalProgress>>;
+    /// Note that a limit is told in the period from `from_ts`; false when it was before.
+    fn limit_told(&mut self, id: i64, from_ts: i64) -> Result<bool>;
 }
 
 /// `time.db`, opened by the focus thread for itself.
@@ -63,9 +65,11 @@ fn user() -> Actor {
 }
 
 fn text(e: end_time::Error) -> String {
+    let busy = e.is_busy();
     let text = e.to_string();
-    // Another program held the record for longer than the focus thread waits.
-    if text.ends_with("database is locked") {
+    // Another program held the record for longer than the focus thread waits. The history file
+    // beside it says so only in words.
+    if busy || text.ends_with("database is locked") {
         super::BUSY.to_string()
     } else {
         text
@@ -202,6 +206,10 @@ impl Record for DbRecord {
 
     fn progress(&mut self, now: i64) -> Result<Vec<GoalProgress>> {
         self.db()?.goal_progress(now).map_err(text)
+    }
+
+    fn limit_told(&mut self, id: i64, from_ts: i64) -> Result<bool> {
+        self.db()?.limit_told(id, from_ts).map_err(text)
     }
 }
 

@@ -240,6 +240,20 @@ impl TimeDb {
         })
     }
 
+    /// Note that the user is told of this limit in the period starting at `from_ts`; false when
+    /// that was noted before. Kept so that a restart does not tell it again. Not part of the
+    /// history.
+    pub fn limit_told(&self, id: i64, from_ts: i64) -> Result<bool> {
+        self.write(|c| {
+            Ok(c.execute(
+                "INSERT INTO counters (name, value) VALUES (?1, ?2)
+                 ON CONFLICT (name) DO UPDATE SET value = excluded.value
+                     WHERE value <> excluded.value",
+                params![format!("limit_told_{id}"), from_ts],
+            )? > 0)
+        })
+    }
+
     /// The enabled goals with the time of the day or week that `now` is in. From recorded activity
     /// for applications and websites, and for projects from activity sorted to them.
     pub fn goal_progress(&self, now: i64) -> Result<Vec<GoalProgress>> {
@@ -312,6 +326,18 @@ mod tests {
     use crate::lists::testutil::{redo, undo_last};
     use crate::spans::testutil::span;
     use crate::{NewRule, RuleField};
+
+    #[test]
+    fn goals_a_limit_is_told_once_per_period_also_after_reopening() {
+        let (dir, db) = open();
+        assert!(db.limit_told(1, T0).unwrap());
+        assert!(!db.limit_told(1, T0).unwrap());
+        assert!(db.limit_told(2, T0).unwrap(), "each limit for itself");
+        drop(db);
+        let db = TimeDb::open(&dir.path().join("time.db")).unwrap();
+        assert!(!db.limit_told(1, T0).unwrap());
+        assert!(db.limit_told(1, T0 + DAY).unwrap());
+    }
 
     fn goal(field: GoalField, value: &str, per: GoalPeriod) -> NewTimeGoal {
         NewTimeGoal {
