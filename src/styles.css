@@ -15,7 +15,7 @@ ul { list-style: none; }
 [hidden] { display: none !important; }
 [tabindex='-1']:focus-visible { outline: none; }
 
-.workspace { display: flex; flex-direction: column; gap: var(--ui-space-xl); height: 100vh; height: 100dvh; padding: var(--ui-space-xl) var(--app-gutter); }
+.workspace { display: flex; flex-direction: column; gap: var(--app-gutter); height: 100vh; height: 100dvh; padding: var(--app-gutter); }
 
 /* The kit's controls keep their size and stay on one line in a tight row */
 .btn, .badge, .chip { flex: none; }
@@ -55,7 +55,7 @@ div.field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); fon
 .views button:is(:hover, [aria-current]) { color: var(--t-text); }
 
 /* Layout */
-.layout { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: clamp(var(--ui-space-lg), 1.6vw, var(--ui-space-2xl)); flex: 1; min-height: 0; }
+.layout { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: var(--app-gutter); flex: 1; min-height: 0; }
 .sidebar { display: flex; flex-direction: column; min-height: 0; padding: var(--ui-space-lg); gap: var(--ui-space-lg); }
 .side-section { display: flex; flex-direction: column; gap: var(--ui-space-md); min-width: 0; }
 .side-section + .side-section { padding-top: var(--ui-space-lg); border-top: var(--ui-line); }
@@ -462,7 +462,7 @@ div.field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); fon
 }
 @media (max-width: 759px) {
   body { overflow: auto; }
-  .workspace { height: auto; min-height: 100dvh; gap: var(--ui-space-lg); padding: var(--ui-space-md) var(--ui-space-lg) var(--ui-space-lg); }
+  .workspace { height: auto; min-height: 100dvh; gap: var(--ui-space-lg); padding: var(--ui-space-lg); }
   .topbar { min-height: 0; padding: var(--ui-space-sm); }
   .brand-icon { width: 37px; height: 37px; }
   .views { flex-wrap: wrap; max-width: 100%; } /* a small window with a large zoom */

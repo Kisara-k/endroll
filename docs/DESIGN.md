@@ -57,7 +57,7 @@ image pixel on one screen pixel at every zoom.
   last row covered and the page does not move when one comes or goes.
 - A top bar (brand, view switch, recorder state and its actions) above a two-column layout: a
   sidebar (days and storage in Screenshots; projects and totals in Time) and the main area,
-  with `--gutter` between panels and around the window.
+  with `--app-gutter` between panels and on every side of the window.
 - **Time**: the running timer across the top of the main area, then the day on one horizontal
   time axis (activity periods colored by application or project, entries on a second lane), then
   the entry list and suggestions.

@@ -8,7 +8,7 @@
 
 @layer app {
   :root {
-    --app-gutter: clamp(var(--ui-space-lg), 2vw, var(--ui-space-3xl));
+    --app-gutter: var(--ui-space-xl); /* between panels, and the same on every side of the window */
     --app-text-clock: calc(34px * var(--ui-text-scale)); /* the time left in the timer editor */
 
     /* Free space at the end of every page, so that its last row can be scrolled clear of a notice. Always
