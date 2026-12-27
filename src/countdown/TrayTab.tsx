@@ -366,7 +366,7 @@ export function TrayTab({ settings, active, onSaved }: Props) {
                     disabled={!indicator.warning_enabled}
                     min={1}
                     max={indicator.warning_kind === "percent" ? 99 : 999}
-                    style={{ width: 72 }}
+                    style={{ width: "calc(72px * var(--ui-text-scale))" }}
                     value={indicator.warning_value}
                     onChange={(v) => setInd("warning_value", v)}
                   />

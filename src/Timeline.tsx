@@ -2,12 +2,16 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Shot, thumbUrl } from "./api";
 import { appLabel, buildRows, formatCount, formatTime, triggerLabel } from "./format";
+import { useAppearance } from "./theme-kit/ui/useAppearance";
 
-const GAP = 4;
 const MIN_CELL = 216;
-const CAPTION = 24;
-const HOUR_ROW = 40;
-const PADDING = 16;
+
+/** The heights and the gap the stylesheet gives the rows (src/tokens.css), in pixels. */
+function rowSizes() {
+  const style = getComputedStyle(document.documentElement);
+  const px = (token: string) => Number.parseFloat(style.getPropertyValue(token));
+  return { hour: px("--app-hour-height"), caption: px("--app-thumb-caption-height"), gap: px("--app-thumb-gap") };
+}
 
 interface Props {
   shots: Shot[];
@@ -61,10 +65,15 @@ const Thumb = memo(function Thumb({
 
 export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onMissing }: Props) {
   const scroller = useRef<HTMLDivElement | null>(null);
+  const content = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
+  const { applied } = useAppearance();
+  // `applied` changes with the stylesheet, and so may density and text size.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const { hour, caption, gap } = useMemo(rowSizes, [applied]);
 
   useLayoutEffect(() => {
-    const el = scroller.current;
+    const el = content.current;
     if (!el) return;
     const observer = new ResizeObserver(() => setWidth(el.clientWidth));
     observer.observe(el);
@@ -72,24 +81,23 @@ export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onM
     return () => observer.disconnect();
   }, []);
 
-  const inner = Math.max(0, width - PADDING * 2);
-  const columns = Math.max(1, Math.floor((inner + GAP) / (MIN_CELL + GAP)));
-  const cell = Math.floor((inner - GAP * (columns - 1)) / columns);
-  const shotRow = Math.round((cell * 10) / 16) + CAPTION + GAP;
+  const columns = Math.max(1, Math.floor((width + gap) / (MIN_CELL + gap)));
+  const cell = Math.floor((width - gap * (columns - 1)) / columns);
+  const shotRow = Math.round((cell * 10) / 16) + caption + gap;
   const rows = useMemo(() => buildRows(shots, columns), [shots, columns]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (rows[i].kind === "hour" ? HOUR_ROW : shotRow),
+    estimateSize: (i) => (rows[i].kind === "hour" ? hour : shotRow),
     overscan: 4,
-    paddingStart: 4,
+    paddingStart: gap,
   });
 
   useLayoutEffect(() => {
     virtualizer.measure();
-    // Row heights depend on the cell size and on which rows are hour headers.
-  }, [shotRow, rows, virtualizer]);
+    // Row heights depend on the cell size, the settings and on which rows are hour headers.
+  }, [hour, shotRow, rows, virtualizer]);
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
@@ -129,7 +137,7 @@ export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onM
 
   return (
     <div className="timeline" ref={scroller} tabIndex={-1}>
-      <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+      <div ref={content} style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
         {width > 0 &&
           virtualizer.getVirtualItems().map((item) => {
             const row = rows[item.index];
@@ -147,7 +155,7 @@ export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onM
                 ) : (
                   <div
                     className="thumb-row"
-                    style={{ gridTemplateColumns: `repeat(${columns}, ${cell}px)`, gap: GAP }}
+                    style={{ gridTemplateColumns: `repeat(${columns}, ${cell}px)` }}
                   >
                     {row.shots.map((shot) => (
                       <Thumb key={shot.id} shot={shot} onOpen={onOpen} onMissing={onMissing} />

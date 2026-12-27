@@ -2,10 +2,10 @@
    The page itself is agent-kit's and looks the same in every application. */
 @layer app {
 .dialog.framed:has(.models-panel) { --ui-dialog-width: 860px; }
-.models-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 8px; }
+.models-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-lg); margin-top: var(--ui-space-sm); }
 
-.titles-question { display: grid; gap: 8px; padding: 12px; box-shadow: inset 0 0 0 var(--ui-border-width) var(--app-selected-line); }
-.titles-question h3 { font-size: var(--ui-text-md); font-weight: var(--ui-weight-semibold); }
+.titles-question { display: grid; gap: var(--ui-space-sm); padding: var(--ui-space-lg); box-shadow: inset 0 0 0 var(--ui-border-width) var(--app-selected-line); }
+.titles-question h3 { font: var(--ui-title-card); }
 .titles-question p { max-width: 70ch; font-size: var(--ui-text-sm); user-select: text; }
-.titles-answers { display: flex; flex-wrap: wrap; gap: 6px; }
+.titles-answers { display: flex; flex-wrap: wrap; gap: var(--ui-space-xs); }
 }

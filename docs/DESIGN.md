@@ -11,7 +11,8 @@ are equal; every surface must be readable in both. The first look is dark, green
 defined in `theme-kit.json`. The user changes all of it under Settings, Appearance.
 
 Three things ignore the appearance on purpose: the tray icon, the two taskbars in its preview
-(they imitate Windows), and the screenshots.
+(they imitate Windows), and the screenshots. A screenshot at 100% and the icons in the preview put one
+image pixel on one screen pixel at every zoom.
 
 ## Tokens
 - `--t-*`: colors, corners and borders made from the user's settings. `--ui-*`: the kit's sizes,
@@ -27,7 +28,16 @@ Three things ignore the appearance on purpose: the tray icon, the two taskbars i
   current item; `--ui-danger` for errors and
   deleting, `--app-recording` (the same color) for recording, `--ui-warning` for paused. Their values
   are at the top of the kit's `tokens.css`, never in the app.
-- **Type**: the kit's sizes: 14 px base, 13 px controls and tables, 12 px captions, 17 px titles, tabular numbers for times and counts.
+- **Type**: the kit's sizes: 14 px base, 13 px controls and tables, 12 px captions, tabular numbers for times and counts.
+- **Titles** by role, as whole `font` values: `--ui-title-page` for the application's name and empty
+  views, `--ui-title-section` for a view's heading, dialogs and report groups, `--ui-title-card` for
+  panels, hours and settings groups, `--ui-title-group` for months and days in lists. What the user
+  asked the Assistant keeps the text size.
+- **Spacing**: every gap, padding and margin is a `--ui-space-*` step, which the Density setting
+  shrinks. Rows and bars with a minimum height have an `--app-<thing>-height` token that shrinks too.
+  Pictures, charts, dots and column widths keep their size. A list's indent follows its text (`em`).
+- **Sizes used by script**: `Timeline.tsx` reads its row heights and gap from tokens registered with
+  `@property`, so the stylesheet is their one source, and reads them again when the settings change.
 - **Layers**: `@layer ui-kit, app, theme, user`. Every rule of the app is inside `@layer app`.
 
 ## Components

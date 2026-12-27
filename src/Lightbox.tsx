@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Trash2, X } from "luci
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Shot, imageUrl, thumbUrl } from "./api";
 import { appLabel, formatBytes, formatCount, formatTime, triggerLabel } from "./format";
-import { IconButton } from "./ui";
+import { IconButton, useDevicePixelRatio } from "./ui";
 
 interface Props {
   shots: Shot[];
@@ -20,6 +20,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
   const [actual, setActual] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
+  const pixelRatio = useDevicePixelRatio();
   const dialog = useRef<HTMLDivElement | null>(null);
   const stage = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
@@ -84,7 +85,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
   if (!shot) return null;
 
   // At 100% one image pixel covers one physical screen pixel.
-  const actualWidth = shot.width / window.devicePixelRatio;
+  const actualWidth = shot.width / pixelRatio;
   const first = Math.max(0, Math.min(index - STRIP, shots.length - (STRIP * 2 + 1)));
   const strip = shots.slice(first, first + STRIP * 2 + 1);
 

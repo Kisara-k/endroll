@@ -2,13 +2,14 @@
 // sizes plus one magnified size; this component puts the pixels on canvases over light and dark
 // taskbar swatches.
 import { useEffect, useRef, useState } from "react";
+import { useDevicePixelRatio } from "../ui";
 import { type IndicatorStyle, type Preview, type PreviewVisual, countdownApi } from "./api";
 
 export const TRAY_SIZES = [16, 20, 24, 32];
 export const MAGNIFIED = 96;
 const ALL_SIZES = [...TRAY_SIZES, MAGNIFIED];
 
-/** Pixels on a canvas of their own size. */
+/** Pixels on a canvas that fills its place. */
 function Pixels({ preview, label }: { preview: Preview; label: string }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
@@ -26,7 +27,6 @@ function Pixels({ preview, label }: { preview: Preview; label: string }) {
       aria-label={label}
       width={preview.size}
       height={preview.size}
-      style={{ width: preview.size, height: preview.size }}
     />
   );
 }
@@ -68,6 +68,9 @@ const SURFACES = [
 
 export function PreviewSwatches({ images }: { images: Preview[] }) {
   const by = new Map(images.map((p) => [p.size, p]));
+  // One pixel of the icon on one pixel of the screen, as in the tray, whatever the zoom.
+  const pixelRatio = useDevicePixelRatio();
+  const place = (size: number) => ({ width: size / pixelRatio, height: size / pixelRatio });
   return (
     <div className="swatch-pair">
       {SURFACES.map((surface) => (
@@ -77,7 +80,7 @@ export function PreviewSwatches({ images }: { images: Preview[] }) {
               const p = by.get(size);
               return (
                 <div key={size} className="taskbar-size">
-                  <div className="taskbar-slot" style={{ width: size, height: size }}>
+                  <div className="taskbar-slot" style={place(size)}>
                     {p && <Pixels preview={p} label={`${size} px on a ${surface.name.toLowerCase()}`} />}
                   </div>
                   <span>{size}</span>
@@ -85,7 +88,7 @@ export function PreviewSwatches({ images }: { images: Preview[] }) {
               );
             })}
           </div>
-          <div className="taskbar-big">
+          <div className="taskbar-big" style={place(MAGNIFIED)}>
             {by.get(MAGNIFIED) && (
               <Pixels preview={by.get(MAGNIFIED) as Preview} label={`Magnified on a ${surface.name.toLowerCase()}`} />
             )}

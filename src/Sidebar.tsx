@@ -27,7 +27,7 @@ export function Sidebar(p: Props) {
   return (
     <aside className="sidebar card flush">
       <section className="side-section days-section">
-        <h2 className="section-title">
+        <h2 className="card-title">
           Days
           {p.days.length > 0 && <span className="count">{formatCount(p.days.length)}</span>}
         </h2>
@@ -58,7 +58,7 @@ export function Sidebar(p: Props) {
 
       <section className="side-section storage" aria-label="Archive">
         <div className="section-label">
-          <h2 className="section-title">Archive</h2>
+          <h2 className="card-title">Archive</h2>
           <IconButton className="small" label="Open archive folder" onClick={p.onOpenFolder}>
             <FolderOpen size={15} />
           </IconButton>

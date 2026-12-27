@@ -1,15 +1,15 @@
 /* The History view and the Undo notice. */
 @layer app {
 .history .day-head p { color: var(--t-text-2); }
-.history-selection { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
-.history-day h3 { padding: 0 6px 6px; color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-semibold); }
-.history-day ul { display: grid; gap: 2px; }
+.history-selection { display: flex; align-items: center; gap: var(--ui-space-sm); font-variant-numeric: tabular-nums; }
+.history-day h3 { padding: 0 var(--ui-space-xs) var(--ui-space-xs); color: var(--t-text-2); font: var(--ui-title-group); }
+.history-day ul { display: grid; gap: var(--ui-space-3xs); }
 .history-row {
-  display: grid; align-items: center; gap: 4px 10px; min-height: 40px; padding: 3px 6px; border-radius: var(--ui-row-radius);
+  display: grid; align-items: center; gap: var(--ui-space-2xs) var(--ui-space-md); min-height: var(--app-history-row-height); padding: var(--ui-space-3xs) var(--ui-space-xs); border-radius: var(--ui-row-radius);
   grid-template-columns: 30px 5ch 13ch minmax(0, 1fr) auto auto;
 }
 .history-row:is(:hover, :focus-within) { background: var(--t-raised); }
-.history-child { padding-left: 34px; }
+.history-child { padding-left: calc(var(--ui-space-xs) + 28px); }
 .history-lead { display: grid; place-items: center; }
 .history-toggle svg { transition: transform var(--ui-duration) ease-out; }
 .history-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
@@ -17,13 +17,13 @@
 .history-who { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .history-who[data-who='app_ai'], .history-who[data-who='agent'] { color: var(--t-accent-text); }
 .history-text { min-width: 0; overflow-wrap: anywhere; user-select: text; }
-.history-count { margin-left: 8px; color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.history-count { margin-left: var(--ui-space-sm); color: var(--t-text-2); font-size: var(--ui-text-sm); }
 .history-row[data-undone] .history-text { color: var(--t-text-2); text-decoration: line-through; }
 .history-row[data-undone] .history-count { text-decoration: none; display: inline-block; }
-.history-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 12ch; }
+.history-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--ui-space-3xs); min-width: 12ch; }
 .history-more { align-self: center; }
 .history-sides { width: 100%; border-collapse: collapse; user-select: text; }
-.history-sides :is(th, td) { padding: 6px 8px; border-top: var(--ui-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.history-sides :is(th, td) { padding: var(--ui-space-xs) var(--ui-space-sm); border-top: var(--ui-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .history-sides thead th { border-top: 0; color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-semibold); }
 .history-sides tbody th { width: 30%; color: var(--t-text-2); font-weight: 400; }
 .history-choices { flex-wrap: wrap; justify-content: flex-end; }
@@ -33,7 +33,7 @@
 .undo-notice:not(:empty) { anchor-name: --undo-notice; padding-top: var(--ui-space-sm); }
 .undo-notice [data-kind='success'] .toast-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* The kit's own toasts stand above it. */
-.toasts[popover] { bottom: anchor(--undo-notice top, 16px); }
+.toasts[popover] { bottom: anchor(--undo-notice top, var(--ui-space-xl)); }
 
 @media (max-width: 759px) {
   .history-row { grid-template-columns: 30px 5ch minmax(0, 1fr) auto; grid-template-areas: "lead time who state" ". text text text" ". actions actions actions"; }

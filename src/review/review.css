@@ -1,20 +1,20 @@
 /* The Sort view. */
 @layer app {
 .sort .day-head p { color: var(--t-text-2); }
-.sort-run { display: flex; gap: 8px; align-items: center; }
-.sort-column { display: grid; gap: 12px; width: 100%; max-width: 920px; margin: 0 auto; }
+.sort-run { display: flex; gap: var(--ui-space-sm); align-items: center; }
+.sort-column { display: grid; gap: var(--ui-space-lg); width: 100%; max-width: 920px; margin: 0 auto; }
 .sort-last { color: var(--t-text-2); user-select: text; overflow-wrap: anywhere; }
 .sort-last strong { color: var(--t-text); font-weight: var(--ui-weight-semibold); }
 .sort-last[data-state='failed'] { color: var(--ui-danger); }
-.sort-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 8px 8px 14px; border-radius: var(--app-inner-radius); background: var(--t-accent-subtle); overflow-wrap: anywhere; }
-.sort-review { display: grid; gap: 4px; padding: 10px 14px; border-radius: var(--app-inner-radius); background: var(--t-raised); }
-.sort-review > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
-.sort-review h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--ui-text-base); font-weight: var(--ui-weight-semibold); }
+.sort-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-sm) var(--ui-space-lg); padding: var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-lg); border-radius: var(--app-inner-radius); background: var(--t-accent-subtle); overflow-wrap: anywhere; }
+.sort-review { display: grid; gap: var(--ui-space-2xs); padding: var(--ui-space-md) var(--ui-space-lg); border-radius: var(--app-inner-radius); background: var(--t-raised); }
+.sort-review > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-sm); min-height: var(--ui-control-height); }
+.sort-review h3 { display: flex; align-items: center; gap: var(--ui-space-sm); margin: 0; font: var(--ui-title-card); }
 .sort-review ul { margin: 0; padding: 0; list-style: none; }
-.sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-top: var(--ui-line); }
+.sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-xs) var(--ui-space-lg); padding: var(--ui-space-sm) 0; border-top: var(--ui-line); }
 .sort-what { display: grid; flex: 1 1 240px; min-width: 0; user-select: text; }
 .sort-title { overflow-wrap: anywhere; }
 .sort-app { color: var(--t-text-2); font-size: var(--ui-text-sm); }
 .sort-time { flex: none; min-width: 72px; text-align: right; font-weight: var(--ui-weight-semibold); font-variant-numeric: tabular-nums; }
-.sort-choice { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.sort-choice { display: flex; align-items: center; gap: var(--ui-space-xs); margin-left: auto; }
 }

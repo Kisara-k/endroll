@@ -112,7 +112,7 @@ export function useTagManagement(): { section: ReactNode; dialogs: ReactNode } {
 
   const section = (
     <section className="side-section tags-section" aria-labelledby="tags-title">
-      <h2 className="section-title" id="tags-title">
+      <h2 className="card-title" id="tags-title">
         Tags
         {tags && tags.length > 0 && <span className="count">{tags.length}</span>}
       </h2>

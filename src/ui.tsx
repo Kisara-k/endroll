@@ -1,5 +1,5 @@
 // Small controls on top of theme-kit's, for the whole app.
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { type ButtonHTMLAttributes, type ReactNode, useSyncExternalStore } from "react";
 import { Combobox, type ComboboxOption, Select } from "./theme-kit/ui/Combobox";
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -58,6 +58,14 @@ export function Choice(p: {
 }) {
   return p.options.length > SCROLLS ? <Combobox {...p} /> : <Select {...p} />;
 }
+
+const onResize = (listener: () => void) => {
+  window.addEventListener("resize", listener);
+  return () => window.removeEventListener("resize", listener);
+};
+
+/** Screen pixels in one CSS pixel. It changes with the zoom, which also resizes the page. */
+export const useDevicePixelRatio = () => useSyncExternalStore(onResize, () => window.devicePixelRatio);
 
 /** Escape for this dialog, and not for a list or a picker that is open over it. */
 export const closesDialog = (e: KeyboardEvent) =>

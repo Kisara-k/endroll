@@ -228,7 +228,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
     <div className="layout" data-screen="time">
       <aside className="sidebar card flush">
         <section className="side-section days-section">
-          <h2 className="section-title">Days</h2>
+          <h2 className="card-title">Days</h2>
           <nav className="days time-days" aria-label="Days">
             {dayList.map((m) => (
               <div key={m.label} className="month">

@@ -68,7 +68,7 @@ function RuleRow({ rule, onChange, onDelete }: RuleRowProps) {
         />
       </td>
       <td>
-        <NumberField aria-label="Priority" value={priority} onChange={changePriority} style={{ width: 72 }} />
+        <NumberField aria-label="Priority" value={priority} onChange={changePriority} style={{ width: "calc(72px * var(--ui-text-scale))" }} />
       </td>
       <td>
         <Switch label="Rule enabled" checked={rule.enabled} onChange={(enabled) => onChange({ enabled })} />
@@ -164,7 +164,7 @@ export function ProjectsView(_props: ViewProps) {
     <div className="layout" data-screen="projects">
       <aside className="sidebar card flush">
         <section className="side-section days-section">
-          <h2 className="section-title">
+          <h2 className="card-title">
             Projects
             {projects.length > 0 && <span className="count">{projects.length}</span>}
           </h2>
@@ -344,7 +344,7 @@ export function ProjectsView(_props: ViewProps) {
                   />
                   <label className="inline-controls">
                     <span className="unit">Priority</span>
-                    <NumberField value={newRule.priority} onChange={(priority) => setNewRule({ ...newRule, priority })} style={{ width: 72 }} />
+                    <NumberField value={newRule.priority} onChange={(priority) => setNewRule({ ...newRule, priority })} style={{ width: "calc(72px * var(--ui-text-scale))" }} />
                   </label>
                   <button type="submit" className="btn" data-action="add-rule" disabled={!newRule.pattern.trim()}>
                     <Plus size={14} />
