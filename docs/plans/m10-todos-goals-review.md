@@ -46,10 +46,10 @@ project|app|site, value, block, enabled, created_by, updated_ts)`. History targe
   `day_review {day}`.
 
 ## Tasks
-- [ ] A0 Shared base for to-dos: first step, history kind, types, names - owns: all shared files
-- [ ] A0b The same for time goals and review: second step - needs: A0
+- [x] A0 Shared base for to-dos: first step, history kind, types, names - owns: all shared files
+- [x] A0b The same for time goals and review: second step - needs: A0
 - [ ] A1 [P] To-dos: record, agents, panel - needs: A0; verify: AC48
-- [ ] A2 [P] Figures, time goals, review in `end-time` - needs: A0b; verify: AC49 first half
+- [x] A2 [P] Figures, time goals, review in `end-time` - needs: A0b; verify: AC49 first half
 - [ ] B1 [P] Limits in the recorder - needs: A2; verify: AC49 second half
 - [ ] B2 [P] Goals and Day page - needs: A2; verify: AC50
 - [ ] C1 Walk, release build, documents

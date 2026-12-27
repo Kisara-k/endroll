@@ -56,14 +56,30 @@ list of such settings instead of today's two).
 Not covered (R73): a known browser comes to the front, websites are listed, and no connection of that
 browser matches the title within two seconds: say so once.
 
+## Trial (A0, 2026-12-27)
+Playwright's Chromium 156 with a temporary profile and local pages; repeated by `pnpm extension:check`.
+
+| Question | Result |
+|---|---|
+| Block or allow pages by host, beginning of a path | works, subdomains included |
+| Redirect to the block page by rule | does nothing without access to pages, so the extension covers the tab |
+| Page from a site's offline worker | passes the rules; the look at the address catches it |
+| Move inside a page | reported with the new address |
+| Restore a covered tab | the page loads again; what was typed on it is lost |
+| Registration | `HKCU\Software\Chromium` and `...\Google\Chrome` are read, the profile folder is not |
+| Recorder or helper killed | lifted after the set delay |
+
+Not tried: Chrome, Edge and Brave themselves (AC45). Which place Brave reads is not documented, so each
+browser gets its own entry.
+
 ## Tasks
-- [ ] A0 Spike in a test browser: rule kinds, a site with an offline worker, moves inside a page, restoring
+- [x] A0 Spike in a test browser: rule kinds, a site with an offline worker, moves inside a page, restoring
   a covered tab, killing helper and recorder; results here
-- [ ] A1 Shared base: database step, message types, settings, the tracker's website event - needs: A0; owns: all
+- [x] A1 Shared base: database step, message types, settings, the tracker's website event - needs: A0; owns: all
   shared files and `tracker.rs`
-- [ ] A2 [P] Extension with unit tests for rules, matching and lifting - owns: `extension/`
-- [ ] A3 [P] Helper and recorder side - owns: `crates/browser/`, `recorder/src/browser.rs`
-- [ ] A4 [P] Record: sorter, rules, reports, redaction - owns: those files in `crates/time`; verify: AC43
+- [x] A2 [P] Extension with unit tests for rules, matching and lifting - owns: `extension/`
+- [x] A3 [P] Helper and recorder side - owns: `crates/browser/`, `recorder/src/browser.rs`
+- [x] A4 [P] Record: sorter, rules, reports, redaction - owns: those files in `crates/time`; verify: AC43
 - [ ] A5 [P] Setup page, websites in lists, reports and rules - owns: their views
 - [ ] C1 `pnpm extension:check` (Playwright's Chromium with a temporary profile), release build,
   documents - verify: AC44; AC45 by hand

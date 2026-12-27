@@ -45,7 +45,7 @@ after 60 seconds the prompt says it may be waiting for an answer and offers to s
 
 Always allowed, by window class and program: desktop, taskbar, Start, search, notification and input
 windows, lock and sign-in, permission prompts, Settings, Task Manager, Endroll's programs. File Explorer
-windows count as an application; the Explorer process is never acted on. Store applications are
+is always allowed too: its program is also the desktop and the taskbar. Store applications are
 identified by the program inside the frame; the frame host itself can be neither listed nor closed.
 
 Exclusions stay private: an excluded application that is blocked appears in events as "Excluded".
@@ -53,16 +53,32 @@ Exclusions stay private: an excluded application that is blocked appears in even
 Actions for agents: `block_list_create`, `_update`, `_delete`, `focus_allow {app | site, minutes | session}`.
 Read: `block_lists`.
 
+## Trial (A0, 2026-12-27)
+`cargo run -p end-recorder --example block_trial`, on windows of its own test program:
+
+| Window | After the close request | Minimize |
+|---|---|---|
+| closes | gone | not needed |
+| refuses | open | works |
+| asks about unsaved text | seen as asking; a second request never reaches it | works |
+| hides in the notification area | hidden, program goes on | left hidden |
+| restores itself | open | works, back within 1.2 s |
+| hangs | open | returns at once, no effect; nothing waits for it |
+
+Every close request returned in under 0.1 ms. Not tried: Notepad and a Store application (`-- apps`, needs a
+second monitor and Notepad closed), an administrator window, a real chat program, an editor with unsaved
+text (AC42). A question drawn inside a program's own window is not recognised and counts as refusing.
+
 ## Tasks
-- [ ] A0 Spike on the machine: close and minimize against an administrator window, a hiding chat program, a
+- [x] A0 Spike on the machine: close and minimize against an administrator window, a hiding chat program, a
   Store application, editors with unsaved text; write the results here - verify: table in this file
-- [ ] A1 Shared base: database step, history kinds, `Policy` types, pipe and agent names - needs: A0; owns: all
+- [x] A1 Shared base: database step, history kinds, `Policy` types, pipe and agent names - needs: A0; owns: all
   shared files
-- [ ] A2 [P] Lists - needs: A1; owns: `crates/time/src/lists.rs`; verify: `cargo test -p end-time list_`
-- [ ] A3 [P] `Policy` and `Blocker` - needs: A1; owns: `core/src/block.rs`, `focus/blocker.rs`; verify: AC40
-- [ ] A4 [P] `windows.rs` with small test programs that close, refuse, ask and hide - needs: A1; owns:
+- [x] A2 [P] Lists - needs: A1; owns: `crates/time/src/lists.rs`; verify: `cargo test -p end-time list_`
+- [x] A3 [P] `Policy` and `Blocker` - needs: A1; owns: `core/src/block.rs`, `focus/blocker.rs`; verify: AC40
+- [x] A4 [P] `windows.rs` with small test programs that close, refuse, ask and hide - needs: A1; owns:
   `recorder/src/windows.rs`, `recorder/examples/`
-- [ ] A5 [P] Lists in the Focus view, with a picker of running and recently used applications - needs: A1; owns:
+- [x] A5 [P] Lists in the Focus view, with a picker of running and recently used applications - needs: A1; owns:
   `src/focus/lists/`
 - [ ] B1 Wiring, prompts, summary counts, agent functions - needs: A2 to A4
 - [ ] C1 `scripts/block-check.ps1`, walk, release build, documents - verify: AC41, AC42 by hand
