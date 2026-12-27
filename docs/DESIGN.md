@@ -10,7 +10,7 @@ panels with a hairline border, and screenshots and project colors carry the colo
 are equal; every surface must be readable in both. The first look is dark, green and round, and is
 defined in `theme-kit.json`. The user changes all of it under Settings, Appearance.
 
-Three things ignore the appearance on purpose: the tray icon, the two taskbars in its preview
+Some things ignore the appearance on purpose: the tray icon, the prompt window and the block page (below), the two taskbars in its preview
 (they imitate Windows), and the screenshots. A screenshot at 100% and the icons in the preview put one
 image pixel on one screen pixel at every zoom.
 
@@ -65,6 +65,15 @@ image pixel on one screen pixel at every zoom.
   shows time and application; trigger and window title are in the tooltip and the full view. Full
   view: the image on a `--app-stage-bg` stage, metadata bar above, filmstrip of neighbours below. Fit to
   window by default, `Z` toggles 100% with drag to pan.
+- **Focus**: the start form or the current session is the largest panel, left; to-dos, planned sessions
+  and lists in a column beside it; past sessions by day below. What waits for an answer (missed, just
+  finished) is a line above the form with its buttons.
+- **Prompt window** of the recorder: one panel centered on the monitor in use, over everything, that never
+  takes the keyboard. Title, one or two lines, goals to tick, buttons: the main one at the bottom right,
+  plain ones beside it, "allow" and "skip" quiet at the left. It uses the first look of Endroll in Windows'
+  light or dark, not the user's appearance, because the recorder has no theme code.
+- **Block page** in the browser: the same look and order as the prompt window, with the intention, the
+  goals left and when the session ends.
 - **Timers**: two sections on one switch. Timers: presets as chips above the countdown list (name,
   state and a thin progress line per row, the one shown in the tray marked "In tray"), with the
   editor of the selected countdown beside it. Tray icon: the preview on the left, drawn by the
@@ -74,6 +83,8 @@ image pixel on one screen pixel at every zoom.
   description; one tag field everywhere (a comma or Enter ends a tag, suggestions below).
 - **Time away**: a banner above the timer bar with the two choices, keep or discard; it never
   opens a dialog on its own.
+- **Day** (in Reports): one line of totals, then panels in a grid; each panel that shows something editable
+  elsewhere has a quiet button to that place. Breaks stand under work, never added to it.
 - **Reports**: range presets, totals as horizontal bars with the value at the end, user time and
   agent time in separate groups.
 - **Projects**: the project list with color and archive state, and the rules of the selected

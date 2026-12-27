@@ -1,14 +1,14 @@
 ---
-status: active
+status: done
 milestone: M10
 updated: 2026-12-27
 ---
 
 # M10: to-dos, time goals and day review
 
-Covers S17, S18, R80 to R84 and AC48 to AC50 of [../SPEC.md](../SPEC.md). To-dos need [M6](m6-focus-sessions.md)
+Covers S17, S18, R80 to R84 and AC48 to AC50 of [../SPEC.md](../../SPEC.md). To-dos need [M6](m6-focus-sessions.md)
 only; limits need [M7](m7-app-blocking.md), for websites also [M8](m8-browser.md); the review uses all.
-Research: [to-dos](../directions/todos-with-franziska.md), [goals and review](../directions/further-ideas.md#goals-and-limits).
+Research: [to-dos](../../directions/todos-with-franziska.md), [goals and review](../../directions/further-ideas.md#goals-and-limits).
 
 ## Settled decisions
 All are the agent's.
@@ -42,17 +42,17 @@ project|app|site, value, block, enabled, created_by, updated_ts)`. History targe
   command-line program use it.
 - UI: to-dos as a panel in the Focus view; time goals in Projects and Reports; the day review as the "Day"
   page of Reports.
-- Agents: `todos {after_no | open}`, `todo_add`, `todo_update`, `todo_delete`, `time_goals`, `time_goal_*`,
+- Agents: `todos {after_no | open}`, `todo_create`, `todo_update`, `todo_delete`, `time_goals`, `time_goal_*`,
   `day_review {day}`.
 
 ## Tasks
 - [x] A0 Shared base for to-dos: first step, history kind, types, names - owns: all shared files
 - [x] A0b The same for time goals and review: second step - needs: A0
-- [ ] A1 [P] To-dos: record, agents, panel - needs: A0; verify: AC48
+- [x] A1 [P] To-dos: record, agents, panel - needs: A0; verify: AC48
 - [x] A2 [P] Figures, time goals, review in `end-time` - needs: A0b; verify: AC49 first half
-- [ ] B1 [P] Limits in the recorder - needs: A2; verify: AC49 second half
-- [ ] B2 [P] Goals and Day page - needs: A2; verify: AC50
-- [ ] C1 Walk, release build, documents
+- [x] B1 [P] Limits in the recorder - needs: A2; verify: AC49 second half
+- [x] B2 [P] Goals and Day page - needs: A2; verify: AC50
+- [x] C1 Walk, release build, documents
 
 ## Risks
 - An item in both lists can drift apart; the rule for that is Franziska's follow-up.

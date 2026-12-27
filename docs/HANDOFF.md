@@ -1,7 +1,7 @@
 ---
 updated: 2026-12-27
 branch: main
-history: [2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
+history: [2026-12-27-closing-stays-the-default, 2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
 plan: docs/PLAN.md
 ---
 
@@ -17,13 +17,18 @@ undo, models as settings, interface for Franziska) is built and checked on the r
 criteria wait for a real day of use and for Franziska herself.
 
 ## State (focus suite, 2026-12-27)
-- Planned, not built: R58 to R84, M6 to M10 ([PLAN.md](PLAN.md), plans/). No code changed. The owner paused
-  the implementation; next is M6, task A0, when told to.
-- [verified] Links, ids and history records. An independent design review ran twice; its findings are in
-  the plans. The last corrections were not reviewed again.
-- [unknown] Everything about Windows and browsers marked as a trial (task A0 of M7, M8 and M9): read in
-  documentation, never run.
-- [open] Closing blocked applications by default has no support in research (SPEC, Open questions).
+M6 to M10 are built. [PLAN.md](PLAN.md) lists what waits for a person (T15 to T19).
+- [verified] `pnpm verify`; `pnpm extension:check` (headless test browser); `pnpm build:all`; on the release
+  build `scripts/{focus,block,lifecycle,countdown,mcp,viewer,idle}-check.ps1`, all passed. Recorder idle:
+  17.5 MB, 0 ms of processor time in 60 s; with a session running 18.6 MB.
+- [verified, built viewer off the screen, made-up data] A session from start to end in the Focus view, with
+  the window closed in between; the Day page against Reports and the agent tool; each of its links; every
+  view opened without an error.
+- [not run] `scripts/tracking-check.ps1` and `input_smoke`: they open windows on the primary monitor and send
+  keys. Nothing was seen of the tray icon, its menu and the prompt window on a real screen.
+- [unknown] Everything in a real Chrome, Edge or Brave. Which registry key Brave reads is not documented.
+- A program started by an agent's app may write the registry into a private copy: set the browser up from
+  Endroll started by the shortcut.
 
 ## State (M5, 2026-12-22)
 - [verified] `pnpm verify`, `pnpm build:all`, `scripts/lifecycle-check.ps1` (all pass, recorder
@@ -71,15 +76,28 @@ criteria wait for a real day of use and for Franziska herself.
   with "database is locked" on a busy computer and passed when run again. Cause not looked into.
 
 ## Next steps
-0. After E1 is merged: `pnpm build:all` in the main checkout, then refresh the root `.lnk`
-   (E1 built in its worktree and did not touch it).
+- The focus suite: T15 to T19 in PLAN.md, by hand. Then Franziska's side
+  ([follow-up](plans/archive/m6-focus-sessions.md#follow-up-for-franziska)).
 1. PLAN.md, "Waiting: M5" (T12, T13). Franziska's side needs her Endroll module to use this
    connection.
 2. When both pass, move [plans/m5-assistant.md](plans/m5-assistant.md) to `plans/archive/`.
 3. PLAN.md, "Waiting: M4" and "Waiting: M2", by hand.
 
 ## Open risks
-None is accepted by the owner.
+None is accepted by the owner, except closing applications by default
+([record](history/records/2026-12-27-closing-stays-the-default.md)).
+Focus suite:
+- Covering a page that was open before the block loses what was typed on it.
+- The extension needs the browser's developer mode; it is not in a store.
+- A page a website serves from its own offline store can run for a moment before it is covered.
+- After the extension disconnects, or with "websites" switched off, a page of an excluded website can leave its
+  window title in the record.
+- The prompt window is drawn by hand and screen readers do not read it; the tray menu offers the same.
+- An application that asks about unsaved work inside its own window counts as refusing and is minimized.
+- A crashed program can leave the microphone marked as in use; time then counts as present for three hours.
+- "Time limit reached" is said again after a restart of the recorder.
+- A database held by another program is recognized by the words of the error.
+- All four programs must be rebuilt together for schema 9.
 - With titles allowed, a window title holding an instruction could cause a wrong assignment or edit
   without a question; it shows in the history and can be undone. Told to the owner in general terms
   on 2026-12-22.
@@ -119,6 +137,7 @@ None is accepted by the owner.
   last view shown) with the real viewer.
 - The settings dialog holds several buttons named Save; the dialog's own is the primary one.
 - Only one `endroll-viewer` runs per Windows user; the release checks refuse to start beside one.
+- `ENDROLL_OFFSCREEN` keeps the viewer window and the prompts off the screen; the check scripts set it.
 - Vitest also collects tests from `.claude/worktrees/` while worktrees exist.
 - `tracking-check.ps1` and `input_smoke` need the keyboard focus and an otherwise quiet desktop.
 - `tauri` is run through `pnpm tauri`; there is no global `cargo tauri`.

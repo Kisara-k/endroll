@@ -48,7 +48,7 @@ their own, and a way to ask which sessions finished that neither misses nor repe
 
 **Franziska Studio** has focus sessions of her own today (verified: `src-tauri/src/ext/focus.rs`; her
 SPEC R17 keeps them separate). The scope is that only Endroll runs sessions in the end. That is later
-work in her repository: [list](../plans/m6-focus-sessions.md#follow-up-for-franziska).
+work in her repository: [list](../plans/archive/m6-focus-sessions.md#follow-up-for-franziska).
 
 ## Sources
 - [Harkin 2016](https://eprints.whiterose.ac.uk/id/eprint/87431/), [Epton 2017](https://pubmed.ncbi.nlm.nih.gov/29189034/)

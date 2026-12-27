@@ -1,14 +1,14 @@
 ---
-status: active
+status: done
 milestone: M9
 updated: 2026-12-27
 ---
 
 # M9: presence, breaks and check-ins
 
-Covers S16, R75 to R79 and AC46, AC47 of [../SPEC.md](../SPEC.md). Needs [M6](m6-focus-sessions.md); rules by
+Covers S16, R75 to R79 and AC46, AC47 of [../SPEC.md](../../SPEC.md). Needs [M6](m6-focus-sessions.md); rules by
 website need [M8](m8-browser.md). Presence (A1) depends on nothing and can be built earlier.
-Research: [breaks and presence](../directions/further-ideas.md), [check-ins](../directions/focus-sessions.md#check-ins).
+Research: [breaks and presence](../../directions/further-ideas.md), [check-ins](../../directions/focus-sessions.md#check-ins).
 
 ## Settled decisions
 All are the agent's.
@@ -63,8 +63,8 @@ assistant that holds the microphone.
 - [x] A1 Presence: its database step and the tracker - needs: A0; owns: `tracker.rs`, `tracking.rs`; verify: AC46
 - [x] A2 Break projects: database step, sorter, reports, sort - needs: A1; owns: those files
 - [x] A3 [P] Break clock and check-ins - needs: A2; owns: `focus/{breaks,checkins}.rs`; verify: AC47
-- [ ] A4 [P] Settings, Focus view, projects, agent functions - needs: A2
-- [ ] C1 Wiring, walk, release build, documents
+- [x] A4 [P] Settings, Focus view, projects, agent functions - needs: A2
+- [x] C1 Wiring, walk, release build, documents
 
 ## Risks
 - A stuck program can keep the display on for good; the limit and the mark contain it.

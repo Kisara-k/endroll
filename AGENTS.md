@@ -1,6 +1,6 @@
 # endroll
 
-Windows time tracker, countdown timers and activity record: a Rust tray recorder (screenshots, activity periods, countdowns), a Tauri 2 + React viewer, and a CLI/MCP server for agents.
+Windows time tracker, countdown timers and activity record: a Rust tray recorder (screenshots, activity periods, countdowns, focus sessions with blocking), a Tauri 2 + React viewer, a CLI/MCP server for agents, and a browser extension with its helper.
 
 ## Commands
 From the repository root.
@@ -10,7 +10,8 @@ From the repository root.
 - Lint/format: `pnpm rust:fmt`, `pnpm rust:clippy`, `pnpm typecheck`
 - Test: `pnpm rust:test`, `pnpm test`
 - Verify: `pnpm verify`
-- Release-build checks (open real windows; `countdown-check.ps1` does not): `scripts/*-check.ps1`, `cargo run -p end-recorder --example input_smoke`
+- Browser extension: `pnpm extension:build`, `pnpm extension:check` (headless test browser)
+- Release-build checks (only `tracking-check.ps1` and `input_smoke` open windows on the screen; the others set `ENDROLL_OFFSCREEN`): `scripts/*-check.ps1`, `cargo run -p end-recorder --example input_smoke`
 
 ## Rules
 - Requirements only in `docs/SPEC.md`, design in `docs/ARCHITECTURE.md`, visual tokens in `docs/DESIGN.md`; link, don't restate.

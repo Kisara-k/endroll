@@ -47,7 +47,7 @@ In each plan under "Settled decisions".
 
 ## Evidence
 [Directions](../../directions/README.md); code facts in
-[M6, Context](../../plans/m6-focus-sessions.md#context).
+[M6, Context](../../plans/archive/m6-focus-sessions.md#context).
 
 ## Consequences
 - Open points to try on the real machine come first in M7, M8 and M9.

@@ -18,24 +18,22 @@ go in [plans/](plans/README.md); finished ones move to `plans/archive/`. Complet
 | M3 | Time tracking, glass interface and agent access | R20-R31, N6, N7, AC10-AC14 | done (AC13 and AC14 have manual steps open) | [plans/m3-time-tracking.md](plans/m3-time-tracking.md) |
 | M4 | Endroll: countdowns from tray-timer, tracker features, Franziska Studio | R32-R43, N8, AC15-AC22 | done (AC18 and AC21 have manual steps open) | [plans/archive/m4-endroll.md](plans/archive/m4-endroll.md) |
 | M5 | Instruction box with Endroll's own AI, history with undo, models as settings, interface for Franziska | S9-S13, R44-R56, N9, AC23-AC33 | active | [plans/m5-assistant.md](plans/m5-assistant.md) |
-| M6 | Focus sessions with intention and goals, planned sessions, full control by agents | S14, R58-R65, R79 (window), N10, AC35-AC39 | active | [plans/m6-focus-sessions.md](plans/m6-focus-sessions.md) |
-| M7 | Applications blocked during sessions, by block or allow list | S15, R66-R70, R79, N11, AC40-AC42 | active | [plans/m7-app-blocking.md](plans/m7-app-blocking.md) |
-| M8 | Browser extension: websites in the time record and blocked | R70-R74, N12, AC43-AC45 | active | [plans/m8-browser.md](plans/m8-browser.md) |
-| M9 | Videos and calls count as present; breaks and check-ins | S16, R75-R79, AC46, AC47 | active | [plans/m9-presence-breaks.md](plans/m9-presence-breaks.md) |
-| M10 | To-dos, time goals and limits, figures and day review | S17, S18, R80-R84, AC48-AC50 | active | [plans/m10-todos-goals-review.md](plans/m10-todos-goals-review.md) |
+| M6 | Focus sessions with intention and goals, planned sessions, full control by agents | S14, R58-R65, R79 (window), N10, AC35-AC39 | done (AC39 has a manual step open) | [plans/archive/m6-focus-sessions.md](plans/archive/m6-focus-sessions.md) |
+| M7 | Applications blocked during sessions, by block or allow list | S15, R66-R70, R79, N11, AC40-AC42 | done (AC42 open) | [plans/archive/m7-app-blocking.md](plans/archive/m7-app-blocking.md) |
+| M8 | Browser extension: websites in the time record and blocked | R70-R74, N12, AC43-AC45 | done (AC45 open) | [plans/archive/m8-browser.md](plans/archive/m8-browser.md) |
+| M9 | Videos and calls count as present; breaks and check-ins | S16, R75-R79, AC46, AC47 | done (AC46 has manual steps open) | [plans/archive/m9-presence-breaks.md](plans/archive/m9-presence-breaks.md) |
+| M10 | To-dos, time goals and limits, figures and day review | S17, S18, R80-R84, AC48-AC50 | done | [plans/archive/m10-todos-goals-review.md](plans/archive/m10-todos-goals-review.md) |
 
 Status: `planned`, `active`, `done`. Each milestone leaves the repository working and demonstrable.
 
-## Next: the focus suite (M6 to M10)
-Being built since 2026-12-27, all five side by side; who does what is in
-[m6](plans/m6-focus-sessions.md#parallelism).
-- Order: M6 carries everything else. M7 before M8, because websites use the same rules. M9 after M8, so a
-  video can be recognized by its website. M10 last, because the review shows all of it.
-- Can move forward: presence (M9, A0 and A1) at any time; to-dos (M10, A1 with its database step) after M6.
-- Each milestone is usable alone, ends with a release build and is tested as a whole at its end. M7, M8 and
-  M9 begin with a short trial on the real machine, because their open points cannot be settled by reading.
-- Afterwards, in Franziska's repository:
-  [follow-up](plans/m6-focus-sessions.md#follow-up-for-franziska).
+## Waiting: the focus suite (M6 to M10)
+Built and checked on 2026-12-27. What remains needs a person, a real browser or a second monitor.
+- [ ] T15 AC45 - done when: Endroll's extension is set up in Edge and Brave (and Chrome) from the settings, a website shows in the Time view, a listed one is blocked and a private window brings the notice; verify: by hand, with Endroll started from the shortcut
+- [ ] T16 AC42 - done when: an editor with unsaved text, a chat program that hides, a Store application and a program running as administrator were each blocked once; verify: by hand
+- [ ] T17 Rest of AC39 - done when: the tray icon with a session, its menu and the prompt window were seen on a real screen, also over a full-screen program, on a second monitor and after a change of scale; verify: by hand
+- [ ] T18 Rest of AC46 - done when: a video, music only, and a call with and without video were recorded as the specification says; verify: by hand
+- [ ] T19 A session through sleep and resume, and a planned one while the computer sleeps; verify: by hand
+- Afterwards, in Franziska's repository: [follow-up](plans/archive/m6-focus-sessions.md#follow-up-for-franziska).
 
 ## Current milestone: M5
 Tasks, owned paths, waves and risks are in [plans/m5-assistant.md](plans/m5-assistant.md); the list

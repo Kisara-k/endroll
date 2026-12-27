@@ -1,13 +1,13 @@
 ---
-status: active
+status: done
 milestone: M7
 updated: 2026-12-27
 ---
 
 # M7: application blocking
 
-Covers S15, R66 to R70 and R79 for applications, N11 and AC40 to AC42 of [../SPEC.md](../SPEC.md). Builds on
-[M6](m6-focus-sessions.md). Research: [../directions/app-and-website-blocking.md](../directions/app-and-website-blocking.md).
+Covers S15, R66 to R70 and R79 for applications, N11 and AC40 to AC42 of [../SPEC.md](../../SPEC.md). Builds on
+[M6](m6-focus-sessions.md). Research: [../directions/app-and-website-blocking.md](../../directions/app-and-website-blocking.md).
 
 ## Settled decisions
 - Owner: close right after the start by default, else ask the user; ask before closing what is already
@@ -80,12 +80,12 @@ text (AC42). A question drawn inside a program's own window is not recognised an
   `recorder/src/windows.rs`, `recorder/examples/`
 - [x] A5 [P] Lists in the Focus view, with a picker of running and recently used applications - needs: A1; owns:
   `src/focus/lists/`
-- [ ] B1 Wiring, prompts, summary counts, agent functions - needs: A2 to A4
-- [ ] C1 `scripts/block-check.ps1`, walk, release build, documents - verify: AC41, AC42 by hand
+- [x] B1 Wiring, prompts, summary counts, agent functions - needs: A2 to A4
+- [x] C1 `scripts/block-check.ps1`, walk, release build, documents - verify: AC41, AC42 by hand
 
 ## Risks
-- **Open:** closing by default may annoy more than it helps (no study supports it, see SPEC "Open
-  questions"). Watch after a week of use; "minimize" is per application.
+- Closing by default may annoy more than it helps (no study supports it). The owner kept it after being told
+  ([record](../../history/records/2026-12-27-closing-stays-the-default.md)); "minimize" is per application.
 - An allow list can lock out something needed: "Allow this session" and pausing are one click, also in the
   tray.
 - A program with unsaved text open for the first time after start may restore old work; closing asks as

@@ -30,6 +30,18 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   which one the icon shows), the time-entry timer (start, stop, continue a recent entry), Open
   viewer, Pause or Resume recording, Take screenshots, Exit. The icon shows a red dot while recording and a pause
   mark while paused; while a countdown runs, is paused or has finished it shows that countdown.
+- **Focus**: start a session with an intention, goals, a project and a length (or none), pause it, add
+  time, take a break. It runs in the recorder: close the window, or restart the recorder, and it goes
+  on. At the end a small prompt offers to continue or take a break. Plan sessions for a day or for
+  weekdays, keep to-dos and make them goals, and set when breaks and "still on track?" are suggested.
+- **Keeping distractions away**: a session can use a list of applications and websites, to block these or to
+  allow only these. A listed application that is opened is asked to close as if you had clicked its
+  close button; one that stays open is minimized and you are asked. What was open before is closed
+  only after your yes. Choose "minimize" for an application you do not want closed. From every block
+  you can allow it for five minutes or for the session. Pausing or ending lifts it all.
+- **Websites** (Chrome, Edge, Brave): "Browser extension" in the settings sets up Endroll's extension, which blocks listed
+  websites during a session and notes which website was in front. It is loaded from a folder with the
+  browser's developer mode on.
 - **Timers**: any number of named countdowns with repeat and "keep counting after zero", quick-start
   presets, and a notification with sound at zero. A running countdown survives a restart; one that
   ended while Endroll was not running is announced at the next start. The Tray icon tab sets the
@@ -61,8 +73,11 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   those that carry it, in Toggl Track's import layout
   (set the Email column to your Toggl address before uploading there); Import CSV reads such a
   file, creates missing projects and tags and skips entries you already have.
+  Its Day page looks back on one day: time per project, sessions, breaks, time goals, longest focus.
+  Time goals say how much a project, application or website should get at least or at most, per day or
+  week; one over its limit can be kept away for the rest of the day or week.
 - **Projects**: names, colors, archiving, and rules that assign activity to a project by
-  application or by text in the window title.
+  application, by text in the window title or by website. A project marked as break counts as break.
 - **Settings** (gear in the top bar): keyboard strategy, capture delays, scroll interval, periodic
   capture, monitor scope, quality, excluded applications, archive location, retention by age and
   size, time tracking (on or off, idle threshold, how long activity is kept, whether agents may
@@ -98,9 +113,9 @@ Without a model everything else works.
 
 ## Agents
 `endroll-cli.exe` gives agents the time record (timers, entries with tags, projects, rules,
-reports, activity summaries and suggestions) and the countdowns (list, add, control, remove; these
-need the recorder running). It never returns screenshots, returns window titles only when
-you turn that on in Settings, and never names an excluded application. This is a boundary for tool
+reports, activity summaries and suggestions), focus sessions, plans, lists, to-dos and time goals, and
+the countdowns. Changing a running session or a countdown needs the recorder running. It never returns screenshots, returns window titles only when
+you turn that on in Settings (websites go with the titles), and never names an excluded application. This is a boundary for tool
 results, not protection against an agent that can read your files directly.
 
 - As an MCP server over standard input and output: `endroll-cli.exe mcp`. For Claude Code:
@@ -122,14 +137,19 @@ settings.
 ## Limitations
 - Input in windows running as administrator is not seen (Windows blocks hooks from a normal
   process), so time there ends as idle; the lock screen and UAC prompts are never captured.
-- Reading or watching without touching the keyboard or mouse counts as idle after the threshold
-  (3 minutes by default). Correct such time by hand.
+- Reading without touching the keyboard or mouse counts as idle after the threshold (3 minutes by
+  default). A video or a call counts as present while a program keeps the screen on or uses the
+  microphone, for three hours at most.
+- Closing an application the usual way can lose what it does not ask about. Covering an open page of a
+  blocked website loses what was typed on it.
+- Websites are not blocked in private windows, in Firefox or in a browser without the extension; a
+  notice says so once per session.
 - A title change inside one window (a browser tab) is noticed at the next input, not at once.
 - Text typed just before Enter or a click is captured on a best-effort basis: the capture races the
   application's reaction by a few tens of milliseconds.
 - Changing the archive location starts a new archive there; existing files are not moved.
 - Packaged (Store) applications may appear under a host name such as Application Frame Host.
-- No installer. Copy the three executables from `target\release` together if you move them.
+- No installer. Copy the four executables and the folder `extension` from `target\release` together if you move them.
 - No live synchronization with online time trackers: entries move as CSV files. No clients,
   billable rates or invoices.
 - A timer left running across a shutdown is not offered as time away.

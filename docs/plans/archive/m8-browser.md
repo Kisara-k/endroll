@@ -1,13 +1,13 @@
 ---
-status: active
+status: done
 milestone: M8
 updated: 2026-12-27
 ---
 
 # M8: websites, recorded and blocked
 
-Covers R70 to R74 for websites, N12 and AC43 to AC45 of [../SPEC.md](../SPEC.md). Needs [M6](m6-focus-sessions.md)
-and `Policy` from [M7](m7-app-blocking.md). Research: [../directions/app-and-website-blocking.md](../directions/app-and-website-blocking.md#websites).
+Covers R70 to R74 for websites, N12 and AC43 to AC45 of [../SPEC.md](../../SPEC.md). Needs [M6](m6-focus-sessions.md)
+and `Policy` from [M7](m7-app-blocking.md). Research: [../directions/app-and-website-blocking.md](../../directions/app-and-website-blocking.md#websites).
 
 ## Settled decisions
 All are the agent's.
@@ -80,8 +80,8 @@ browser gets its own entry.
 - [x] A2 [P] Extension with unit tests for rules, matching and lifting - owns: `extension/`
 - [x] A3 [P] Helper and recorder side - owns: `crates/browser/`, `recorder/src/browser.rs`
 - [x] A4 [P] Record: sorter, rules, reports, redaction - owns: those files in `crates/time`; verify: AC43
-- [ ] A5 [P] Setup page, websites in lists, reports and rules - owns: their views
-- [ ] C1 `pnpm extension:check` (Playwright's Chromium with a temporary profile), release build,
+- [x] A5 [P] Setup page, websites in lists, reports and rules - owns: their views
+- [x] C1 `pnpm extension:check` (Playwright's Chromium with a temporary profile), release build,
   documents - verify: AC44; AC45 by hand
 
 ## Risks

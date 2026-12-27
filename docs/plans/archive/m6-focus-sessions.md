@@ -1,13 +1,13 @@
 ---
-status: active
+status: done
 milestone: M6
 updated: 2026-12-27
 ---
 
 # M6: focus sessions and schedules
 
-Covers S14, R58 to R65, the prompt window of R79, N10 and AC35 to AC39 of [../SPEC.md](../SPEC.md). It
-also holds the design the later milestones share. Why: [../directions/focus-sessions.md](../directions/focus-sessions.md).
+Covers S14, R58 to R65, the prompt window of R79, N10 and AC35 to AC39 of [../SPEC.md](../../SPEC.md). It
+also holds the design the later milestones share. Why: [../directions/focus-sessions.md](../../directions/focus-sessions.md).
 
 ## Context
 Verified in the code on 2026-12-27 (`6b5d160`).
@@ -27,7 +27,7 @@ Verified in the code on 2026-12-27 (`6b5d160`).
   moment needs a new look after resume.
 
 ## Settled decisions
-All are the agent's unless marked. Lasting ones: [record](../history/records/2026-12-27-focus-suite-scope.md).
+All are the agent's unless marked. Lasting ones: [record](../../history/records/2026-12-27-focus-suite-scope.md).
 - **The recorder owns the session; the record is in `time.db`.** Every change goes over the pipe, also
   from agents. Reading goes to the database directly. Rejected: a file as for countdowns (reports,
   agents and entries need the rows), and the viewer as owner (must run closed).
@@ -179,18 +179,18 @@ sessions as a list with next start, on or off, "Skip today". Load the `ui-design
   pass, the pipe answers "not available"; verify: `pnpm verify`
 - [x] A1 [P] Record: sessions, goals, schedules, entries by session, summary, history - needs: A0; owns:
   `crates/time/src/{focus,schedules}.rs`; verify: AC36
-- [ ] A2 [P] Machine, plan and focus thread - needs: A0 (writes against the functions A0 declares); owns:
+- [x] A2 [P] Machine, plan and focus thread - needs: A0 (writes against the functions A0 declares); owns:
   `crates/recorder/src/focus/`; verify: AC35, AC37
 - [x] A3 [P] Prompt window and `prompt_offer` - needs: A0; owns: `crates/recorder/src/prompt.rs`, an
   example that shows every prompt; verify: unit tests, a look at both monitors
 - [x] A4 [P] Focus view on mock data - needs: A0; owns: `src/focus/`; verify: `pnpm test`, seen in the browser
-- [ ] B1 Tray: icon, menu, prompts, wiring - needs: A1, A2, A3; owns: `tray.rs`, `app.rs`, `ipc_server.rs`;
+- [x] B1 Tray: icon, menu, prompts, wiring - needs: A1, A2, A3; owns: `tray.rs`, `app.rs`, `ipc_server.rs`;
   verify: `cargo test -p end-recorder`
-- [ ] B2 [P] Engine, commands, connection - needs: A1; owns: `engine/focus.rs`, `link/focus.rs`,
+- [x] B2 [P] Engine, commands, connection - needs: A1; owns: `engine/focus.rs`, `link/focus.rs`,
   `commands/focus.rs`; verify: AC38 first half
-- [ ] B3 [P] Command-line tools - needs: A1; owns: `cli/src/tools/focus.rs` and the pinned lists; verify:
+- [x] B3 [P] Command-line tools - needs: A1; owns: `cli/src/tools/focus.rs` and the pinned lists; verify:
   AC38 second half
-- [ ] C1 Whole: `scripts/focus-check.ps1`, walk, release build, documents - needs: all; verify: AC39,
+- [x] C1 Whole: `scripts/focus-check.ps1`, walk, release build, documents - needs: all; verify: AC39,
   `pnpm verify`, `pnpm build:all`, `scripts/{lifecycle,countdown,tracking,mcp}-check.ps1`
 
 ## Parallelism
