@@ -10,7 +10,7 @@ use end_core::focus::{
 };
 use end_core::ipc::Request;
 use end_core::settings::Settings;
-use end_time::TimeDb;
+use end_time::{Exclusions, TimeDb};
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -29,19 +29,12 @@ const RECORDER_OLDER: &str = "The Endroll recorder is older than this program an
 /// Whether an agent may read the name of an application or website: never an excluded one, and a
 /// website only while window titles are shared.
 pub(super) fn shown(settings: &Settings, kind: ItemKind, name: &str) -> bool {
-    let name = name.trim().to_lowercase();
+    let excluded = Exclusions::from(settings);
     match kind {
-        ItemKind::App => !settings
-            .excluded_apps
-            .iter()
-            .any(|x| x.trim().to_lowercase() == name),
+        ItemKind::App => !excluded.covers(name, "", ""),
         ItemKind::Site => {
             let host = name.split('/').next().unwrap_or_default();
-            settings.agent_window_titles
-                && !settings.excluded_sites.iter().any(|x| {
-                    let x = x.trim().to_lowercase();
-                    host == x || host.ends_with(&format!(".{x}"))
-                })
+            settings.agent_window_titles && !excluded.covers_site(host)
         }
     }
 }
@@ -1147,5 +1140,97 @@ pub(super) mod tests {
         let events = out["sessions"][0]["events"].as_array().unwrap();
         assert_eq!(events[0]["subject"], Value::Null);
         assert_eq!(events[1]["subject"], "steam.exe");
+    }
+
+    #[test]
+    fn focus_suite_names_no_website_while_titles_are_not_shared() {
+        const SITE: &str = "hidden.example";
+        let at = Recording::new();
+        let home = &at.home;
+        home.settings(|s| s.agent_window_titles = true);
+        let db = home.db();
+        let span = db
+            .span_open(&end_time::NewSpan {
+                start_ts: home.now - 30 * MIN,
+                app: "chrome.exe".into(),
+                app_name: "Chrome".into(),
+                site: SITE.into(),
+                passive: true,
+                ..Default::default()
+            })
+            .unwrap();
+        db.span_touch(span, home.now - 10 * MIN).unwrap();
+        at.ok("project_create", json!({ "name": "Reading" }));
+        at.ok(
+            "rule_create",
+            json!({ "project": "Reading", "field": "site", "pattern": SITE }),
+        );
+        at.ok(
+            "block_list_create",
+            json!({ "name": "Sites", "items": [{ "kind": "site", "pattern": SITE }] }),
+        );
+        at.ok(
+            "time_goal_create",
+            json!({ "direction": "at_most", "minutes": 60, "per": "day",
+                    "field": "site", "value": SITE }),
+        );
+        let started = at.ok("focus_start", json!({}));
+        let id = started["current"]["id"].as_i64().unwrap();
+        db.session_events_add(
+            id,
+            &[NewEvent {
+                ts: home.now,
+                kind: end_core::focus::SessionEventKind::Blocked,
+                subject: SITE.into(),
+                note: String::new(),
+                until_ts: None,
+            }],
+        )
+        .unwrap();
+
+        let calls = [
+            ("activity_timeline", json!({})),
+            ("activity_summary", json!({ "group_by": "site" })),
+            ("rules_list", json!({})),
+            ("focus_sessions", json!({})),
+            ("block_lists", json!({})),
+            ("time_goals", json!({})),
+            ("day_review", json!({})),
+        ];
+        for (tool, args) in &calls {
+            let out = at.ok(tool, args.clone()).to_string();
+            assert!(out.contains(SITE), "{tool} with titles: {out}");
+        }
+        let summary = at.ok("activity_summary", json!({ "group_by": "site" }));
+        assert_eq!(summary["passive_ms"], 20 * MIN);
+        assert_eq!(summary["break_ms"], 0);
+
+        home.settings(|s| s.agent_window_titles = false);
+        for (tool, args) in &calls {
+            let out = at.ok(tool, args.clone()).to_string();
+            assert!(!out.contains(SITE), "{tool}: {out}");
+        }
+        // Replacing the items keeps the one the agent cannot see.
+        let list = at.ok("block_lists", json!({}))["lists"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == "Sites")
+            .cloned()
+            .unwrap();
+        assert_eq!(list["hidden"], 1);
+        let updated = at.ok(
+            "block_list_update",
+            json!({ "id": list["id"], "items": [{ "kind": "app", "pattern": "steam" }] }),
+        );
+        assert_eq!(updated["list"]["hidden"], 1);
+        assert_eq!(updated["list"]["items"][0]["pattern"], "steam.exe");
+        let err = at
+            .call(
+                "rule_create",
+                json!({ "project": "Reading", "field": "site", "pattern": SITE }),
+            )
+            .unwrap_err();
+        assert!(err.0.contains("not shared"), "{err}");
     }
 }

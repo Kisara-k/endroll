@@ -72,13 +72,18 @@ fn status(ctx: &Ctx, args: &Args) -> ToolResult {
 
     let day = timefmt::today(ctx.now);
     let (mut active, mut user, mut agents) = (0, 0, 0);
+    let (mut in_breaks, mut passive) = (0, 0);
     for d in db.daily_totals(day.from, day.to, ctx.now)? {
         active += d.active_ms;
+        in_breaks += d.break_ms;
+        passive += d.passive_ms;
         user += d.user_ms;
         agents += d.agent_ms;
     }
     let mut today = range_json(day);
     put_duration(&mut today, "active", active);
+    put_duration(&mut today, "break", in_breaks);
+    put_duration(&mut today, "passive", passive);
     put_duration(&mut today, "user", user);
     put_duration(&mut today, "agents", agents);
 
@@ -521,6 +526,8 @@ fn report(ctx: &Ctx, args: &Args) -> ToolResult {
         put_duration(&mut day, "user", d.user_ms);
         put_duration(&mut day, "agents", d.agent_ms);
         put_duration(&mut day, "active", d.active_ms);
+        put_duration(&mut day, "break", d.break_ms);
+        put_duration(&mut day, "passive", d.passive_ms);
         day.insert("user_projects".into(), json!(user_lines));
         day.insert("agent_projects".into(), json!(agent_lines));
         days.push(Value::Object(day));

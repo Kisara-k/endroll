@@ -5,7 +5,7 @@ use end_core::focus::{
     TimeGoal, TimeGoalPatch,
 };
 use end_core::settings::Settings;
-use end_time::{SuggestOptions, TimeDb, redact_suggestions};
+use end_time::{Exclusions, SuggestOptions, TimeDb, redact_suggestions};
 use serde_json::{Map, Value, json};
 
 use super::focus::{
@@ -389,9 +389,10 @@ fn day_review(ctx: &Ctx, args: &Args) -> ToolResult {
     out.insert("figures".into(), figures_json(&review.figures, &projects));
 
     let opts = SuggestOptions::default();
+    let excluded = Exclusions::from(&settings);
     let suggestions: Vec<Value> = redact_suggestions(
-        db.suggest(review.from_ts, review.to_ts, ctx.now, &opts)?,
-        &settings.excluded_apps,
+        db.suggest_excluding(review.from_ts, review.to_ts, ctx.now, &opts, &excluded)?,
+        &excluded,
     )
     .iter()
     .filter(|s| s.apps.iter().any(|app| app != end_time::EXCLUDED_APP))

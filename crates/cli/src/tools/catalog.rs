@@ -176,7 +176,7 @@ fn rule_json(r: &Rule, projects: &Projects) -> Value {
 
 pub(super) const RULES_LIST: Tool = Tool {
     name: "rules_list",
-    description: "List the rules that assign recorded activity to projects, in the order they are tried. A rule matches when its pattern is part of the application's name (field \"app\") or of the window title (field \"title\"), ignoring case; the first enabled match decides. A rule with a \"from\" time applies only to activity from then on, and \"source\" says who made it (user, app_ai or agent). Rules drive activity_summary by project and suggest_entries. Rules on window titles are listed only when the user shares window titles with agents. Example: {}",
+    description: "List the rules that assign recorded activity to projects, in the order they are tried. A rule matches when its pattern is part of the application's name (field \"app\") or of the window title (field \"title\"), ignoring case, or when it is the website or a domain above it (field \"site\"); the first enabled match decides. A rule with a \"from\" time applies only to activity from then on, and \"source\" says who made it (user, app_ai or agent). Rules drive activity_summary by project and suggest_entries. Rules on window titles and websites are listed only when the user shares window titles with agents. Example: {}",
     read_only: true,
     schema: || schema(vec![], &[]),
     run: rules_list,
@@ -201,7 +201,7 @@ fn rules_list(ctx: &Ctx, _args: &Args) -> ToolResult {
 
 pub(super) const RULE_CREATE: Tool = Tool {
     name: "rule_create",
-    description: "Create a rule that assigns recorded activity to a project: when the pattern is part of the application's name (field \"app\", the default: executable name like code.exe or display name) or of the window title (field \"title\"), ignoring case. Lower priority numbers are tried first. Title rules can be created only when the user shares window titles with agents. Create rules when the user asks for them. Example: {\"project\": \"Endroll\", \"field\": \"app\", \"pattern\": \"code.exe\"}",
+    description: "Create a rule that assigns recorded activity to a project: when the pattern is part of the application's name (field \"app\", the default: executable name like code.exe or display name) or of the window title (field \"title\"), ignoring case, or when it is the website of a browser period or a domain above it (field \"site\"). Lower priority numbers are tried first. Title and site rules can be created only when the user shares window titles with agents. Create rules when the user asks for them. Example: {\"project\": \"Endroll\", \"field\": \"app\", \"pattern\": \"code.exe\"}",
     read_only: false,
     schema: || {
         schema(
@@ -214,8 +214,8 @@ pub(super) const RULE_CREATE: Tool = Tool {
                     "field",
                     json!({
                         "type": "string",
-                        "enum": ["app", "title"],
-                        "description": "What the pattern is compared with: \"app\" (default) or \"title\".",
+                        "enum": ["app", "title", "site"],
+                        "description": "What the pattern is compared with: \"app\" (default), \"title\" or \"site\" (a host like youtube.com).",
                     }),
                 ),
                 ("pattern", text("Text to find, ignoring case. Not empty.")),
@@ -239,15 +239,16 @@ fn rule_create(ctx: &Ctx, args: &Args) -> ToolResult {
     {
         None | Some("app") => RuleField::App,
         Some("title") => RuleField::Title,
+        Some("site") => RuleField::Site,
         Some(other) => {
             return fail(format!(
-                "\"field\" must be \"app\" or \"title\", not \"{other}\""
+                "\"field\" must be \"app\", \"title\" or \"site\", not \"{other}\""
             ));
         }
     };
-    if field == RuleField::Title && !settings.agent_window_titles {
+    if field != RuleField::App && !settings.agent_window_titles {
         return fail(
-            "rules on window titles cannot be created because window titles are not shared with agents; the user can turn that on in Endroll's settings, or use field \"app\"",
+            "rules on window titles and websites cannot be created because window titles are not shared with agents; the user can turn that on in Endroll's settings, or use field \"app\"",
         );
     }
     let pattern = req_str(args, "pattern")?.to_string();
@@ -399,7 +400,7 @@ mod tests {
                 json!({ "project": "Endroll", "pattern": "x", "field": "url" }),
             )
             .unwrap_err();
-        assert!(err.0.contains("\"app\" or \"title\""), "{err}");
+        assert!(err.0.contains("\"app\", \"title\" or \"site\""), "{err}");
     }
 
     #[test]
