@@ -8,10 +8,13 @@ work into a plan. The file stays as research, with a line at the top saying wher
 Facts are marked **verified** (read in this repository, Franziska Studio's or official
 documentation), **reported** (a secondary source, or a vendor about its own product) or
 **unverified**, as of the research date.
+Products are not named here: they, their reviews and sources are in the workspace's reference folder,
+`C:\Dev\Agentic\References\endroll`. Platforms Endroll would build on (Windows, browsers) are named.
 Choices written as "proposed" are the agent's.
 
 | Direction | From | Researched |
 |---|---|---|
+| [What users like and dislike](user-opinions.md), for all of them | owner | 2026-12-27 |
 | [Focus sessions](focus-sessions.md) | agent | 2026-12-27 |
 | [App and website blocking](app-and-website-blocking.md) | owner | 2026-12-27 |
 | [To-dos with Franziska](todos-with-franziska.md) | owner | 2026-12-27 |

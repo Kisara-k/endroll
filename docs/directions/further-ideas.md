@@ -8,9 +8,10 @@ Endroll has. Status: possible directions, not adopted ([README](README.md)).
 | Idea | What it does | Builds on | Size |
 |---|---|---|---|
 | **Breaks** | Suggests a break after a set time of continuous activity, and between focus sessions. Time away already counts as one. | Idle detection (R20), notifications (R36) | small |
-| **Goals and limits** | "At least 3 hours on Hearthvale", "at most 30 minutes of YouTube", per day or week, with progress shown. A limit can trigger [blocking](app-and-website-blocking.md). | Reports (R27) | small to medium |
+| **Goals and limits** | "At least 3 hours on Hearthvale", "at most 30 minutes of videos", per day or week, with progress shown. A limit can trigger [blocking](app-and-website-blocking.md). | Reports (R27) | small to medium |
 | **Day review** | One page for the day: time per project, longest stretch without switching, distractions, open suggestions to accept. | Reports, suggestions (R28) | medium |
 | **Focus figures** | Longest uninterrupted stretch, switches per hour, best hours of the day. | Activity periods (R20) | small |
+| **Presence without input** | Counts watching a video or a call as present instead of away. The strongest complaint about such applications that Endroll shares. | Idle detection (R20) | to be researched |
 | **Websites in the time record** | Time per website, not only per browser window, and rules by website. | The extension from [blocking](app-and-website-blocking.md) | medium |
 
 - Breaks matter most beside blocking: the study cited there links blocking to longer work without
@@ -30,6 +31,5 @@ already. Endroll supplies the measured time.
 - Phone blocking and focusing with others: outside a local application for one person on Windows.
 
 ## Sources
-[Rize](https://www.rize.io/features/productivity) (breaks, daily and weekly reports, music),
-[Cold Turkey](https://getcoldturkey.com/support/user-guide) (allowances), and those listed in the
-other directions. All vendor pages, so reported.
+Product pages, so reported: see `C:\Dev\Agentic\References\endroll`. What users say about breaks and
+day reviews: [user opinions](user-opinions.md).

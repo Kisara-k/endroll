@@ -14,11 +14,13 @@ a schedule, or after a daily allowance is used up.
 - A university summary says gradually tapering off worked better than an immediate block, in a test
   with over 200 people (reported from a search result; the page could not be opened). That favors
   allowances over all-or-nothing.
+- An option to turn back, and a short wait, reduced use in a phone experiment; a message did not.
+  Details and user complaints: [user opinions](user-opinions.md#blocking).
 
 ## Applications (proposed approach)
 The recorder already gets an event whenever another window comes to the front (verified,
 `crates/recorder/src/input.rs`). When that window belongs to a blocked application, Endroll covers or
-minimizes it and says why, with "back to work", "allow for 5 minutes" and "end the session".
+minimizes it and says why, with "back to work" first, then "allow for 5 minutes" and "end the session".
 
 - Fits the constraints: no administrator rights, service or polling. The hook callback only passes
   the event on (N5); the reaction happens elsewhere.
@@ -51,8 +53,8 @@ How the extension would work:
 The same extension could supply [websites for the time record](further-ideas.md).
 
 ## How strict
-Cold Turkey offers locks by timer, long random text, password or restart, and can close a browser
-whose extension is off (reported). Proposed: start soft, where ending a block early is always
+Existing blockers offer locks by timer, long random text, password or restart, and can close a
+browser whose extension is off (reported). Proposed: start soft, where ending a block early is always
 possible but takes a short wait and is recorded. A user with full rights on their own computer can
 get around any lock, and a strict one risks shutting them out of something they need.
 
@@ -65,7 +67,6 @@ get around any lock, and a strict one risks shutting them out of something they 
 ## Sources
 - [Mark, Czerwinski, Iqbal, CHI 2018](https://www.microsoft.com/en-us/research/publication/effects-individual-differences-blocking-workplace-distractions/)
 - [Carlson School on social media blockers](https://carlsonschool.umn.edu/news/do-social-media-blockers-actually-boost-productivity) (not opened, refused)
-- [Cold Turkey features](https://getcoldturkey.com/features), [user guide](https://getcoldturkey.com/support/user-guide)
 - Chrome: [declarativeNetRequest](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest),
   [native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging),
   [installation outside the store](https://developer.chrome.com/docs/extensions/how-to/distribute/install-extensions)

@@ -16,10 +16,9 @@ a time entry for the project, and later the [block list](app-and-website-blockin
 New is the session itself: a record tying a planned length to an entry, with its result.
 
 ## What others do
-- RescueTime starts sessions by hand, or by itself after a set amount of distracting time (default
-  30 minutes), and blocks during them (reported).
-- Rize blocks per session type and reports focus time and distractions by day and week (reported).
-- Super Productivity joins tasks, time tracking and a Pomodoro focus mode (reported).
+Comparable applications start sessions by hand or after a set amount of distracting time, block
+during them, and report focus time by day and week (reported). What users think of them, and what
+follows, is in [user opinions](user-opinions.md#focus-sessions).
 
 ## Points to settle
 - **Overlap with Franziska Studio.** It has focus sessions of its own, each optionally linked to a
@@ -34,9 +33,5 @@ New is the session itself: a record tying a planned length to an entry, with its
   viewer closed.
 
 ## Sources
-- [RescueTime focus settings](https://help.rescuetime.com/article/377-focus-settings) (read in part)
-- [Rize distraction blocker](https://docs.rize.io/distraction-blocker/use-distraction-blocker),
-  [Rize productivity features](https://www.rize.io/features/productivity)
-- [Super Productivity](https://super-productivity.com/)
 - [Windows FocusSessionManager](https://learn.microsoft.com/en-us/uwp/api/windows.ui.shell.focussessionmanager),
   [focus session guide](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/applifecycle/focus-session)

@@ -63,7 +63,9 @@ criteria wait for a real day of use and for Franziska herself.
 
 ## State (vision and directions, 2026-12-27)
 - SPEC has a Vision section (focus and productivity suite) and [directions/](directions/README.md)
-  holds the researched possibilities. Documents only; none is adopted, so nothing is to be built.
+  holds the researched possibilities and what users of comparable applications like and dislike;
+  the products are in `C:\Dev\Agentic\References\endroll`. Documents only; none is
+  adopted, so nothing is to be built.
 
 ## Next steps
 0. After E1 is merged: `pnpm build:all` in the main checkout, then refresh the root `.lnk`
