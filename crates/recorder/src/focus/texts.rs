@@ -67,32 +67,35 @@ fn model(purpose: Purpose, detail: i64, kind: Kind, title: &str) -> PromptModel 
     }
 }
 
-/// The goals not done, in one line.
-fn left(s: &Session) -> Option<String> {
-    let left: Vec<&str> = s
-        .goals
-        .iter()
-        .filter(|g| g.done_ts.is_none())
-        .map(|g| g.text.as_str())
-        .collect();
-    (!left.is_empty()).then(|| format!("Left: {}", left.join(", ")))
-}
-
 fn intention(s: &Session) -> Option<String> {
-    (!s.intention.is_empty()).then(|| s.intention.clone())
+    (!s.intention.is_empty()).then(|| format!("Intention: {}", s.intention))
 }
 
-pub fn finished(s: &Session, can_continue: bool) -> PromptModel {
-    let mut m = model(Purpose::Finished, 0, Kind::Session, "Session completed");
-    m.lines.extend(intention(s));
-    m.lines
-        .push(format!("Focused for {}.", minutes_text(s.focused_ms)));
+/// The goals, ticked when done.
+fn goals(s: &Session) -> Vec<Row> {
+    s.goals
+        .iter()
+        .map(|g| Row {
+            id: g.id,
+            text: g.text.clone(),
+            ticked: g.done_ts.is_some(),
+        })
+        .collect()
+}
+
+pub fn finished(s: &Session, project: Option<&str>, can_continue: bool) -> PromptModel {
+    let mut m = model(Purpose::Finished, 0, Kind::Session, "Session complete");
+    let mut line = minutes_text(s.focused_ms);
+    if let Some(project) = project {
+        line = format!("{line} on {project}");
+    }
+    line.push('.');
     if !s.goals.is_empty() {
         let done = s.goals.iter().filter(|g| g.done_ts.is_some()).count();
-        m.lines
-            .push(format!("Goals done: {done} of {}.", s.goals.len()));
+        line = format!("{line} {done} of {} goals done.", s.goals.len());
     }
-    m.lines.extend(left(s));
+    m.lines.push(line);
+    m.rows = goals(s);
     if can_continue {
         m.buttons = vec![
             button(CONTINUE, "Continue", Look::Main),
@@ -118,24 +121,25 @@ pub fn paused_away(s: &Session) -> PromptModel {
 pub fn break_over(s: &Session, resume: bool) -> PromptModel {
     let mut m = model(Purpose::BreakOver, 0, Kind::Session, "Break is over");
     m.lines.extend(intention(s));
-    m.lines.extend(left(s));
-    m.buttons = vec![if resume {
-        button(RESUME, "Continue", Look::Main)
-    } else {
-        button(CONTINUE, "Continue", Look::Main)
-    }];
+    let id = if resume { RESUME } else { CONTINUE };
+    m.buttons = vec![button(id, "Continue", Look::Main)];
     m
 }
 
-pub fn missed(start: &MissedStart) -> PromptModel {
+/// `minute`: the planned start, after local midnight.
+pub fn missed(start: &MissedStart, minute: u32) -> PromptModel {
     let mut m = model(
         Purpose::Missed,
         start.schedule_id,
         Kind::Session,
-        "Planned session",
+        "Planned session missed",
     );
-    m.lines
-        .push(format!("{} did not start as planned.", start.name));
+    m.lines.push(format!(
+        "{} was planned for {:02}:{:02}. Start it now?",
+        start.name,
+        minute / 60,
+        minute % 60
+    ));
     m.buttons = vec![
         button(START, "Start now", Look::Main),
         button(NOT_NOW, "Not now", Look::Plain),
@@ -159,18 +163,13 @@ pub fn blocked(
     s: Option<&Session>,
     wait_s: u32,
 ) -> PromptModel {
-    let mut m = model(
-        Purpose::Block,
-        0,
-        Kind::Block,
-        &format!("{subject} is blocked"),
-    );
-    m.lines.push(match reason {
-        Some(list) => format!("Kept away by the list {list}."),
-        None => "Its time limit is reached.".to_string(),
+    let title = format!("{subject} is kept away");
+    let mut m = model(Purpose::Block, 0, Kind::Block, &title);
+    m.lines.push(match (s.and_then(intention), reason) {
+        (Some(intention), Some(_)) => intention,
+        (None, Some(list)) => format!("It is kept away by the list {list}."),
+        (_, None) => "Its time limit is reached.".to_string(),
     });
-    m.lines.extend(s.and_then(intention));
-    m.lines.extend(s.and_then(left));
     m.buttons = vec![button(OKAY, "Back to work", Look::Main)];
     m.buttons.extend(allow_buttons(wait_s));
     m
@@ -206,10 +205,11 @@ pub fn ask_close(app: &AppWindow, waiting: bool, wait_s: u32) -> PromptModel {
     } else {
         "It did not close by itself.".to_string()
     });
-    m.buttons = vec![
-        button(OKAY, "Back to work", Look::Main),
-        button(SHOW_APP, "Show it", Look::Plain),
-    ];
+    m.buttons = vec![button(OKAY, "Back to work", Look::Main)];
+    // Without a question of its own it would be minimized again at once.
+    if waiting {
+        m.buttons.push(button(SHOW_APP, "Show it", Look::Plain));
+    }
     m.buttons.extend(allow_buttons(wait_s));
     m
 }
@@ -218,28 +218,19 @@ pub fn take_a_break(s: Option<&Session>, worked_ms: i64) -> PromptModel {
     let mut m = model(Purpose::Break, 0, Kind::Break, "Time for a break");
     m.lines
         .push(format!("You have worked for {}.", minutes_text(worked_ms)));
-    m.lines.extend(s.and_then(left));
+    m.rows = s.map(goals).unwrap_or_default();
     m.buttons = vec![
         button(OKAY, "Okay", Look::Main),
         button(TEN_MORE, "10 more minutes", Look::Plain),
-        button(SKIP, "Skip this one", Look::Quiet),
+        button(SKIP, "Skip this break", Look::Quiet),
     ];
     m
 }
 
-/// The rows are the goals by id; ticked ones are done.
 pub fn checkin(s: &Session) -> PromptModel {
-    let mut m = model(Purpose::Checkin, 0, Kind::Checkin, "How is it going?");
+    let mut m = model(Purpose::Checkin, 0, Kind::Checkin, "Still on track?");
     m.lines.extend(intention(s));
-    m.rows = s
-        .goals
-        .iter()
-        .map(|g| Row {
-            id: g.id,
-            text: g.text.clone(),
-            ticked: g.done_ts.is_some(),
-        })
-        .collect();
+    m.rows = goals(s);
     m.buttons = vec![
         button(ON_TRACK, "On track", Look::Main),
         button(SIDETRACKED, "Sidetracked", Look::Plain),

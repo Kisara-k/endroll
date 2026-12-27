@@ -38,7 +38,6 @@ pub struct Planned {
     /// The recorded days of today.
     pub days: Vec<ScheduleDay>,
     offered: HashSet<(i64, u32)>,
-    noticed: Option<(i64, u32)>,
 }
 
 impl Planned {
@@ -102,30 +101,12 @@ impl Planned {
         self.offered.clear();
     }
 
-    /// True once when the notice before the next start is due.
-    pub fn notice(&mut self, now: i64, before_ms: i64) -> bool {
-        let Some(next) = self.next(now).filter(|_| before_ms > 0) else {
-            return false;
-        };
-        let key = Some((next.schedule_id, next.day));
-        if now < next.start_ts - before_ms || self.noticed == key {
-            return false;
-        }
-        self.noticed = key;
-        true
-    }
-
     /// `midnight`: the next one, when the list of missed starts is cleared.
-    pub fn next_wake(&self, now: i64, before_ms: i64, midnight: i64) -> Option<i64> {
-        let next = self.next(now);
-        let notice = next
-            .as_ref()
-            .map(|n| n.start_ts - before_ms)
-            .filter(|t| before_ms > 0 && *t > now);
+    pub fn next_wake(&self, now: i64, midnight: i64) -> Option<i64> {
         // Just after, so that the start has passed when it is looked at.
-        let start = next.map(|n| n.start_ts + 1);
+        let start = self.next(now).map(|n| n.start_ts + 1);
         let over = (!self.missed(now).is_empty()).then_some(midnight);
-        [notice, start, over].into_iter().flatten().min()
+        [start, over].into_iter().flatten().min()
     }
 }
 
@@ -200,19 +181,12 @@ mod tests {
     }
 
     #[test]
-    fn schedule_wakes_for_the_notice_and_the_start() {
-        let mut p = planned(&[1]);
+    fn schedule_wakes_at_the_start_and_at_midnight_while_something_is_missed() {
+        let p = planned(&[1]);
         let midnight = 1_440 * MIN;
-        assert_eq!(p.next_wake(0, 5 * MIN, midnight), Some(95 * MIN));
-        assert!(!p.notice(94 * MIN, 5 * MIN));
-        assert!(p.notice(95 * MIN, 5 * MIN));
-        assert!(!p.notice(96 * MIN, 5 * MIN), "once");
-        assert_eq!(
-            p.next_wake(95 * MIN, 5 * MIN, midnight),
-            Some(100 * MIN + 1)
-        );
-        assert_eq!(p.next_wake(0, 0, midnight), Some(100 * MIN + 1));
-        assert_eq!(planned(&[]).next_wake(0, 5 * MIN, midnight), None);
+        assert_eq!(p.next_wake(0, midnight), Some(100 * MIN + 1));
+        assert_eq!(p.next_wake(101 * MIN, midnight), Some(midnight));
+        assert_eq!(planned(&[]).next_wake(0, midnight), None);
     }
 
     #[test]

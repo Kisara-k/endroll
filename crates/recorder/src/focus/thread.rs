@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
-use end_core::block::{Exception, Policy, Verdict, is_site};
+use end_core::block::{BROWSERS, Exception, OTHER_BROWSERS, Policy, Verdict, is_site};
 use end_core::browser::{FromBrowser, SitePolicy, site};
 use end_core::focus::{
     BlockAction, BlockList, CheckinAnswer, CurrentSession, DayState, FocusAction, FocusOptions,
@@ -24,7 +24,7 @@ use super::texts::{self, Purpose};
 use super::{Activity, Call, FocusMsg};
 use crate::log::log;
 use crate::prompt::{Answer, Ask, PromptModel};
-use crate::windows::AppWindow;
+use crate::windows::{AppWindow, Closing};
 
 /// A change of the clock smaller than this is left alone.
 const CLOCK_JUMP_MS: i64 = 2_000;
@@ -41,6 +41,13 @@ struct Limited {
     goal_id: i64,
     subject: Subject,
     to_ts: i64,
+}
+
+/// The goals a prompt was shown with: of which session, and which were done.
+struct Ticks {
+    prompt: u64,
+    session: i64,
+    goals: Vec<(i64, bool)>,
 }
 
 /// What of a session the clocks were last told.
@@ -61,13 +68,14 @@ pub struct Focus<R, W> {
     checkins: CheckinClock,
     blocker: Blocker,
     /// What the block was last begun with.
-    block: Option<(Option<BlockList>, Vec<Subject>)>,
+    block: Option<Policy>,
     exceptions: Vec<Exception>,
     kept: Vec<String>,
     /// Windows to look at again after a close request.
     checks: Vec<(isize, i64)>,
     ask_open: Vec<AppWindow>,
     ask_close: Option<AppWindow>,
+    ticks: Vec<Ticks>,
     /// What the block prompt is about.
     blocked: Option<Subject>,
     /// Applications the user agreed to close: no further word about them.
@@ -82,6 +90,8 @@ pub struct Focus<R, W> {
     announced: HashSet<(i64, i64)>,
     activity: Option<Activity>,
     limit_at: Option<i64>,
+    /// The limits the activity counts for.
+    counting: Vec<i64>,
     period_ends: Option<i64>,
     /// Events not written yet.
     events: Vec<(i64, NewEvent)>,
@@ -91,6 +101,8 @@ pub struct Focus<R, W> {
     anchor: (i64, i64),
     browsers: Vec<String>,
     uncovered_told: bool,
+    /// The record is taken over: what begins from now on is new.
+    ready: bool,
     published: Option<FocusStatus>,
 }
 
@@ -116,6 +128,7 @@ impl<R: Record, W: World> Focus<R, W> {
             checks: Vec::new(),
             ask_open: Vec::new(),
             ask_close: None,
+            ticks: Vec::new(),
             blocked: None,
             agreed: HashSet::new(),
             known: None,
@@ -127,6 +140,7 @@ impl<R: Record, W: World> Focus<R, W> {
             announced: HashSet::new(),
             activity: None,
             limit_at: None,
+            counting: Vec::new(),
             period_ends: None,
             events: Vec::new(),
             retry_at: None,
@@ -134,6 +148,7 @@ impl<R: Record, W: World> Focus<R, W> {
             anchor,
             browsers: Vec::new(),
             uncovered_told: false,
+            ready: false,
             published: None,
         }
     }
@@ -163,6 +178,7 @@ impl<R: Record, W: World> Focus<R, W> {
         self.settle(now, Look::default());
         self.reload();
         self.tick();
+        self.ready = true;
     }
 
     /// Kept applications and exceptions, so that nothing is asked twice.
@@ -276,12 +292,14 @@ impl<R: Record, W: World> Focus<R, W> {
                 if let Some(window) = self.world.describe(hwnd) {
                     self.judge(&window);
                 }
+                self.look_after_asked();
             }
             FocusMsg::Input => self.user_is_back(),
             FocusMsg::Activity(activity) => self.activity(activity),
             FocusMsg::ActivityEnded(ts) => {
                 self.breaks.resting(ts);
                 self.activity = None;
+                self.counting.clear();
                 self.limit_at = None;
             }
             FocusMsg::Back { from_ts, to_ts } => {
@@ -296,6 +314,9 @@ impl<R: Record, W: World> Focus<R, W> {
                     self.note_seen();
                 }
                 self.suspended = true;
+                // Nothing of this kind belongs on a locked screen.
+                self.close(Purpose::Break, 0);
+                self.close(Purpose::Checkin, 0);
             }
             FocusMsg::Resumed(_) => {
                 self.check_clock();
@@ -308,19 +329,13 @@ impl<R: Record, W: World> Focus<R, W> {
             // Every tick compares the clocks.
             FocusMsg::ClockChanged => {}
             FocusMsg::Reload => self.reload(),
-            FocusMsg::BrowserConnected(browser) => self.browsers.push(browser),
-            FocusMsg::BrowserGone(browser) => {
-                if let Some(at) = self.browsers.iter().position(|b| *b == browser) {
-                    self.browsers.remove(at);
-                }
+            FocusMsg::BrowserConnected(_) | FocusMsg::BrowserGone(_) => {
+                self.browsers = self.world.browsers();
+                self.browsers.sort();
+                self.browsers.dedup();
             }
             FocusMsg::Browser(from) => self.browser(from),
-            FocusMsg::Uncovered(browser) => {
-                if !self.uncovered_told && self.running().is_some() && self.policy().wants_sites() {
-                    self.uncovered_told = true;
-                    self.show(texts::uncovered(&browser));
-                }
-            }
+            FocusMsg::Uncovered(browser) => self.uncovered(&browser),
             FocusMsg::Shutdown => {}
         }
         self.tick();
@@ -387,7 +402,7 @@ impl<R: Record, W: World> Focus<R, W> {
             | FocusAction::SetEnd { .. }
             | FocusAction::End => {
                 let change = self.machine.request(&action, now)?;
-                self.transition(change)
+                self.transition(change, now)
             }
             FocusAction::TakeBreak { ms } => self.take_break(ms),
             FocusAction::PostponeBreak { skip } => {
@@ -504,7 +519,7 @@ impl<R: Record, W: World> Focus<R, W> {
         let now = self.world.now();
         if self.machine.session().is_some() {
             let change = self.machine.request(&FocusAction::TakeBreak { ms }, now)?;
-            self.transition(change)?;
+            self.transition(change, now)?;
             self.note(SessionEventKind::Break, "", TAKEN, None);
         } else {
             let Some(last) = self.machine.finished(now) else {
@@ -537,9 +552,8 @@ impl<R: Record, W: World> Focus<R, W> {
             })
     }
 
-    fn transition(&mut self, change: Change) -> Result<(), String> {
+    fn transition(&mut self, change: Change, now: i64) -> Result<(), String> {
         let id = self.current_id()?;
-        let now = self.world.now();
         let session = self.record.apply(id, change, now)?;
         for command in self.machine.applied(change, session, now) {
             self.run(command);
@@ -559,7 +573,7 @@ impl<R: Record, W: World> Focus<R, W> {
                     continue;
                 };
                 self.record.actor(None);
-                match self.transition(change) {
+                match self.transition(change, now) {
                     Ok(()) => again = true,
                     Err(e) => {
                         log(&format!("focus: not written yet: {e}"));
@@ -583,7 +597,8 @@ impl<R: Record, W: World> Focus<R, W> {
                 self.forget_session();
                 if s.status == SessionStatus::Completed {
                     let can = self.machine.finished(now).is_some();
-                    self.show(texts::finished(&s, can));
+                    let prompt = texts::finished(&s, self.project_name(&s), can);
+                    self.show_goals(prompt, s.id);
                 }
             }
             Command::PausedAway => {
@@ -631,6 +646,42 @@ impl<R: Record, W: World> Focus<R, W> {
         }
     }
 
+    fn project_name(&self, s: &Session) -> Option<&str> {
+        let id = s.project_id?;
+        let found = self.projects.iter().find(|p| p.id == id);
+        found.map(|p| p.name.as_str())
+    }
+
+    /// Show a prompt whose rows are the session's goals.
+    fn show_goals(&mut self, prompt: PromptModel, session: i64) {
+        self.ticks.retain(|t| t.prompt != prompt.id);
+        self.ticks.push(Ticks {
+            prompt: prompt.id,
+            session,
+            goals: prompt.rows.iter().map(|r| (r.id, r.ticked)).collect(),
+        });
+        self.show(prompt);
+    }
+
+    /// Goals ticked or unticked in a prompt, also in one that was closed.
+    fn apply_ticks(&mut self, answer: &Answer) {
+        let Some(at) = self.ticks.iter().position(|t| t.prompt == answer.prompt) else {
+            return;
+        };
+        let shown = self.ticks.remove(at);
+        for (id, done) in shown.goals {
+            if answer.ticked.contains(&id) == done {
+                continue;
+            }
+            let change = GoalChange::Done { id, done: !done };
+            let now = self.world.now();
+            self.record.actor(None);
+            if let Some(s) = noted(self.record.goal(shown.session, &change, now)) {
+                self.machine.adopt(s, now);
+            }
+        }
+    }
+
     fn show(&mut self, prompt: PromptModel) {
         self.world.prompt(Ask::Show(prompt));
     }
@@ -644,11 +695,9 @@ impl<R: Record, W: World> Focus<R, W> {
         let detail = (answer.prompt >> 8) as i64;
         let is = |p: Purpose| purpose == p as u64;
         let now = self.world.now();
+        self.apply_ticks(&answer);
         let Some(button) = answer.button else {
-            // Closed or given up: nothing changes.
-            if is(Purpose::Checkin) {
-                self.checkins.done(now);
-            }
+            // Closed or given up: nothing changes about the session.
             return;
         };
         let action = match button {
@@ -686,7 +735,12 @@ impl<R: Record, W: World> Focus<R, W> {
         } else if is(Purpose::AskOpen) {
             self.answer_open(button, &answer.ticked);
         } else if is(Purpose::Checkin) {
-            self.answer_checkin(button, &answer.ticked);
+            self.answer_checkin(button);
+        } else if is(Purpose::AskClose) && button == texts::OKAY {
+            // Back to work: it stays open, minimized.
+            if let Some(app) = self.ask_close.take() {
+                self.reply(Reply::Keep(vec![app.exe]));
+            }
         } else if button == texts::SHOW_APP {
             if let Some(app) = &self.ask_close {
                 self.world.show_window(app.hwnd);
@@ -739,28 +793,12 @@ impl<R: Record, W: World> Focus<R, W> {
         self.block_commands(commands);
     }
 
-    fn answer_checkin(&mut self, button: u32, ticked: &[i64]) {
+    fn answer_checkin(&mut self, button: u32) {
         let answer = match button {
             texts::ON_TRACK => CheckinAnswer::OnTrack,
             texts::SIDETRACKED => CheckinAnswer::Sidetracked,
             _ => CheckinAnswer::NotNow,
         };
-        let Some(session) = self.machine.session() else {
-            return;
-        };
-        let changed: Vec<GoalChange> = session
-            .goals
-            .iter()
-            .filter(|g| g.done_ts.is_some() != ticked.contains(&g.id))
-            .map(|g| GoalChange::Done {
-                id: g.id,
-                done: g.done_ts.is_none(),
-            })
-            .collect();
-        self.record.actor(None);
-        for change in changed {
-            noted(self.goal(&change));
-        }
         self.checkin(answer);
     }
 
@@ -820,6 +858,19 @@ impl<R: Record, W: World> Focus<R, W> {
         self.block_commands(commands);
     }
 
+    /// The application the user was asked to close may be gone; only a look tells.
+    fn look_after_asked(&mut self) {
+        let Some(hwnd) = self.ask_close.as_ref().map(|a| a.hwnd) else {
+            return;
+        };
+        let state = self.world.closing(hwnd);
+        if matches!(state, Closing::Gone | Closing::Hidden) {
+            let now = self.world.now();
+            let commands = self.blocker.checked(hwnd, state, now);
+            self.block_commands(commands);
+        }
+    }
+
     /// An excluded application or website keeps its name to itself.
     fn recorded_name(&self, subject: &Subject) -> String {
         let settings = self.world.settings();
@@ -847,28 +898,29 @@ impl<R: Record, W: World> Focus<R, W> {
                 C::Close(hwnd) => self.world.close(hwnd),
                 C::Minimize(hwnd) => self.world.minimize(hwnd),
                 C::Check { window, at } => self.checks.push((window, at)),
-                C::AskOpen(apps) => {
-                    self.close(Purpose::Block, 0);
-                    self.show(texts::ask_open(&apps));
-                    self.ask_open = apps;
+                C::AskOpen(mut apps) => {
+                    // Just allowed ones are withdrawn by the next look at the policy.
+                    let (policy, now) = (self.policy(), self.world.now());
+                    apps.retain(|a| policy.app(&a.exe, now) != Verdict::Allowed);
+                    if !apps.is_empty() {
+                        self.withdraw();
+                        self.show(texts::ask_open(&apps));
+                        self.ask_open = apps;
+                    }
                 }
                 C::AskClose { app, waiting } => {
-                    self.close(Purpose::Block, 0);
+                    self.withdraw();
                     let wait = self.world.settings().allow_wait_s;
                     self.show(texts::ask_close(&app, waiting, wait));
                     self.ask_close = Some(app);
                 }
-                C::Withdraw => {
-                    self.close(Purpose::AskOpen, 0);
-                    self.close(Purpose::AskClose, 0);
-                    self.ask_open.clear();
-                    self.ask_close = None;
-                }
+                C::Withdraw => self.withdraw(),
                 C::Blocked(app) => {
                     let subject = app_subject(&app.exe);
                     let name = self.recorded_name(&subject);
                     self.note(SessionEventKind::Blocked, &name, "", None);
-                    if !self.agreed.contains(&app.exe) && self.ask_close.is_none() {
+                    let asking = self.ask_close.is_some() || !self.ask_open.is_empty();
+                    if !asking && !self.agreed.contains(&app.exe) {
                         self.show_blocked(&app.name, subject);
                     }
                 }
@@ -881,8 +933,17 @@ impl<R: Record, W: World> Focus<R, W> {
         }
     }
 
+    /// Take back the block prompt, whichever it is: there is one at a time.
+    fn withdraw(&mut self) {
+        for purpose in [Purpose::AskOpen, Purpose::AskClose, Purpose::Block] {
+            self.close(purpose, 0);
+        }
+        self.ask_open.clear();
+        self.ask_close = None;
+    }
+
     fn show_blocked(&mut self, name: &str, subject: Subject) {
-        let by_limit = self.limited.iter().any(|l| l.subject == subject);
+        let by_limit = self.over_limit(&subject);
         let list = self.list.as_ref().filter(|_| !by_limit);
         let prompt = texts::blocked(
             name,
@@ -894,9 +955,12 @@ impl<R: Record, W: World> Focus<R, W> {
         self.show(prompt);
     }
 
+    fn over_limit(&self, subject: &Subject) -> bool {
+        self.limited.iter().any(|l| covers(&l.subject, subject))
+    }
+
     fn allow(&mut self, subject: Subject, minutes: Option<u32>) -> Result<(), String> {
-        let by_limit = self.limited.iter().any(|l| l.subject == subject);
-        if self.machine.session().is_none() && !by_limit {
+        if self.machine.session().is_none() && !self.over_limit(&subject) {
             return Err("No session is running.".into());
         }
         let now = self.world.now();
@@ -906,9 +970,28 @@ impl<R: Record, W: World> Focus<R, W> {
         self.exceptions.retain(|e| e.subject != subject);
         self.exceptions.push(Exception { subject, until_ts });
         self.close(Purpose::Block, 0);
-        self.close(Purpose::AskClose, 0);
-        self.ask_close = None;
         Ok(())
+    }
+
+    /// Say once per session that websites are not blocked in this browser.
+    fn uncovered(&mut self, browser: &str) {
+        if !self.uncovered_told && self.running().is_some() && self.policy().wants_sites() {
+            self.uncovered_told = true;
+            self.show(texts::uncovered(browser));
+        }
+    }
+
+    /// The tracker looks at a browser at its next change: the one in front now is looked at here.
+    fn check_front_browser(&mut self) {
+        let Some(front) = self.world.open_windows().into_iter().next() else {
+            return;
+        };
+        let exe = front.exe.as_str();
+        let without = OTHER_BROWSERS.contains(&exe)
+            || (BROWSERS.contains(&exe) && !self.world.browsers().iter().any(|b| b == exe));
+        if without {
+            self.uncovered(&front.name);
+        }
     }
 
     fn browser(&mut self, from: FromBrowser) {
@@ -927,20 +1010,19 @@ impl<R: Record, W: World> Focus<R, W> {
 
     fn sync_block(&mut self, now: i64) {
         let policy = self.policy();
-        let subjects = policy.limited.clone();
-        let wanted = (policy.list.is_some() || !subjects.is_empty())
-            .then(|| (policy.list.clone(), subjects));
+        let active = policy.list.is_some() || !policy.limited.is_empty();
+        let wanted = active.then(|| policy.clone());
+        // Also after an exception began or ended: questions about what is allowed now go.
         if wanted != self.block {
-            let commands = if wanted.is_some() {
+            if self.block.is_none() && self.ready && policy.wants_sites() {
+                self.check_front_browser();
+            }
+            let commands = if active {
                 let open = self.world.open_windows();
                 self.blocker.begin(&policy, &open, &self.kept, now)
             } else {
                 self.checks.clear();
-                for purpose in [Purpose::AskOpen, Purpose::AskClose, Purpose::Block] {
-                    self.close(purpose, 0);
-                }
-                self.ask_open.clear();
-                self.ask_close = None;
+                self.withdraw();
                 self.blocker.end()
             };
             self.block = wanted;
@@ -1048,8 +1130,12 @@ impl<R: Record, W: World> Focus<R, W> {
             self.break_asked = Some(due);
             self.break_asked_at = Some(now);
             let worked = self.breaks.worked_ms(now);
-            let prompt = texts::take_a_break(self.machine.session(), worked);
-            self.show(prompt);
+            let session = self.machine.session();
+            let prompt = texts::take_a_break(session, worked);
+            match session.map(|s| s.id) {
+                Some(id) => self.show_goals(prompt, id),
+                None => self.show(prompt),
+            }
             self.note(SessionEventKind::Break, "", "suggested", None);
         }
         if self.checkin_due().is_some_and(|t| t <= now) {
@@ -1060,8 +1146,8 @@ impl<R: Record, W: World> Focus<R, W> {
                     .break_due()
                     .is_some_and(|t| t <= now + CHECKIN_APART_MS);
             if !near && let Some(s) = self.running() {
-                let prompt = texts::checkin(s);
-                self.show(prompt);
+                let (prompt, id) = (texts::checkin(s), s.id);
+                self.show_goals(prompt, id);
                 self.note(SessionEventKind::Checkin, "", "asked", None);
             }
             self.checkins.done(now);
@@ -1095,23 +1181,29 @@ impl<R: Record, W: World> Focus<R, W> {
         } else {
             self.breaks.working(a.ts);
         }
-        let limited = self
+        let counting: Vec<i64> = self
             .goals
             .iter()
-            .any(|g| g.enabled && g.direction == GoalDirection::AtMost && self.matches(g, &a));
+            .filter(|g| is_limit(g) && self.matches(g, &a))
+            .map(|g| g.id)
+            .collect();
         self.activity = Some(a);
-        if limited {
-            let now = self.world.now();
-            self.look_at_limits(now);
-        } else {
-            self.limit_at = None;
+        // Reading the time is costly: only when a period begins to count for a limit.
+        if counting != self.counting {
+            self.counting = counting;
+            if self.counting.is_empty() {
+                self.limit_at = None;
+            } else {
+                let now = self.world.now();
+                self.look_at_limits(now);
+            }
         }
     }
 
     /// Announce and keep away what has reached its limit, and find when the next one would.
     fn look_at_limits(&mut self, now: i64) {
         (self.limit_at, self.period_ends) = (None, None);
-        if self.goals.is_empty() {
+        if !self.goals.iter().any(is_limit) {
             self.limited.clear();
             return;
         }
@@ -1162,7 +1254,7 @@ impl<R: Record, W: World> Focus<R, W> {
         // Without a session an exception lasts as long as the limit it is from.
         if self.machine.session().is_none() {
             self.exceptions
-                .retain(|e| limited.iter().any(|l| l.subject == e.subject));
+                .retain(|e| limited.iter().any(|l| covers(&l.subject, &e.subject)));
         }
         self.limited = limited;
     }
@@ -1210,16 +1302,9 @@ impl<R: Record, W: World> Focus<R, W> {
         }
     }
 
-    fn notice_ms(&self) -> i64 {
-        i64::from(self.world.settings().focus_notice_min) * 60_000
-    }
-
     fn planned_tick(&mut self, now: i64) {
         if self.plan_wake.is_some_and(|t| t <= now) {
             self.load_plans(now);
-        }
-        if self.planned.notice(now, self.notice_ms()) {
-            self.world.refresh_tray();
         }
         if !self.planned.due(now, false).is_empty() {
             self.record_due(now);
@@ -1229,11 +1314,15 @@ impl<R: Record, W: World> Focus<R, W> {
             && self.user_here(now)
             && let Some(missed) = self.planned.offer(now)
         {
-            self.show(texts::missed(&missed));
+            let minute = self
+                .planned
+                .schedules
+                .iter()
+                .find(|s| s.id == missed.schedule_id)
+                .map_or(0, |s| s.start_minute);
+            self.show(texts::missed(&missed, minute));
         }
-        self.plan_wake = self
-            .planned
-            .next_wake(now, self.notice_ms(), (self.midnight_after)(now));
+        self.plan_wake = self.planned.next_wake(now, (self.midnight_after)(now));
     }
 
     /// Start what is on time and free to start, record the rest as missed.
@@ -1294,12 +1383,8 @@ impl<R: Record, W: World> Focus<R, W> {
             self.look_at_limits(now);
         }
         let over = |e: &Exception| e.until_ts.is_some_and(|t| t <= now);
-        let ended = self.exceptions.iter().any(over);
         self.exceptions.retain(|e| !over(e));
         self.sync_block(now);
-        if ended && let Some(front) = self.world.open_windows().first() {
-            self.judge(front);
-        }
         let due: Vec<isize> = self
             .checks
             .iter()
@@ -1359,16 +1444,13 @@ impl<R: Record, W: World> Focus<R, W> {
                 .filter(|_| s.status == SessionStatus::Running),
             session: s.clone(),
         });
-        let mut browsers = self.browsers.clone();
-        browsers.sort();
-        browsers.dedup();
         let status = FocusStatus {
             current,
             finished: self.machine.finished(now).cloned(),
             missed: self.planned.missed(now),
             next: self.planned.next(now),
             limited: self.limited.iter().map(|l| l.subject.clone()).collect(),
-            browsers,
+            browsers: self.browsers.clone(),
         };
         // The times left move by themselves; they are no news.
         let mut news = status.clone();
@@ -1380,6 +1462,20 @@ impl<R: Record, W: World> Focus<R, W> {
             self.world.status(status);
         }
     }
+}
+
+/// A time goal that can be reached.
+fn is_limit(goal: &TimeGoal) -> bool {
+    goal.enabled && goal.direction == GoalDirection::AtMost
+}
+
+/// A website's limit counts for its subdomains.
+fn covers(limit: &Subject, subject: &Subject) -> bool {
+    limit.kind == subject.kind
+        && match limit.kind {
+            ItemKind::App => limit.name == subject.name,
+            ItemKind::Site => is_site(&subject.name, &limit.name),
+        }
 }
 
 fn app_subject(exe: &str) -> Subject {
@@ -1409,3 +1505,7 @@ fn event(
 fn noted<T>(result: Result<T, String>) -> Option<T> {
     result.map_err(|e| log(&format!("focus: {e}"))).ok()
 }
+
+#[cfg(test)]
+#[path = "thread_tests.rs"]
+mod tests;

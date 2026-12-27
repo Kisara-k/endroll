@@ -63,7 +63,13 @@ fn user() -> Actor {
 }
 
 fn text(e: end_time::Error) -> String {
-    e.to_string()
+    let text = e.to_string();
+    // Another program held the record for longer than the focus thread waits.
+    if text.ends_with("database is locked") {
+        super::BUSY.to_string()
+    } else {
+        text
+    }
 }
 
 impl DbRecord {
@@ -216,11 +222,11 @@ pub trait World {
     fn show_window(&mut self, hwnd: isize);
     fn prompt(&mut self, ask: Ask);
     fn status(&mut self, status: FocusStatus);
-    /// The tray looks again, for the notice before a planned session.
-    fn refresh_tray(&mut self);
     fn want_windows(&mut self, on: bool);
     fn want_input(&mut self, on: bool);
     fn site_policy(&mut self, policy: SitePolicy);
+    /// Executable names of the browsers whose extension is connected.
+    fn browsers(&self) -> Vec<String>;
     /// A countdown "Break" of this length, for a break outside a session.
     fn break_countdown(&mut self, ms: i64) -> Result<()>;
 }
@@ -281,10 +287,6 @@ impl World for System {
         self.0.set_focus_status(status);
     }
 
-    fn refresh_tray(&mut self) {
-        self.0.notify();
-    }
-
     fn want_windows(&mut self, on: bool) {
         self.0.set_windows_wanted(on);
     }
@@ -295,6 +297,10 @@ impl World for System {
 
     fn site_policy(&mut self, policy: SitePolicy) {
         self.0.set_site_policy(policy);
+    }
+
+    fn browsers(&self) -> Vec<String> {
+        crate::browser::connected(&self.0)
     }
 
     fn break_countdown(&mut self, ms: i64) -> Result<()> {

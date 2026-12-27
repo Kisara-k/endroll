@@ -130,6 +130,12 @@ impl Machine {
 
     /// A session started or was changed by something that is no transition.
     pub fn adopt(&mut self, session: Session, now: i64) {
+        if !session.status.is_active() {
+            if self.finished.as_ref().is_some_and(|f| f.id == session.id) {
+                self.finished = Some(session);
+            }
+            return;
+        }
         if self.session.as_ref().is_none_or(|s| s.id != session.id) {
             self.finished = None;
             self.rest_until = None;
@@ -365,9 +371,10 @@ impl Machine {
             return;
         };
         s.pause_until = s.pause_until.map(|t| t + by);
-        if s.status == SessionStatus::Running {
-            s.ends_ts = s.ends_ts.map(|t| t + by);
-            s.resumed_ts = s.resumed_ts.map(|t| t + by);
+        s.ends_ts = s.ends_ts.map(|t| t + by);
+        s.resumed_ts = s.resumed_ts.map(|t| t + by);
+        // The record holds these moments too.
+        if s.status == SessionStatus::Running || s.pause_until.is_some() {
             self.owed_shift += by;
         }
     }
