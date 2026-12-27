@@ -7,7 +7,7 @@ the root [README.md](../README.md) repeats the prerequisites and the install and
 | Document | Holds | Update when |
 |---|---|---|
 | [SPEC.md](SPEC.md) | Vision and required behavior: objective, scenarios, requirements, constraints, acceptance criteria | Requirements change (with the user's agreement) |
-| [directions/](directions/README.md) | Researched possibilities under the vision; not requirements or plans | A direction is proposed, researched or adopted |
+| [directions/](directions/README.md) | Research and reasons behind the focus suite; not requirements or plans | A direction is proposed, researched or adopted |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How it is built: components, dependencies, interfaces, quality strategy, design decisions (current outcome) | The design changes |
 | [PLAN.md](PLAN.md) | Milestones and the current milestone's tasks (to do and in progress only) | At each checkpoint |
 | [plans/](plans/README.md) | Detailed milestone plans; finished ones move to `plans/archive/` | A milestone starts or finishes |

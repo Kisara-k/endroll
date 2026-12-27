@@ -1,49 +1,27 @@
-# To-dos with Franziska
+# To-dos
 
-Proposed by the owner, 2026-12-27, who thought the outside agent rather than Endroll should handle
-the synchronization and asked for that to be checked. Status: possible direction, not adopted
-([README](README.md)).
+Adopted 2026-12-27 as R80 and R81 (M10). It replaces the first proposal in this file, where Franziska
+owned the only list and Endroll got a dated copy.
 
-## Finding: the owner's thought holds
-Franziska should own the to-dos and do all the synchronizing. Endroll should only offer functions
-for it and never call her.
+## Now
+Endroll has a small to-do list of its own, useful without any agent, and does no synchronizing. An
+agent reads, adds and changes items over the connection and decides what to bring into its own list.
 
-Why (all verified in both repositories, 2026-12-27):
-- **She already has the list.** Franziska Studio calls its `tasks` module the authoritative task list,
-  with priority, due and planned date, estimate, project, goal and subtasks. Endroll has none.
-- **The connection runs one way.** Endroll serves functions and she calls them; she serves nothing
-  Endroll could call, and she can start Endroll when it is closed.
-- **It keeps Endroll independent.** It works the same without her, and any other connected agent
-  could do the same job.
+Why the change: with the first proposal Endroll had no to-dos without Franziska. What stays from it is
+the direction of the connection: Endroll serves, the agent calls (verified in both repositories).
 
-| Alternative | Why not |
+## The cost
+An item can exist in both lists. So each item carries a lasting id, the time of its last change, an
+optional reference to the agent's own item, and stays visible to agents after deletion. An agent can
+ask what changed since it last looked. Which side wins when both changed is the agent's rule.
+
+## Keeping it small
+Applications with their own list are asked for ever more: due dates, subtasks, boards. Planning belongs
+to the agent. Endroll's items have a title, a note, a project and an order; a timer or a
+[session](focus-sessions.md) starts from one, and one can be a goal of a session.
+
+| Fact | Owner |
 |---|---|
-| Endroll owns the to-dos | Moves a working feature out of the application that plans the day |
-| Both keep a list, synchronized both ways | Conflicts, deletions and duplicates to resolve, for one user on one computer |
-| Endroll fetches from her | She would need a server, and Endroll would depend on her |
-
-## Who holds what
-
-| Fact | Owner | The other one gets |
-|---|---|---|
-| To-do: title, due date, done or not | Franziska | a short list of today's to-dos |
-| Time spent | Endroll | totals per to-do |
-| Project names | each its own | matched by name |
-
-## Steps, smallest first
-1. **Nothing new in Endroll.** She starts the timer with the to-do's title and project, which the
-   connection already allows, and reads the entries back. Matching is by title, so it breaks when a
-   to-do is renamed.
-2. **A reference on entries.** An entry can carry the to-do's id and where it comes from. Time per
-   to-do becomes exact, and she can compare it with her estimate.
-3. **Today's to-dos in Endroll.** She hands over a short list; the user picks one to start a timer or
-   a [focus session](focus-sessions.md). It is a copy that says when it was updated. Ticking one off
-   is kept as a note that she collects and applies, so the list still has one owner.
-
-Proposed: try step 1 before building anything, then step 2. Step 3 only if picking to-dos inside
-Endroll turns out to be missed.
-
-## Points to settle
-- Should external to-do services ever come in? If so, through Franziska, for the same reasons; her
-  specification excludes other external integrations today.
-- Steps 2 and 3 need work in her repository as well.
+| Items added in Endroll | Endroll |
+| Items added at Franziska, due dates, planning | Franziska |
+| Time spent, per item | Endroll |

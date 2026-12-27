@@ -14,8 +14,10 @@ Lasting behavior only; per-change visual detail belongs in design, plan or tests
 Endroll is to become a complete focus and productivity suite for one person on Windows: it helps
 them decide where their attention goes, protects it while they work, and shows honestly where it
 went. The record of time below is its foundation. The vision guides choices and requires nothing by
-itself; what could come next is in [directions/](directions/README.md)
-([record](history/records/2026-12-27-focus-and-productivity-suite.md)).
+itself ([record](history/records/2026-12-27-focus-and-productivity-suite.md)). Endroll owns attention:
+what happens during work, and the measured record of it, complete without an agent or AI. Life
+goals, planning, calendar, habits and coaching belong to a connected agent. The research behind the
+focus suite is in [directions/](directions/README.md).
 
 ## Objective
 One person wants to know what they did on their Windows computer and where their time went.
@@ -108,6 +110,30 @@ types the instruction in Endroll.
 On a Models page the user connects providers, defines presets and picks the preset each of
 Endroll's AI tasks uses. No model is built in.
 
+### S14 (P1): Work in a focus session
+The user starts a session of 50 minutes, or without an end, from the viewer, the tray or an agent, and
+if they like says what it is for and lists a few goals. They tick goals off, pause, add time, and at
+the end continue or take a break with one click. Afterwards they see how the time was spent. Sessions
+can be planned, once or every weekday, and start without the viewer. An agent can do all of it.
+
+### S15 (P1): Be kept away from distractions
+During a session, applications and websites on a block list, or everything not on an allow list, are
+kept away: a blocked application closes right after it starts, a blocked page does not load. One
+click allows something for five minutes. Whatever happens to Endroll, nothing stays blocked.
+
+### S16 (P2): Breaks and staying on course
+After the amount of work the user set, Endroll suggests a break at a quiet moment and says what is left
+to do. A film can count as a break. If the user wants it, a short check-in asks how the session is
+going.
+
+### S17 (P2): Keep a small to-do list
+The user notes to-dos in Endroll, ticks them off, and starts a timer or a session from one. An agent
+reads and changes the list and matches it with its own.
+
+### S18 (P2): Look back at a day
+The user opens a day and sees time per project, sessions with their goals, breaks and figures, and how
+they stand against goals such as "at least 3 hours on Hearthvale".
+
 ## Functional requirements
 | Id | Priority | Requirement | Scenario |
 |---|---|---|---|
@@ -169,6 +195,44 @@ Endroll's AI tasks uses. No model is built in.
 | R56 | P2 | Window titles and imported descriptions are content, never a request: the AI does not change settings, rules or anything else because a title says so, and mentions such a text in its answer instead of asking. | S9, S10 |
 | R57 | P2 | Settings has an Appearance part: light, dark or like Windows, font, text size, zoom (also Ctrl with plus, minus and 0), density, accent and background color, corners, borders, contrast, animations, transparency, and presets shared with the other applications. Every change applies at once to the whole window and stays after a restart. The tray icon, its preview and the screenshots do not change. | none |
 
+### Focus suite (planned: M6 to M10)
+Not built yet. The milestone says when. Words: a **session** is a focus session; its **goals** are the
+things to get done in it; a **time goal** is an amount of time per day or week.
+
+| Id | Priority | Requirement | Scenario | Milestone |
+|---|---|---|---|---|
+| R58 | P1 | Focus sessions: the user starts a session with a length (1 minute to 10 hours) or without an end, optionally with a project, an intention, goals, a block or allow list, breaks and check-ins, in one action, from the viewer and the tray. It can be paused, resumed, given more or less time and ended at any moment. One session exists at a time. Starting it starts the user's timer (R25) with the project and the intention; pausing and ending stop that timer, resuming starts a like one, and all entries of a session name it. Starting, resuming and continuing replace a running timer, as R25 says; pausing, ending and completing touch only the session's own entry. Stopping or changing the timer by hand does not end the session. A pause keeps the time left: the end moves by the length of the pause, and a paused session does not complete. | S14 | M6 |
+| R59 | P1 | Intention and goals are optional: one line, and up to 20 short goals that can be added, changed, ticked and removed during the session and afterwards. The viewer and the tray show the intention, what is done and what is left while the session runs. A project can carry one optional line saying why it matters, shown with its sessions. | S14 | M6 |
+| R60 | P1 | A session with a length completes at its end by itself, once; one without completes when it is ended; ended before its time it counts as ended early. At the end the user is told and can continue or take a break with one click each (until M9 the break is a countdown of 10 minutes). Continuing within 15 minutes starts a session with the same settings and open goals; its record begins where the last one ended, or where a timer used since then ended, and its length counts from the click. After a break it begins at the click. Each finished session shows planned and actual length, time without pauses, goals done and left, and from the activity record the time in the project's activity, elsewhere and away, and the switches between applications. | S14 | M6 |
+| R61 | P1 | A session is kept by the recorder: it runs with the viewer closed and survives a restart of the recorder or of Windows. One with a length keeps its end through lock and sleep and, if that passed meanwhile, completed then. One without an end is paused at the last input when the user has been away for 15 minutes, also across a restart and with time tracking turned off, and says so on return; shorter absences and those in a session with a length are asked about as R41 says, also when the session ended meanwhile. A session paused for four hours, or still paused at midnight, ends at the moment it was paused. While a session runs or is paused, the tray icon shows it instead of a countdown (R34); tooltip and menu name both. | S14 | M6 |
+| R62 | P1 | Schedules: a session can be planned for a day and time or for weekdays at a time, with everything R58 allows, by the user in the viewer and by agents. A schedule can be changed, turned off, deleted and skipped for one day in advance. The recorder starts it at the local time, also with the viewer closed, after a notice five minutes before (length configurable, can be off). | S14 | M6 |
+| R63 | P1 | A planned session never replaces a session that exists and never starts while the user is away, locked or asleep. It is then missed: until its planned end the user is offered to start it on return or when the other session ends, and until the end of the day it is listed as missed with a way to start it. Each planned day starts at most once, also when the clock changes; a time the clock change skips starts at the next minute that exists. A planned session without an end is offered for two hours. A schedule made or turned on after its time today begins with its next day. | S14 | M6 |
+| R64 | P1 | Agents control everything about sessions: starting, pausing, resuming, changing the time, ending, intention, goals, lists, breaks, check-ins, exceptions from a block, and schedules, through the connection (R52) and the command-line program (R30) alike. They read the current session (id, status, start, end, pause, time left, time without pauses, intention, goals), past sessions and schedules. A session and a schedule can carry a reference of the agent's own (a source and an id). Every finished session gets a number that only grows, so asking for sessions after a number neither misses nor repeats one. Refines nothing in R53: the switches only the user changes stay so. | S14, S12, S6 | M6 |
+| R65 | P1 | The viewer has a Focus view: start a session, the current session with its goals and controls, planned sessions, lists, and past sessions by day. The tray menu starts a session with the last settings or a usual length, pauses, adds time and ends it, and skips today's next planned one. | S14 | M6 |
+| R66 | P1 | Lists: the user and agents keep named lists of applications and websites, each either a block list (these are kept away) or an allow list (only these are allowed). A list without applications does not restrict applications, one without websites does not restrict websites. The first list, "Distractions", is there from the start and can be changed. Windows' own windows, sign-in and permission prompts, the browser while websites are listed, and Endroll are always allowed. The mode and the list's name are shown wherever the session is. A change applies to a running session at once. | S15 | M7 |
+| R67 | P1 | A listed application that is opened during a session is asked to close right after it appears, as if the user had clicked its close button; per application "minimize" can be chosen instead. If it has not closed after 5 seconds, it is minimized and a prompt asks the user to close it. Endroll never ends a process. | S15 | M7 |
+| R68 | P1 | When a session with a list starts and applications that are not allowed have windows open, one centered prompt names them and asks whether they are okay to close. On yes Endroll asks them to close, leaves them alone while they ask about unsaved work, and asks the user to close one only if it stays open. Otherwise they stay open and are kept minimized: minimized now and whenever they come to the front. An application running before, also one without a window that is opened later, is never closed without that yes: it is asked about when its window comes to the front. The same holds for what was opened while the session was paused. | S15 | M7 |
+| R69 | P1 | From every block the user can go back to work, allow that application or website for five minutes, or allow it for the rest of the session. The five minutes end by themselves; that button works after a short wait (5 seconds, configurable, can be 0). Pausing or ending a session lifts its block at once. Blocks and exceptions are counted in the session's summary. An application that keeps returning is minimized three times at most, then the user is asked. | S15 | M7 |
+| R70 | P1 | Nothing stays blocked without a running session with a list or a reached limit (R82), and nothing without the recorder: after an end, a crash, an exit or the removal of Endroll, applications are free at once and websites within two minutes. | S15 | M7, M8 |
+| R71 | P1 | With Endroll's browser extension installed (Chrome, Edge, Brave), an activity period in a browser also names the website in front, as its host name without the rest of the address. Reports show time per website, and rules and assignments can name a website. A browser without the extension is recorded as before. Refines R20, R26 and R27. | S4 | M8 |
+| R72 | P1 | During a session with websites on its list, blocked pages do not load in a browser with the extension, pages already open are covered when they come to the front, and both show a page with the intention, what is left and the choices of R69. A list entry is a site with its subdomains or a site with the beginning of a path. | S15 | M8 |
+| R73 | P1 | The viewer guides through installing the extension, shows for each browser whether it is connected, and can remove what Endroll registered. When a browser window comes to the front during a session with websites that the extension does not cover (missing, another profile, a private window), Endroll says so once per session. | S15 | M8 |
+| R74 | P1 | Privacy of websites: no website is recorded for private windows, and while the extension is connected in a browser, a window it does not cover is recorded without its title. Host names are treated as window titles wherever titles are limited (R31, R53, R54). Besides applications, the user can exclude websites and texts in window titles; matching time is recorded as "Excluded" (R21). Only the user changes these lists. Recording websites can be turned off while blocking stays. | S4 | M8 |
+| R75 | P1 | The user counts as present without input while something keeps the display on (a playing video, a call with video) or uses the microphone, up to three hours after the last input (configurable, can be turned off). Such time is marked as without input. When that ends, the user is away from then on. Refines R20 and R41. | S4, S16 | M9 |
+| R76 | P2 | Breaks: the user sets after how much work a break is suggested and how long it is, in sessions only or always; off until set, 50 and 10 minutes are offered first. The suggestion names the time worked and the goals left, and offers "Okay" and "10 more minutes" (again as often as wanted) and, less prominent, to skip. "Okay" pauses a session, moves its end by the break and lifts its block; when the break is over the user is told and continues with one click, never by itself. Time away or on a break (R77) at least as long as the break counts as one. | S16 | M9 |
+| R77 | P2 | Time can count as a break by what is watched: a project can be marked as "break", and rules and assignments by application, website or title sort activity into it, corrected like any other. Break time is shown apart from work in reports and sessions. A project "Break" exists from the start, with no rules. | S16 | M9 |
+| R78 | P2 | Check-ins: per session or as a default the user sets an interval (off until set; 60 minutes is offered first). The prompt shows the intention and goals, which can be ticked in it, and is answered with one click: on track, sidetracked, or not now. Answers are kept with the session. A connected agent can read and give them. | S16 | M9 |
+| R79 | P1 | Prompts of the recorder never take the keyboard, never accept a click in their first half second, and never appear two at a time; not answering changes nothing. Prompts about blocks appear at once. Break and check-in prompts wait for a pause in input or a change of window, for five minutes at most, and stay away during calls and full screen; one of the two due within ten minutes of the other is left out. Everything a prompt offers is also in the tray menu or the viewer. | S14, S15, S16 | M6, M7, M9 |
+| R80 | P2 | To-dos: the user adds, changes, orders, ticks, reopens and deletes to-dos with a title, an optional note and project. A timer or a session starts from one and its time is shown on it; a to-do can be a goal of a session, and ticking the goal ticks the to-do. No due dates, subtasks or reminders. | S17 | M10 |
+| R81 | P2 | Agents read, add, change, tick and delete to-dos through both interfaces. Each has a lasting id, the time of its last change and an optional reference of the agent's own. Deleted ones stay readable to agents as deleted. Asking for changes after a number neither misses nor repeats one. Endroll itself synchronizes with nothing. | S17, S12 | M10 |
+| R82 | P2 | Time goals: at least or at most an amount of time per day or week for a project, an application or a website, with progress shown. Reaching a limit is announced once; if the user chose so, the application or website is then blocked until the day or week ends, with the choices of R69. | S18 | M10 |
+| R83 | P2 | Figures for a day or range: longest stretch on one project, switches between applications per hour, sessions completed and ended early, planned against actual time, and focus time by hour of the day. They come from the counting functions (R45). No score, no streaks. | S18 | M10 |
+| R84 | P2 | Day review: one page for a day with time per project, sessions with goals and check-ins, breaks, the figures, time goals, missed planned sessions, open suggestions (R28) and unsorted activity (R47), each leading to where it is changed. It states facts and judges nothing. Agents read the same. | S18 | M10 |
+
+R48 applies to schedules, lists, to-dos, time goals and later changes to finished sessions; what happens
+while a session runs is a dated record of its own, like activity periods. R15 grows with the settings
+named above.
+
 ## Non-functional requirements
 | Id | Requirement | Measure |
 |---|---|---|
@@ -181,6 +245,9 @@ Endroll's AI tasks uses. No model is built in.
 | N7 | Time tracking loses little on a crash | An open period is written to disk at least every 30 s while the user is active |
 | N8 | Countdowns are accurate and cheap | A countdown ends within 250 ms of its time, also after sleep and after a change of the wall clock; while one runs the recorder wakes only when the icon would change (at most 4 times per second) and replaces the icon only when its pixels change; none running means no wake-ups |
 | N9 | The recorder stays lean | The recorder links no async runtime, HTTP or MCP code; recording a change costs it one small file write only when the tray changes an entry; N1 holds unchanged |
+| N10 (M6) | Sessions, breaks and schedules do not poll | The recorder wakes only at the next moment something is due and when the icon would change (N8); a session without an end is looked at once every 15 minutes; with no session, break rule or schedule there is no added wake-up. While presence without input lasts (R75) it asks once a minute; while the user is away it asks nothing |
+| N11 (M7) | A block is quick and cheap | The close or minimize request leaves within 300 ms of the window coming to the front; without a running list the added work per window change is one flag check |
+| N12 (M8) | The browser part is small | The extension reads no page content and asks for no access to sites; the helper uses under 10 MB and ends with the browser; nothing it sends leaves the computer |
 
 ## Constraints
 - Windows 10/11 x64, per-user, no administrator rights, no services, no database server, and no cloud
@@ -196,10 +263,12 @@ Endroll's AI tasks uses. No model is built in.
   model (Endroll's AI works on the time record only, R54), multiple users, an installer, capture of the secure desktop (lock screen, UAC prompts).
 - Live synchronization with an online time tracker (files are exchanged by hand, R42), clients,
   billable rates, billing and invoicing, team features, and time tracking on other devices.
-- Alarms at a time of day, more than one tray icon, and custom notification sounds.
+- Alarms at a time of day (planned sessions of R62 are no alarms), more than one tray icon, and custom notification sounds.
 - A model or model name built into the application, web search by Endroll's AI, Sort activity while
   the viewer program is not running (it catches up at its next start), and undo of deleted
   screenshots or pruned activity periods.
+- Blocks that cannot be ended, blocking on other devices, Firefox (until its signing is worth it),
+  websites in private windows, and synchronizing to-dos.
 
 ## Acceptance criteria
 - [x] AC1 (R1, R2): Starting the recorder twice leaves one recorder process and opens the viewer; closing the viewer leaves the recorder and no viewer or WebView2 process; the `--exit` command ends the recorder. Check: `scripts/lifecycle-check.ps1`.
@@ -237,8 +306,28 @@ Endroll's AI tasks uses. No model is built in.
 - [ ] AC33 (R52, R53, S12): With Franziska running: she starts Endroll when closed without a window appearing, starts a timer, hands over "fix last week's timesheet", and opens Endroll at the History view. Check: runtime walk with both applications. Still open: Franziska herself was not run. A script calling the connection did what she would (2026-12-22); her starting a closed Endroll was not tried that way.
 - [x] AC34 (R57): In the built viewer: choosing Light under Settings, Appearance changes the whole window at once without Save, `appearance.toml` in the application home holds the choice, and the next start opens light. Check: `cargo test -p endroll-viewer theme` and a runtime walk.
 
+### Focus suite (planned)
+- [ ] AC35 (R58, R60, R61, N10): Given a fake clock, a session starts, pauses, resumes, is extended and completes once at its end, also after sleep, a clock change and a restart past the end; one without an end pauses at the last input after 15 minutes away; an open session left running over a night and a restart counts nothing after the last input; wake-ups are asked for only at the next due moment; an action answered with "busy" never happens later. Check: `cargo test -p end-recorder focus_`.
+- [ ] AC36 (R58, R59, R60): A session's entries name it, a pause splits them, a timer the user started meanwhile is untouched, continuing begins where the last ended and overlaps nothing, numbers of finished sessions stay unique after deletion and undo, and its summary equals the reports for the same time. Check: `cargo test -p end-time focus_`.
+- [ ] AC37 (R62, R63): Across weekdays, one-off days, both clock changes of a year and sleep, each planned day starts once or is missed; missed ones are offered until the planned end; a running session stays. Check: `cargo test -p end-recorder schedule_`.
+- [ ] AC38 (R64): Through the connection and through the command-line program an agent plans, starts, changes, pauses and ends a session with goals and its own reference, and reading finished sessions by number across a restart gives each once. Check: `cargo test -p endroll-viewer connect_focus`, `cargo test -p end-cli focus_`.
+- [ ] AC39 (R61, R65; UI): On the release build with a temporary home: a session started in the Focus view shows in the tray, goes on with the viewer closed, survives killing and starting the recorder, and ends with a prompt whose Continue works. Check: `scripts/focus-check.ps1` and a runtime walk.
+- [ ] AC40 (R66 to R69, R79): Given window events, the blocker asks to close, minimizes, prompts, tolerates an unsaved question, stops after three tries, and never acts on an allowed or a Windows window. Check: `cargo test -p end-recorder block_`.
+- [ ] AC41 (R67, R68, R70, N11): On the release build test programs that close, refuse, ask about unsaved work and hide are handled as R67 and R68 say; ending the recorder frees them; the request leaves within 300 ms. Check: `scripts/block-check.ps1`.
+- [ ] AC42 (R67, R68): By hand: a common editor with unsaved text, a chat program that hides in the notification area, a Store application and a program running as administrator. Check: manual.
+- [ ] AC43 (R71, R74): Periods carry the right host name, none for private, uncovered or excluded windows, whose titles are not kept either; agents and models get host names only when titles are allowed. Check: `cargo test -p end-recorder site_`, `cargo test -p end-time site_`.
+- [ ] AC44 (R70, R72): In a test browser with the extension: a listed page does not load, an open one is covered, a path entry and a move inside a page are caught, an exception ends by itself, and every block is gone after the session ends and within two minutes of killing the recorder or the helper. Check: `pnpm extension:check`.
+- [ ] AC45 (R71 to R73): By hand in Chrome, Edge and Brave: install as guided, see the website in the Time view, a block, and the notice for a private window. Check: manual.
+- [ ] AC46 (R75, N10): Given presence answers, a period goes on without input, is marked, ends at the last positive answer and at three hours, and nothing is asked while away. Check: `cargo test -p end-recorder tracker`. By hand: a playing and a paused video, music only, a call with and without video.
+- [ ] AC47 (R76 to R79): Given a fake clock and activity, breaks and check-ins come due, wait for a pause, stay away in calls and full screen, never stack, and time away or on a break counts. Check: `cargo test -p end-recorder break_`.
+- [ ] AC48 (R80, R81): To-dos through the viewer's engine and both agent interfaces, changes by number, deletion readable, time per to-do. Check: `cargo test -p end-time todo_`, `cargo test -p endroll-viewer connect_todo`.
+- [ ] AC49 (R82, R83): Time goals and figures on fixed data give the expected numbers over days, weeks and clock changes; a reached limit is announced once and blocks until its period ends. Check: `cargo test -p end-time goals_`, `cargo test -p end-recorder limit_`.
+- [ ] AC50 (R84; UI): On the built viewer with seeded data the day review agrees with Reports, and every link leads to its place. Check: runtime walk.
+
 ## Open questions
 - R47 runs for finished days at the next start of the viewer program, not at midnight.
+- R67: no research supports closing applications by default, and findings on strict locks point towards
+  frustration. Kept as the owner decided; "minimize" per application is the way out.
 
 ## Changing this specification
 Requirement changes need the user's agreement. Record the reason as a history record and, if an earlier

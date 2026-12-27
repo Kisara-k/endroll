@@ -1,35 +1,49 @@
-# Further ideas
+# Breaks, presence, websites, goals and day review
 
-Proposed by the agent, 2026-12-27, from comparing focus and time tracking applications with what
-Endroll has. Status: possible directions, not adopted ([README](README.md)).
+Adopted 2026-12-27: websites R71 and R74 (M8), presence, breaks and videos R75 to R77 (M9), goals,
+figures and day review R82 to R84 (M10).
 
-## Worth considering
+## Breaks
+- Short breaks help with energy and fatigue (d about .35, 2,335 people, verified) but not measurably
+  with performance. **No interval is established**: studies of fixed and self-chosen breaks disagree.
+  Nothing was found on postponing or on showing the work left.
+- Users dislike prompts while deep in work, typing, in a call or in full screen, and time away that
+  does not count as a break.
+- So: off until the user sets "after this much work"; 50 minutes with a 10-minute break is offered
+  first. The prompt says what is left to do and offers "okay" or "10 more minutes". It waits for a
+  pause, for five minutes at most, and stays silent in calls and full screen. Time away counts.
 
-| Idea | What it does | Builds on | Size |
-|---|---|---|---|
-| **Breaks** | Suggests a break after a set time of continuous activity, and between focus sessions. Time away already counts as one. | Idle detection (R20), notifications (R36) | small |
-| **Goals and limits** | "At least 3 hours on Hearthvale", "at most 30 minutes of videos", per day or week, with progress shown. A limit can trigger [blocking](app-and-website-blocking.md). | Reports (R27) | small to medium |
-| **Day review** | One page for the day: time per project, longest stretch without switching, distractions, open suggestions to accept. | Reports, suggestions (R28) | medium |
-| **Focus figures** | Longest uninterrupted stretch, switches per hour, best hours of the day. | Activity periods (R20) | small |
-| **Presence without input** | Counts watching a video or a call as present instead of away. The strongest complaint about such applications that Endroll shares. | Idle detection (R20) | to be researched |
-| **Websites in the time record** | Time per website, not only per browser window, and rules by website. | The extension from [blocking](app-and-website-blocking.md) | medium |
+## Videos as a break
+A chosen, limited video is a real but probably weaker break than others; feeds and phone checking have
+the poorest support (reported). Whether a video is a break depends on what it is, so the user's rules
+decide, by application, website or title. Counting it uses what exists: a project can be marked as
+"break", so rules, assignments and corrections work as for any project.
 
-- Breaks matter most beside blocking: the study cited there links blocking to longer work without
-  breaks and higher stress for some people.
-- Figures come from the application's counting functions, as R45 requires, and describe rather than
-  judge: a single productivity score would hide arbitrary weights.
-- Websites are more revealing than window titles. They need an exclusion list and the same switches
-  before any agent or model sees them, and private windows should never be recorded.
+## Presence without input
+Watching or listening counts as away today, the strongest complaint that Endroll shares.
+- Windows can be asked, without administrator rights, whether something keeps the display on, which
+  video players and calls must request (verified). A microphone in use catches calls without video.
+- Both are single questions asked when the idle time runs out, so nothing polls while the user is idle.
+- Limits: it does not say which program asks, and a forgotten video would count for hours, so there is
+  an upper limit. Paused videos, music and muted calls are **to test**.
 
-## Left to Franziska
-Planning the day, calendar, reminders, habits and goals in life: she has or specifies these
-already. Endroll supplies the measured time.
+Present and on a break are two facts: a film is both.
 
-## Not proposed
-- Focus music: any player does it, and it needs nothing Endroll knows.
-- Streaks, points and rewards: nothing found here shows that they help.
-- Phone blocking and focusing with others: outside a local application for one person on Windows.
+## Websites in the time record
+The [extension](app-and-website-blocking.md#websites) names the website in front. Only the host name is
+kept, never the full address. Websites reveal more than titles, so they follow the same switches,
+can be excluded one by one, and private windows are never recorded.
+
+## Goals and limits
+"At least 3 hours on Hearthvale", "at most 30 minutes of videos", per day or week. Users like
+do-more and do-less goals, planned against actual, and trends. They dislike scores they cannot
+explain and streaks that break. A limit can block for the rest of its day or week.
+
+## Day review and figures
+One page of facts for a day: time per project, sessions with their goals, breaks, the longest stretch,
+switches per hour, what is still unsorted. No user opinion was found on stretch or switch counts, so
+they are shown plainly and can be dropped. Interpreting the day belongs to the agent.
 
 ## Sources
-Product pages, so reported: see `C:\Dev\Agentic\References\endroll`. What users say about breaks and
-day reviews: [user opinions](user-opinions.md).
+- Breaks: [meta-analysis 2022](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0272460), [fixed and self-chosen breaks 2025](https://www.mdpi.com/2076-328X/15/7/861), [2023](https://pubmed.ncbi.nlm.nih.gov/36859717/), [video breaks 2024](https://doi.org/10.1038/s41598-024-72825-x)
+- Presence: [CallNtPowerInformation](https://learn.microsoft.com/en-us/windows/win32/api/powerbase/nf-powerbase-callntpowerinformation), [what keeps the display on](https://learn.microsoft.com/en-us/windows/win32/power/system-sleep-criteria), [audio session state](https://learn.microsoft.com/en-us/windows/win32/api/audiosessiontypes/ne-audiosessiontypes-audiosessionstate)

@@ -1,7 +1,7 @@
 # What users like and dislike
 
 Asked for by the owner, 2026-12-27: bring in what users like in comparable applications and fix what
-they dislike. Status: research, nothing adopted ([README](README.md)).
+they dislike. Two rounds of research; what was adopted is in [README](README.md).
 
 The products, sources and numbers are in the workspace's reference folder,
 `C:\Dev\Agentic\References\endroll`, not here. Evidence is **strong** (an issue with dozens of
@@ -20,13 +20,13 @@ again. The proposals are the agent's.
 
 | Complaint | Evidence | Endroll today | Proposal |
 |---|---|---|---|
-| Watching a video or call counts as away | strong | **Has it.** No input for 3 minutes ends the period; a known limit in ARCHITECTURE | Do not go idle while a program plays video or holds the screen awake; to be researched |
-| Browser time is one lump; no rules by website | strong | **Has it.** Titles only | [Websites in the time record](further-ideas.md) |
+| Watching a video or call counts as away | strong | **Has it.** No input for 3 minutes ends the period; a known limit in ARCHITECTURE | Adopted, R75 |
+| Browser time is one lump; no rules by website | strong | **Has it.** Titles only | Adopted, R71 |
 | Constant sorting and correcting of categories | some | Partly solved: rules, Sort activity, repeated sorting becomes a rule | Measure how much stays unsorted in a real week |
-| Forgetting to start or stop the timer | weak | Solved after the fact: suggestions, time away. Not noticed while it happens | Offer to start one after a while of activity that belongs to a project, quietly in the tray |
+| Forgetting to start or stop the timer | weak | Solved after the fact: suggestions, time away. Not noticed while it happens | Offer to start one, quietly in the tray; not adopted yet |
 | Idle prompts too early or never | weak | Asks only on return, one threshold; covered by tests | Keep |
 | Wrong totals: double counting, time given to another program | some | One period at a time, computed by one set of functions (R45) | Check with a full-screen game |
-| Private things recorded | some | Excluded applications; screenshots off at start | Exclude by title text or website as well |
+| Private things recorded | some | Excluded applications; screenshots off at start | Adopted, R74 |
 | Screenshots fill the disk | weak | Size and age limits (R17) | Keep |
 | A score, or data that stops being useful once known | weak | No score | Show change over time and goals, no single number |
 
@@ -43,37 +43,49 @@ again. The proposals are the agent's.
 - So: put "back to work" first and largest; allow a single exception for some minutes that ends by
   itself; say openly when a browser is not covered; start with one ready list; removing Endroll or a
   crash must always lift every block.
+- **Closing applications (second round):** products close, minimize or hide; one minimizes by default. No
+  first-hand report of lost work was found. Allow lists locked people out of essentials, and some
+  could not tell which mode was on (weak).
 
 ### Focus sessions
 - **Disliked:** fixed 25-minute blocks that cut into concentration (some); breaks that start by
-  themselves (some).
-- **Wanted:** a small display, starting in the tray (strong), and statistics (some). The tray
-  indicator covers the first two.
+  themselves (some); many questions before a session and a window covering work at its end (some);
+  sessions that end while deep in work (weak).
+- **Wanted:** a small display, starting in the tray (strong), statistics (some), schedules (some), and
+  control from other programs (some).
 - So: any length, an open-ended session that counts up, and at the end "continue" as easy as
-  "break". Such a session would also cover much of what a stopwatch is wanted for.
+  "break". Such a session also covers much of what a stopwatch is wanted for.
+
+### Intentions and check-ins
+- **Liked:** the stated intention staying visible, notes afterwards (some).
+- **Disliked:** a question at fixed short intervals, called a torture device and answered with nonsense
+  after some days (some).
+- So: one optional line, shown quietly; check-ins off until wanted, rare, answered with one click.
+
+### Schedules
+- **Wanted:** repeating starts (some), a warning before, skipping one (weak).
+- **Disliked:** no short exception, so the program is quit and forgotten (weak).
 
 ### Breaks
 - **Disliked:** breaks at the wrong moment: just after returning, during a call, in full screen,
   while typing (strong).
 - So: count time away, lock and sleep as a break already taken, which the tracker knows; wait for a
-  pause in typing; stay silent during calls and full screen; never cover the screen.
+  pause in typing, but not forever; stay silent during calls and full screen; never cover the screen.
+- **Wanted:** seeing the minutes to the next break and pausing breaks until a time (some).
 
 ### To-dos
 - **Liked:** to-dos and time in one place.
 - **Disliked:** sync that loses or duplicates (some). Applications with their own list are asked for
   ever more to-do features: due dates, subtasks, boards (strong).
-- So: both speak for one list outside Endroll, as
-  [To-dos with Franziska](todos-with-franziska.md) proposes.
+- So: Endroll's list stays small, without due dates or subtasks ([To-dos](todos-with-franziska.md)).
 
 ### Day review
 - **Liked:** a short guided start and close of the day (some). The planning half belongs to
   Franziska; the closing half fits Endroll's day review.
 
-## If only three things are taken up
-1. Count watching and calls as present: the strongest complaint that Endroll shares, and every
-   report and break depends on it.
-2. Time per website, which blocking needs as well.
-3. Open-ended focus sessions with "back to work" and single exceptions as the first form of blocking.
+### Goals and figures
+- **Liked:** goals to do more or less of something, planned against actual, trends (weak).
+- **Disliked:** unexplained scores, streaks that break, limits too easy to raise (weak).
 
 ## Not covered
 Endroll's own user has not been asked which of these they feel. One large discussion site was not

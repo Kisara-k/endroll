@@ -1,7 +1,7 @@
 ---
 updated: 2026-12-27
 branch: main
-history: [2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
+history: [2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
 plan: docs/PLAN.md
 ---
 
@@ -15,6 +15,15 @@ go to `docs/history/`, not here.
 Deliver what [SPEC.md](SPEC.md) specifies. M5 (instruction box with Endroll's own AI, history with
 undo, models as settings, interface for Franziska) is built and checked on the release build; two
 criteria wait for a real day of use and for Franziska herself.
+
+## State (focus suite, 2026-12-27)
+- Planned, not built: R58 to R84, M6 to M10 ([PLAN.md](PLAN.md), plans/). No code changed. The owner paused
+  the implementation; next is M6, task A0, when told to.
+- [verified] Links, ids and history records. An independent design review ran twice; its findings are in
+  the plans. The last corrections were not reviewed again.
+- [unknown] Everything about Windows and browsers marked as a trial (task A0 of M7, M8 and M9): read in
+  documentation, never run.
+- [open] Closing blocked applications by default has no support in research (SPEC, Open questions).
 
 ## State (M5, 2026-12-22)
 - [verified] `pnpm verify`, `pnpm build:all`, `scripts/lifecycle-check.ps1` (all pass, recorder
@@ -60,12 +69,6 @@ criteria wait for a real day of use and for Franziska herself.
   kit, run `cargo test -p endroll-viewer theme` with `ENDROLL_WRITE_SAMPLE=1`.
 - `end-time`'s test `two_connections_racing_to_start_a_timer_leave_one_running_entry` failed once
   with "database is locked" on a busy computer and passed when run again. Cause not looked into.
-
-## State (vision and directions, 2026-12-27)
-- SPEC has a Vision section (focus and productivity suite) and [directions/](directions/README.md)
-  holds the researched possibilities and what users of comparable applications like and dislike;
-  the products are in `C:\Dev\Agentic\References\endroll`. Documents only; none is
-  adopted, so nothing is to be built.
 
 ## Next steps
 0. After E1 is merged: `pnpm build:all` in the main checkout, then refresh the root `.lnk`
