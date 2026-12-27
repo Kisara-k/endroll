@@ -331,6 +331,12 @@ impl TimeDb {
         self.recording.actor.borrow().source()
     }
 
+    /// The name of the agent that makes the changes; `None` for the user.
+    pub(crate) fn agent_name(&self) -> Option<String> {
+        let actor = self.recording.actor.borrow();
+        matches!(actor.origin, Origin::Agent(_)).then(|| actor.name.clone())
+    }
+
     /// The journal of this time record, for listing and undo. Opened on first use, so that a
     /// damaged `history.db` stops changes but neither reading nor the recording of activity.
     pub fn journal(&self) -> Result<&Journal> {
