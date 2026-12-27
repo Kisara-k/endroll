@@ -9,7 +9,7 @@ use crate::db::TimeDb;
 use crate::error::{Error, Result, invalid};
 use crate::model::{Assignment, NewAssignment};
 use crate::projects;
-use crate::rules::clean_source;
+use crate::rules::{clean_site, clean_source};
 
 /// Longest application name or title text, in characters.
 const MAX_TEXT_CHARS: usize = 200;
@@ -69,7 +69,7 @@ impl TimeDb {
         }
         let title = a.title.as_deref().map(str::trim).filter(|t| !t.is_empty());
         let site = a.site.as_deref().map(str::trim).filter(|t| !t.is_empty());
-        let site = site.map(str::to_lowercase);
+        let site = site.map(clean_site).transpose()?;
         check_length(app)?;
         check_length(site.as_deref().unwrap_or_default())?;
         check_length(title.unwrap_or_default())?;
@@ -140,6 +140,21 @@ mod tests {
         assert_eq!(db.assignments().unwrap(), vec![a.clone()]);
         assert!(db.assignment_delete(a.id).unwrap());
         assert!(!db.assignment_delete(a.id).unwrap());
+    }
+
+    #[test]
+    fn site_of_an_assignment_is_stored_as_a_host_name() {
+        let (_d, db) = open();
+        let p = db.project_create("P", None, T0).unwrap();
+        let with = |site: &str| {
+            let mut a = new(p.id);
+            a.site = Some(site.into());
+            db.assignment_create(&a, T0)
+        };
+        let a = with(" https://WWW.Example.com/docs ").unwrap();
+        assert_eq!(a.site.as_deref(), Some("example.com"));
+        assert_eq!(with("  ").unwrap().site, None);
+        assert!(matches!(with("https://www."), Err(Error::Invalid(_))));
     }
 
     #[test]

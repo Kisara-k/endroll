@@ -401,6 +401,8 @@ pub enum ActivityGroup {
     Title,
     /// Per project that assignments and rules give; unmatched time under no project.
     Project,
+    /// Per website; periods without one under the empty key.
+    Site,
 }
 
 /// Time of one group of activity periods.
@@ -410,6 +412,8 @@ pub enum ActivityGroup {
 ///   (the display name when the title is empty).
 /// - `Project`: `key` is the project id as text (empty for no project), `label` the project name
 ///   (`No project` for unmatched time), `app` and `app_name` are empty.
+/// - `Site`: `key`, `label` and `site` are the host name, all empty for periods without a
+///   website (the caller labels them); `app` and `app_name` are empty.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActivityTotal {
     /// Unique within one result.
@@ -425,6 +429,12 @@ pub struct ActivityTotal {
     pub project_id: Option<i64>,
     /// Time inside the asked range, milliseconds.
     pub ms: i64,
+    /// Host name, when grouped by website; otherwise empty.
+    #[serde(default)]
+    pub site: String,
+    /// The project is a break; only when grouped by project.
+    #[serde(default)]
+    pub is_break: bool,
 }
 
 /// Entry time of one project and owner.
@@ -445,8 +455,14 @@ pub struct EntryTotal {
 pub struct DayTotal {
     /// Local calendar day as YYYYMMDD.
     pub day: u32,
-    /// Time of activity periods.
+    /// Time of activity periods without breaks.
     pub active_ms: i64,
+    /// Time of activity periods sorted to a break project; not part of `active_ms`.
+    #[serde(default)]
+    pub break_ms: i64,
+    /// How much of `active_ms` was without input.
+    #[serde(default)]
+    pub passive_ms: i64,
     /// Time covered by the user's entries; overlapping entries count once.
     pub user_ms: i64,
     /// Time covered by agents' own entries; overlapping entries of one agent count once, and the
@@ -471,8 +487,14 @@ pub struct DayProjectTotal {
 /// adds durations up itself. All in milliseconds.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct RangeTotals {
-    /// Time of activity periods.
+    /// As [`DayTotal::active_ms`].
     pub active_ms: i64,
+    /// As [`DayTotal::break_ms`].
+    #[serde(default)]
+    pub break_ms: i64,
+    /// As [`DayTotal::passive_ms`].
+    #[serde(default)]
+    pub passive_ms: i64,
     /// Time covered by the user's entries; overlapping entries count once.
     pub user_ms: i64,
     /// Time covered by agents' own entries, as in [`DayTotal::agent_ms`].
@@ -504,6 +526,12 @@ pub struct RangeDay {
     pub day: u32,
     /// As [`DayTotal::active_ms`].
     pub active_ms: i64,
+    /// As [`DayTotal::break_ms`].
+    #[serde(default)]
+    pub break_ms: i64,
+    /// As [`DayTotal::passive_ms`].
+    #[serde(default)]
+    pub passive_ms: i64,
     /// As [`DayTotal::user_ms`].
     pub user_ms: i64,
     /// As [`DayTotal::agent_ms`].

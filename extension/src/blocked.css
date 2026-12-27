@@ -1,0 +1,115 @@
+/* The default look of the viewer (theme-kit.json, docs/DESIGN.md), in both modes. */
+:root {
+  color-scheme: dark light;
+  --ground: light-dark(#eef3f1, #141917);
+  --panel: light-dark(#ffffff, #1b2320);
+  --control: light-dark(#e8efec, #26312d);
+  --control-hover: light-dark(#dde7e3, #2e3b36);
+  --line: light-dark(#d5ded9, #2c3833);
+  --text: light-dark(#17201d, #e9eeec);
+  --muted: light-dark(#55635e, #a3b0ab);
+  --accent: light-dark(#1f8560, #5fd3a8);
+  --on-accent: light-dark(#ffffff, #0c1a15);
+  --warning: light-dark(#8a5a00, #e5b567);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: var(--ground);
+  color: var(--text);
+  font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+
+main {
+  box-sizing: border-box;
+  width: min(30rem, calc(100% - 32px));
+  margin: 16px 0;
+  padding: 24px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  overflow-wrap: anywhere;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.brand {
+  margin: 0 0 4px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.label {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+ul {
+  margin: 4px 0 0;
+  padding-left: 1.3em;
+}
+
+#lost {
+  color: var(--warning);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+button {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--control);
+  color: var(--text);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+button:hover:enabled {
+  background: var(--control-hover);
+}
+
+button.primary {
+  flex-basis: 100%;
+  padding: 9px 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button.primary:hover:enabled {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+button:active:enabled {
+  filter: brightness(0.92);
+}
+
+button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

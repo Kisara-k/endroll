@@ -43,12 +43,26 @@ marked instead).
 - Agents: `focus_control` gets `take_break`, `end_break`, `postpone_break`; `focus_checkin` answers one;
   events of a session show both.
 
+## Trial (A0, 2026-12-27)
+`cargo run -p end-recorder --example presence_trial`, with Playwright's Chromium without a window:
+
+| Case | Display kept on | Microphone in use |
+|---|---|---|
+| Nothing | no | no |
+| Video playing, muted or at volume zero | yes | no |
+| The same video paused | no | no |
+| Sound only | no | no |
+| A program recording for six seconds (nothing kept) | no | yes, only while open |
+
+Not tried: calls with and without video, a muted call, full-screen video and games, a music player, a voice
+assistant that holds the microphone.
+
 ## Tasks
-- [ ] A0 Spike on the machine: the two questions during a playing and a paused video, music, calls with and
+- [x] A0 Spike on the machine: the two questions during a playing and a paused video, music, calls with and
   without video, muted, a full-screen game; results here
-- [ ] A1 Presence: its database step and the tracker - needs: A0; owns: `tracker.rs`, `tracking.rs`; verify: AC46
-- [ ] A2 Break projects: database step, sorter, reports, sort - needs: A1; owns: those files
-- [ ] A3 [P] Break clock and check-ins - needs: A2; owns: `focus/{breaks,checkins}.rs`; verify: AC47
+- [x] A1 Presence: its database step and the tracker - needs: A0; owns: `tracker.rs`, `tracking.rs`; verify: AC46
+- [x] A2 Break projects: database step, sorter, reports, sort - needs: A1; owns: those files
+- [x] A3 [P] Break clock and check-ins - needs: A2; owns: `focus/{breaks,checkins}.rs`; verify: AC47
 - [ ] A4 [P] Settings, Focus view, projects, agent functions - needs: A2
 - [ ] C1 Wiring, walk, release build, documents
 

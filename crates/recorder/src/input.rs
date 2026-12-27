@@ -179,7 +179,8 @@ unsafe extern "system" fn foreground_proc(
         bump(&ctx.shared.counters.window_changes);
         // Not counted as a hook event: it does not prove the low-level hooks are alive.
         let _ = ctx.tx.send(Msg::Input(Event::Foreground));
-        if ctx.shared.track_setting() {
+        // With websites kept away, a browser without the extension is noticed also without tracking.
+        if ctx.shared.track_setting() || !ctx.shared.site_policy().is_free() {
             let _ = ctx.track_tx.send(TrackMsg::Foreground);
         }
     }
