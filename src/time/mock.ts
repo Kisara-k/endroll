@@ -48,6 +48,7 @@ const APPS: { app: string; name: string; titles: string[] }[] = [
       "Client website: staging - Google Chrome",
       "Inbox (3) - Mail - Google Chrome",
       "Write-Ahead Logging - SQLite - Google Chrome",
+      "Lo-fi mix for a long afternoon - YouTube - Google Chrome",
     ],
   },
   { app: "windowsterminal.exe", name: "Windows Terminal", titles: ["PowerShell"] },
@@ -63,11 +64,15 @@ const PLAN: [number, number, number][] = [
   [3, 0, 9], [1, 2, 14], [0, 0, 38], [2, 0, 6], [0, 0, 24], [1, 0, 11], [0, 1, 31],
   [-1, 0, 12],
   [1, 1, 26], [4, 0, 34], [1, 1, 9], [3, 0, 7],
-  [-1, 0, 48],
+  [-1, 0, 34], [1, 4, 14],
   [0, 1, 42], [2, 0, 5], [0, 2, 27], [1, 3, 13], [7, 0, 6], [0, 0, 35],
   [-1, 0, 9],
   [5, 0, 22], [1, 2, 10], [3, 0, 8], [0, 1, 44], [6, 0, 3], [0, 2, 18],
 ];
+
+/** Website of each sample browser title, by its index. */
+const CHROME_SITES = ["v2.tauri.app", "staging.client.example", "mail.google.com", "sqlite.org", "youtube.com"];
+const VIDEO = 4;
 
 const empty = new URLSearchParams(location.search).has("empty");
 const startedAt = Date.now();
@@ -125,11 +130,12 @@ function addEntry(
 function seed() {
   const created = startedAt - 40 * 24 * 60 * MIN;
   projects = [
-    { id: 1, name: "Endroll", color: PALETTE[1], archived: false, created_ts: created, why: "", is_break: false },
+    { id: 1, name: "Endroll", color: PALETTE[1], archived: false, created_ts: created, why: "Keeps my own record honest and private.", is_break: false },
     { id: 2, name: "Client website", color: PALETTE[0], archived: false, created_ts: created, why: "", is_break: false },
     { id: 3, name: "Admin", color: PALETTE[2], archived: false, created_ts: created, why: "", is_break: false },
     { id: 4, name: "Research", color: PALETTE[4], archived: false, created_ts: created, why: "", is_break: false },
     { id: 5, name: "Old migration", color: PALETTE[9], archived: true, created_ts: created, why: "", is_break: false },
+    { id: 6, name: "Break", color: PALETTE[5], archived: false, created_ts: created, why: "", is_break: true },
   ];
   rules = [
     { id: 1, project_id: 2, field: "title", pattern: "client website", priority: 0, enabled: true },
@@ -138,6 +144,7 @@ function seed() {
     { id: 4, project_id: 3, field: "app", pattern: "slack", priority: 20, enabled: true },
     { id: 5, project_id: 3, field: "title", pattern: "inbox", priority: 20, enabled: true },
     { id: 6, project_id: 4, field: "title", pattern: "sqlite", priority: 30, enabled: false },
+    { id: 7, project_id: 6, field: "site", pattern: "youtube.com", priority: 5, enabled: true },
   ];
   nextId = 10;
 
@@ -156,8 +163,9 @@ function seed() {
         const a = APPS[app];
         spans.push({
           id: nextId++,
-          site: "",
-          passive: false,
+          site: a.app === "chrome.exe" ? CHROME_SITES[title] : "",
+          // A video or a call followed without touching anything.
+          passive: (a.app === "chrome.exe" && title === VIDEO) || (a.app === "slack.exe" && minutes === 7),
           start_ts: t,
           end_ts: Math.min(t + length, startedAt),
           app: a.app,
@@ -194,6 +202,7 @@ function matchProject(span: RawSpan): number | null {
     .filter((r) => r.enabled && r.pattern !== "")
     .filter((r) => {
       const pattern = r.pattern.toLowerCase();
+      if (r.field === "site") return span.site === pattern || span.site.endsWith(`.${pattern}`);
       return r.field === "app"
         ? span.app.includes(pattern) || span.app_name.toLowerCase().includes(pattern)
         : span.title.toLowerCase().includes(pattern);
@@ -215,7 +224,10 @@ function activitySummary(r: Range, by: ActivityGroup): ActivityTotal[] {
   for (const s of spansIn(r)) {
     const ms = clippedMs(s.start_ts, s.end_ts, r);
     let total: ActivityTotal;
-    if (by === "app") {
+    if (by === "site") {
+      if (!s.site) continue;
+      total = { key: s.site, label: s.site, app: s.app, app_name: s.app_name, project_id: null, ms: 0 };
+    } else if (by === "app") {
       total = { key: s.app, label: s.app_name || s.app, app: s.app, app_name: s.app_name, project_id: null, ms: 0 };
     } else if (by === "title") {
       total = {
@@ -269,19 +281,27 @@ function dailyTotals(r: Range, tag?: string | null): DayTotal[] {
     const part = { from: Math.max(d.from, r.from), to: Math.min(d.to, r.to) };
     const sum = (list: Entry[]) => list.reduce((n, e) => n + clippedMs(e.start_ts, endOf(e), part), 0);
     const inDay = entriesIn(part, tag);
+    const recorded = spansIn(part).map((s) => ({
+      s,
+      ms: clippedMs(s.start_ts, s.end_ts, part),
+      pause: projects.find((p) => p.id === matchProject(s))?.is_break === true,
+    }));
+    const add = (list: typeof recorded) => list.reduce((n, x) => n + x.ms, 0);
     const total: DayTotal = {
       day,
-      active_ms: spansIn(part).reduce((n, s) => n + clippedMs(s.start_ts, s.end_ts, part), 0),
+      active_ms: add(recorded.filter((x) => !x.pause)),
+      break_ms: add(recorded.filter((x) => x.pause)),
+      passive_ms: add(recorded.filter((x) => x.s.passive && !x.pause)),
       user_ms: sum(inDay.filter((e) => e.owner === USER)),
       agent_ms: sum(inDay.filter((e) => e.owner !== USER)),
     };
-    if (total.active_ms + total.user_ms + total.agent_ms > 0) out.push(total);
+    if (total.active_ms + total.break_ms! + total.user_ms + total.agent_ms > 0) out.push(total);
   }
   return out;
 }
 
 function rangeTotals(r: Range, tag?: string | null): RangeTotals {
-  const out: RangeTotals = { active_ms: 0, user_ms: 0, agent_ms: 0, entered_ms: 0, owners: [], days: [] };
+  const out: RangeTotals = { break_ms: 0, passive_ms: 0, active_ms: 0, user_ms: 0, agent_ms: 0, entered_ms: 0, owners: [], days: [] };
   for (const t of entrySummary(r, tag)) {
     const owner = out.owners.find((o) => o.owner === t.owner);
     if (owner) {
@@ -294,6 +314,8 @@ function rangeTotals(r: Range, tag?: string | null): RangeTotals {
   const byDay = entrySummaryByDay(r, tag).filter((t) => t.owner === USER);
   for (const d of dailyTotals(r, tag)) {
     out.active_ms += d.active_ms;
+    out.break_ms! += d.break_ms ?? 0;
+    out.passive_ms! += d.passive_ms ?? 0;
     out.user_ms += d.user_ms;
     out.agent_ms += d.agent_ms;
     out.days.push({ ...d, entered_ms: byDay.filter((t) => t.day === d.day).reduce((n, t) => n + t.ms, 0) });
@@ -423,6 +445,8 @@ export function mockTime(command: string, args: Record<string, unknown> = {}): u
       if (patch.name !== undefined) project.name = cleanName(patch.name, id);
       if (patch.color !== undefined) project.color = patch.color;
       if (patch.archived !== undefined) project.archived = patch.archived;
+      if (patch.why !== undefined) project.why = patch.why.trim();
+      if (patch.is_break !== undefined) project.is_break = patch.is_break;
       return copy(project);
     }
     case "time_project_delete":

@@ -1,6 +1,8 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type ArchiveInfo, type AgentStatus, type Settings, type Status, api } from "./api";
+import { BrowserPanel } from "./browser/BrowserPanel";
+import { parseLines, parseSites } from "./browser/logic";
 import { formatCount } from "./format";
 import { ModelsPanel } from "./models/ModelsPanel";
 import { AppearanceSettings } from "./theme-kit/ui/AppearanceSettings";
@@ -10,9 +12,10 @@ import { Slider } from "./theme-kit/ui/Slider";
 import { ToggleBar } from "./theme-kit/ui/ToggleBar";
 import { IconButton, Switch, closesDialog } from "./ui";
 
-type Section = "general" | "appearance";
+type Section = "general" | "focus" | "appearance";
 const SECTIONS: { value: Section; label: string }[] = [
   { value: "general", label: "General" },
+  { value: "focus", label: "Focus" },
   { value: "appearance", label: "Appearance" },
 ];
 
@@ -25,6 +28,15 @@ const CAPTURE_SCOPES: { value: Settings["capture_scope"]; label: string }[] = [
   { value: "active_monitor", label: "Monitor with the active window" },
   { value: "all_monitors", label: "All monitors in one image" },
 ];
+/** What the fields offer first; no interval is better than another. */
+const FIRST_BREAK_MIN = 50;
+const FIRST_BREAK_LENGTH_MIN = 10;
+const FIRST_CHECKIN_MIN = 60;
+const BREAK_SCOPES = [
+  { value: "sessions", label: "Only in focus sessions" },
+  { value: "always", label: "Always" },
+];
+
 const IDLE_UNITS = [
   { value: "min", label: "minutes" },
   { value: "s", label: "seconds" },
@@ -70,6 +82,8 @@ const COUNTERS: [keyof Status["counters"], string][] = [
 export function SettingsDialog({ settings, info, status, onSaved, onClose }: Props) {
   const [draft, setDraft] = useState<Settings>(settings);
   const [excluded, setExcluded] = useState(settings.excluded_apps.join(", "));
+  const [sites, setSites] = useState(settings.excluded_sites.join("\n"));
+  const [titles, setTitles] = useState(settings.excluded_titles.join("\n"));
   const [autostart, setAutostart] = useState<boolean | null>(null);
   const [agents, setAgents] = useState<AgentStatus | null>(null);
   // Whole minutes read as minutes, anything else as seconds.
@@ -85,6 +99,8 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
       .split(/[,;\n]/)
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
+    excluded_sites: parseSites(sites),
+    excluded_titles: parseLines(titles),
   };
   const dirty = JSON.stringify(candidate) !== JSON.stringify(settings);
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
@@ -117,6 +133,8 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
       const saved = await api.saveSettings(candidate);
       setDraft(saved);
       setExcluded(saved.excluded_apps.join(", "));
+      setSites(saved.excluded_sites.join("\n"));
+      setTitles(saved.excluded_titles.join("\n"));
       onSaved(saved);
     } catch (e) {
       setError(String(e));
@@ -129,6 +147,8 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
     const defaults = await api.defaultSettings();
     setDraft({ ...defaults, archive_dir: draft.archive_dir });
     setExcluded("");
+    setSites("");
+    setTitles("");
   };
 
   const toggleAutostart = async (enabled: boolean) => {
@@ -298,6 +318,18 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
                 <Select aria-label="Unit of the idle time" value={idleUnit} onChange={(unit) => setIdleUnit(unit as "min" | "s")} options={IDLE_UNITS} />
               </div>
             </Row>
+            <Row
+              label="Count videos and calls as being there"
+              hint="While a video or a call keeps the display on or uses the microphone, you are not away. That time is marked as without input."
+            >
+              <Switch label="Count videos and calls as being there" checked={draft.presence} onChange={(v) => set("presence", v)} />
+            </Row>
+            {draft.presence && (
+              <Row label="Longest time without input" hint="After this long without input you count as away anyway.">
+                <NumberField aria-label="Longest time without input" value={draft.presence_limit_min} unit="min" min={5} max={720} step={15}
+                  onChange={(v) => set("presence_limit_min", v)} />
+              </Row>
+            )}
             <Row label="Keep activity for" hint="Older activity periods are deleted. Entries, projects and rules are always kept. Set 0 to keep everything.">
               <NumberField aria-label="Keep activity for" value={draft.activity_retention_days} unit="days" max={36500} min={0}
                 onChange={(v) => set("activity_retention_days", v)} />
@@ -306,6 +338,24 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
               <Switch label="Agents may read window titles" checked={draft.agent_window_titles} onChange={(v) => set("agent_window_titles", v)} />
             </Row>
           </div>
+
+          <h2 className="group-title">Websites and window titles</h2>
+          <div className="panel rows">
+            <Row label="Record websites" hint="The name of the website in front, such as github.com, never the rest of the address. Blocking works either way.">
+              <Switch label="Record websites" checked={draft.record_sites} onChange={(v) => set("record_sites", v)} />
+            </Row>
+            <Row label="Never record these websites" hint="One per line, subdomains included. Their time is recorded as Excluded.">
+              <textarea aria-label="Never record these websites" className="input setting-lines" rows={3} placeholder="None" spellCheck={false}
+                value={sites} onChange={(e) => setSites(e.target.value)} />
+            </Row>
+            <Row label="Never record window titles with these texts" hint="One per line. Time in such a window is recorded as Excluded.">
+              <textarea aria-label="Never record window titles with these texts" className="input setting-lines" rows={3} placeholder="None" spellCheck={false}
+                value={titles} onChange={(e) => setTitles(e.target.value)} />
+            </Row>
+          </div>
+
+          <h2 className="group-title">Browser extension</h2>
+          <BrowserPanel />
 
           <h2 className="group-title" id="settings-models">Assistant and models</h2>
           <div className="panel rows">
@@ -401,7 +451,67 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
           )}
         </div>
 
-        <footer className="dialog-foot" hidden={section !== "general"}>
+        <div className="dialog-body" hidden={section !== "focus"}>
+          <h2 className="group-title">Focus sessions</h2>
+          <div className="panel rows">
+            <Row label="Notice before a planned session" hint="Minutes of warning before it starts. Set 0 to start without one.">
+              <NumberField aria-label="Notice before a planned session" value={draft.focus_notice_min} unit="min" min={0} max={60}
+                onChange={(v) => set("focus_notice_min", v)} />
+            </Row>
+            <Row label="Wait before allowing" hint="When something is blocked, the button that allows it works after this many seconds.">
+              <NumberField aria-label="Wait before allowing" value={draft.allow_wait_s} unit="s" min={0} max={120}
+                onChange={(v) => set("allow_wait_s", v)} />
+            </Row>
+          </div>
+
+          <h2 className="group-title">Breaks</h2>
+          <div className="panel rows">
+            <Row label="Suggest breaks" hint="After an amount of work a break is suggested. You can always postpone or skip it.">
+              <Switch
+                label="Suggest breaks"
+                checked={draft.breaks.every_min > 0}
+                onChange={(on) =>
+                  set("breaks", { ...draft.breaks, every_min: on ? FIRST_BREAK_MIN : 0, length_min: draft.breaks.length_min || FIRST_BREAK_LENGTH_MIN })
+                }
+              />
+            </Row>
+            {draft.breaks.every_min > 0 && (
+              <>
+                <Row label="After this much work">
+                  <NumberField aria-label="After this much work" value={draft.breaks.every_min} unit="min" min={5} max={480} step={5}
+                    onChange={(v) => set("breaks", { ...draft.breaks, every_min: v })} />
+                </Row>
+                <Row label="Length of a break" hint="Time away at least this long counts as a break too.">
+                  <NumberField aria-label="Length of a break" value={draft.breaks.length_min} unit="min" min={1} max={120}
+                    onChange={(v) => set("breaks", { ...draft.breaks, length_min: v })} />
+                </Row>
+                <Row label="When">
+                  <Select
+                    aria-label="When to suggest breaks"
+                    value={draft.breaks.always ? "always" : "sessions"}
+                    onChange={(v) => set("breaks", { ...draft.breaks, always: v === "always" })}
+                    options={BREAK_SCOPES}
+                  />
+                </Row>
+              </>
+            )}
+          </div>
+
+          <h2 className="group-title">Check-ins</h2>
+          <div className="panel rows">
+            <Row label="Ask how a session is going" hint="A small question with your intention and goals: on track, sidetracked or not now.">
+              <Switch label="Ask how a session is going" checked={draft.checkin_every_min > 0} onChange={(on) => set("checkin_every_min", on ? FIRST_CHECKIN_MIN : 0)} />
+            </Row>
+            {draft.checkin_every_min > 0 && (
+              <Row label="Every">
+                <NumberField aria-label="Check in every" value={draft.checkin_every_min} unit="min" min={5} max={480} step={5}
+                  onChange={(v) => set("checkin_every_min", v)} />
+              </Row>
+            )}
+          </div>
+        </div>
+
+        <footer className="dialog-foot" hidden={section === "appearance"}>
           <button type="button" className="btn ghost" onClick={reset}>
             Reset to defaults
           </button>

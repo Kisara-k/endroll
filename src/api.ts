@@ -166,7 +166,12 @@ export type DataKind =
   | "assignments"
   | "screenshots"
   | "countdowns"
-  | "recorder";
+  | "recorder"
+  | "sessions"
+  | "schedules"
+  | "block_lists"
+  | "todos"
+  | "time_goals";
 
 /** Payload of `data-changed`, sent after a change made through the viewer. */
 export interface DataChanged {

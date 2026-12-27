@@ -1,0 +1,31 @@
+/* The to-do list. */
+@layer app {
+.focus-todos { container-type: inline-size; }
+.todo-add { display: flex; gap: var(--ui-space-sm); }
+.todo-add .input { flex: 1; min-width: 0; }
+.todo-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-3xs); }
+.todo-row { position: relative; display: grid; grid-template-columns: 16px auto minmax(0, 1fr) auto; align-items: start; column-gap: var(--ui-space-sm); padding: var(--ui-space-2xs) var(--ui-space-2xs); border-radius: var(--ui-row-radius); }
+.todo-row:hover { background: var(--t-raised-hover); }
+.todo-row[data-dragged] { opacity: var(--ui-disabled-opacity); }
+.todo-row[data-drop]::after { content: ""; position: absolute; inset-inline: 0; top: -2px; height: 2px; background: var(--t-accent); }
+.todo-row[data-drop="after"]::after { top: auto; bottom: -2px; }
+/* Handle, box and actions sit on the first line of the title. */
+.todo-handle { display: grid; grid-column: 1; place-items: center; height: var(--ui-control-height-sm); padding: 0; border: 0; border-radius: var(--ui-row-radius); background: transparent; color: var(--t-text-3); cursor: grab; touch-action: none; }
+.todo-handle:hover { color: var(--t-text); }
+.todo-handle:active { cursor: grabbing; }
+.todo-row > input { grid-column: 2; margin: calc((var(--ui-control-height-sm) - 16px) / 2) 0 0; }
+.todo-text { display: grid; grid-column: 3; gap: var(--ui-space-3xs); align-content: center; min-width: 0; min-height: var(--ui-control-height-sm); }
+.todo-title { overflow-wrap: anywhere; }
+.todo-row[data-done] .todo-title { color: var(--t-text-2); text-decoration: line-through; }
+.todo-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.todo-meta { display: flex; flex-wrap: wrap; gap: 0 var(--ui-space-md); color: var(--t-text-2); font-size: var(--ui-text-xs); font-variant-numeric: tabular-nums; }
+.todo-project { display: inline-flex; align-items: center; gap: var(--ui-space-2xs); min-width: 0; overflow-wrap: anywhere; }
+.todo-actions { display: flex; grid-column: 4; }
+.todo-fold { align-self: flex-start; }
+.todo-fold[aria-expanded="true"] svg { rotate: 90deg; }
+.todo-note-field { resize: vertical; }
+/* In a narrow column the actions go under the text. */
+@container (max-width: 380px) {
+  .todo-actions { grid-column: 3; }
+}
+}

@@ -1,0 +1,14 @@
+/* The browser extension in the settings, and the lists of one entry per line beside it. */
+@layer app {
+.setting-lines { width: 30ch; max-width: 100%; resize: vertical; }
+.browsers-note { max-width: 72ch; color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.browser-list { display: grid; }
+.browser-list > li { display: grid; gap: var(--ui-space-sm); padding: var(--ui-space-sm) 0; border-top: var(--ui-line); }
+.browser-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2xs) var(--ui-space-md); min-height: var(--ui-control-height-sm); }
+.browser-name { font-weight: var(--ui-weight-semibold); }
+.browser-actions { display: flex; gap: var(--ui-space-2xs); margin-left: auto; }
+.browser-steps { display: grid; gap: var(--ui-space-xs); margin: 0; padding-left: 1.5em; font-size: var(--ui-text-md); }
+.browser-steps li { line-height: var(--ui-control-height-sm); }
+.browser-steps .btn { margin-left: var(--ui-space-sm); }
+.browser-steps code { padding: 0 var(--ui-space-2xs); border-radius: var(--app-bar-radius); background: var(--t-input); user-select: all; }
+}

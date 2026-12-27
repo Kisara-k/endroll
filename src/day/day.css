@@ -1,0 +1,60 @@
+/* The day review, the figures and the time goals. */
+@layer app {
+.day-stats { padding: 0 var(--ui-space-3xs); }
+.share-table tbody th .entry-project { max-width: 28ch; }
+.share-table th:first-child { width: 100%; }
+.share-table .share-group { padding-top: var(--ui-space-md); color: var(--t-text-2); font-size: var(--ui-text-sm); }
+
+.figures { display: grid; gap: var(--ui-space-md); }
+.figures dt { color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.figures dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ui-space-sm); margin: 0; font-variant-numeric: tabular-nums; }
+.figures strong { font-size: var(--ui-text-xl); font-weight: var(--ui-weight-semibold); }
+.figures button { margin-left: auto; }
+
+/* One series: the accent, thin bars rounded at the top, three quiet lines. */
+.hours { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ui-space-2xs) var(--ui-space-sm); margin: 0; color: var(--t-text-2); font-size: var(--ui-text-xs); font-variant-numeric: tabular-nums; }
+.hours-scale { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; height: 96px; line-height: 1; white-space: nowrap; }
+.hours-plot {
+  display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; height: 96px; border-bottom: var(--ui-line);
+  background: linear-gradient(var(--t-line), var(--t-line)) top / 100% 1px no-repeat, linear-gradient(var(--t-line), var(--t-line)) center / 100% 1px no-repeat;
+}
+.hours-column { display: flex; align-items: flex-end; justify-content: center; border-radius: var(--app-bar-radius); }
+.hours-column[tabindex]:hover { background: var(--t-raised-hover); }
+.hours-column > span { width: min(100%, 18px); min-height: 2px; border-radius: var(--app-bar-radius) var(--app-bar-radius) 0 0; background: var(--t-accent); }
+.hours-axis { grid-column: 2; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+
+.goal-list { display: grid; gap: var(--ui-space-md); }
+.goal-row { display: grid; gap: var(--ui-space-2xs); min-width: 0; }
+.goal-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-2xs) var(--ui-space-md); }
+.goal-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ui-space-sm); min-width: 0; flex: 1 1 20ch; }
+.goal-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ui-weight-semibold); }
+.goal-rule, .goal-numbers { color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.goal-actions { display: flex; align-items: center; gap: var(--ui-space-2xs); }
+.goal-track { display: block; }
+.goal-fill { background: var(--t-accent); min-width: 0; }
+.goal-row[data-enabled='false'] :is(.goal-name, .goal-rule) { color: var(--t-text-2); }
+.goal-row[data-enabled='false'] .goal-fill { background: var(--t-text-3); }
+.goal-numbers { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--ui-space-md); font-variant-numeric: tabular-nums; }
+
+.review-list { display: grid; gap: var(--ui-space-xs); }
+.review-line { display: flex; align-items: center; gap: var(--ui-space-sm); min-width: 0; }
+.review-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-sub { margin: var(--ui-space-2xs) 0 0; padding-top: var(--ui-space-md); border-top: var(--ui-line); color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-semibold); }
+.session-row { display: grid; gap: var(--ui-space-2xs); user-select: text; overflow-wrap: anywhere; }
+.session-row + .session-row { padding-top: var(--ui-space-md); border-top: var(--ui-line); }
+.session-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2xs) var(--ui-space-md); }
+.session-head .num { font-variant-numeric: tabular-nums; }
+.session-facts { display: flex; flex-wrap: wrap; gap: 0 var(--ui-space-lg); color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.session-goals, .session-checkins { display: grid; gap: var(--ui-space-3xs); font-size: var(--ui-text-md); }
+.session-goals li { display: flex; align-items: flex-start; gap: var(--ui-space-sm); }
+.session-goals svg { flex: none; margin-top: 0.2em; color: var(--t-text-2); }
+.session-checkins li { display: flex; flex-wrap: wrap; gap: 0 var(--ui-space-sm); color: var(--t-text-2); font-size: var(--ui-text-sm); }
+
+.goal-choice { justify-self: start; }
+/* A switch with its name and one line on what it does. */
+.switch-line { display: flex; align-items: flex-start; gap: var(--ui-space-md); cursor: pointer; }
+.switch-line > span { display: flex; flex-direction: column; gap: var(--ui-space-3xs); }
+.switch-line .muted { font-size: var(--ui-text-sm); }
+.report-goals { display: grid; }
+.day-open { margin-left: calc(-1 * var(--ui-space-sm)); font-weight: 400; }
+}

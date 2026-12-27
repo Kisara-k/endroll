@@ -222,7 +222,8 @@ pub(super) fn put(conn: &Connection, kind: Kind, id: i64, content: &str) -> Resu
     let mut row: Map<String, Value> = super::row(content)?;
     let there = exists(
         conn,
-        &format!("SELECT 1 FROM {} WHERE id = ?1", s.table),
+        // A deleted to-do is still a row, but counts as absent.
+        &format!("SELECT 1 FROM {} WHERE id = ?1 AND {}", s.table, s.only),
         params![id],
     )?;
     // As for entries: what was deleted comes back without a project that is gone by now, a
