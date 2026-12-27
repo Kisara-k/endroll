@@ -205,6 +205,7 @@ function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> })
 }
 
 export function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
+  mockNote(command);
   if (command.startsWith("focus_")) return mockFocus(command, args);
   if (command.startsWith("block_")) return mockLists(command, args);
   if (command.startsWith("todo")) return mockTodos(command, args);
@@ -214,7 +215,6 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
   if (command.startsWith("requests_")) return mockRequests(command, args);
   if (command.startsWith("sort_")) return mockSort(command, args);
   if (command === "theme") return mockTheme(args as { op: string; args?: Record<string, unknown> });
-  mockNote(command);
   const all = [...data.values()].flat();
   switch (command) {
     case "get_settings":

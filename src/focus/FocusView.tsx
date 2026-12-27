@@ -194,18 +194,17 @@ export function FocusView({ status, onStatus }: { status: Status | null; onStatu
         ) : (
           <div className="focus-grid">
             <div className="focus-now" ref={form}>
-              {!current &&
-                focus?.missed.map((m) => (
-                  <div key={`${m.schedule_id}/${m.day}`} className="focus-notice" data-kind="missed">
-                    <span className="focus-grow">
-                      <strong className="focus-name">{m.name}</strong> was planned for {formatClock(m.start_ts)} and did not start.
-                    </span>
-                    <button type="button" className="btn small" onClick={() => act({ action: "start_missed", schedule_id: m.schedule_id, day: m.day })}>
-                      <Play size={14} />
-                      <span>Start now</span>
-                    </button>
-                  </div>
-                ))}
+              {focus?.missed.map((m) => (
+                <div key={`${m.schedule_id}/${m.day}`} className="focus-notice" data-kind="missed">
+                  <span className="focus-grow">
+                    <strong className="focus-name">{m.name}</strong> was planned for {formatClock(m.start_ts)} and did not start.
+                  </span>
+                  <button type="button" className="btn small" disabled={stopped || !!current} title={current ? "End the running session first" : undefined} onClick={() => act({ action: "start_missed", schedule_id: m.schedule_id, day: m.day })}>
+                    <Play size={14} />
+                    <span>Start now</span>
+                  </button>
+                </div>
+              ))}
               {finished && (
                 <div className="focus-notice" data-kind="finished">
                   <span className="focus-grow">
