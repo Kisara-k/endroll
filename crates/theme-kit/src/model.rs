@@ -44,8 +44,15 @@ pub type Warnings = Vec<String>;
 
 /// Density by name, and how far it is from comfortable (0) towards compact (1): `--t-compact`. Also in
 /// model.py and web/appearance.ts.
-const DENSITY: [(&str, f64); 6] =
-    [("spacious", -0.5), ("comfortable", 0.0), ("cozy", 0.5), ("compact", 1.0), ("tight", 1.5), ("tightest", 2.0)];
+const DENSITY: [(&str, f64); 7] = [
+    ("spacious", -0.5),
+    ("comfortable", 0.0),
+    ("cozy", 0.5),
+    ("compact", 1.0),
+    ("tight", 1.5),
+    ("dense", 2.0),
+    ("densest", 2.5),
+];
 const DENSITY_NAMES: [&str; DENSITY.len()] = {
     let mut names = [""; DENSITY.len()];
     let mut i = 0;
@@ -78,7 +85,7 @@ fn kind(key: &str) -> Option<Kind> {
         "density" => Kind::Choice(&DENSITY_NAMES),
         "font" => Kind::Font,
         "text_size" => Kind::Number { lowest: 85, highest: 130, linkable: false, unit: "percent" },
-        "zoom" => Kind::Number { lowest: 70, highest: 150, linkable: false, unit: "percent" },
+        "zoom" => Kind::Number { lowest: 70, highest: 160, linkable: false, unit: "percent" },
         "accent" | "surface" => Kind::Color,
         "radius" => corner(false),
         "field_corners" | "button_corners" => corner(true),
@@ -303,6 +310,7 @@ pub fn setting_value(key: &str, value: &Value, place: &str, warnings: &mut Warni
     match kind(key) {
         None => warnings.push(format!("{place}: unknown setting ignored")),
         Some(Kind::Color) => return color(value, place, warnings).map(Value::from),
+        Some(Kind::Choice(_)) if key == "density" && value == "tightest" => return Some("dense".into()), // its name in 5.3 and 5.4
         Some(Kind::Choice(allowed)) => {
             if value.as_str().is_some_and(|v| allowed.contains(&v)) {
                 return Some(value.clone());

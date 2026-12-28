@@ -84,7 +84,8 @@
             "cozy",
             "compact",
             "tight",
-            "tightest"
+            "dense",
+            "densest"
           ],
           "default": "comfortable",
           "description": "Gaps, padding and the height of controls, from the most room to the least."
@@ -105,7 +106,7 @@
         "zoom": {
           "type": "integer",
           "minimum": 70,
-          "maximum": 150,
+          "maximum": 160,
           "default": 100,
           "description": "Size of everything in a desktop app's windows, in percent. A web app leaves this to the browser."
         },

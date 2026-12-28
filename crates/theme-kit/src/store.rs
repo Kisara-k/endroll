@@ -53,7 +53,7 @@ pub enum Error {
     #[error("{0}")]
     Invalid(String),
     /// The target file cannot be changed safely (does not parse, newer schema, keeps changing), or
-    /// the change is not allowed (a built-in preset cannot be renamed or deleted).
+    /// the change is not allowed (a built-in preset cannot be deleted).
     #[error("{0}")]
     Refused(String),
     #[error("could not read or write the appearance files: {0}")]
@@ -222,6 +222,11 @@ impl State {
 
 fn find<'a>(presets: &'a [Preset], id: &str) -> Option<&'a Preset> {
     presets.iter().find(|p| p.id == id)
+}
+
+/// Whether a preset comes with the kit, edited or not.
+pub(crate) fn is_built_in(id: &str) -> bool {
+    BUNDLED_PRESETS.iter().any(|(bundled, _)| *bundled == id)
 }
 
 fn existing(presets: &[Preset], id: &str) -> Result<Preset, Error> {
@@ -444,7 +449,7 @@ impl Store {
         let out = render(&st.values, &st.look.modes, transparency);
         // The version also covers what the stylesheet does not show, so open pages update their
         // settings too.
-        let presets: Vec<_> = st.presets.iter().map(|p| (&p.id, &p.name)).collect();
+        let presets: Vec<_> = st.presets.iter().map(|p| (&p.id, &p.name, p.source)).collect();
         let mut hasher = DefaultHasher::new();
         out.css.hash(&mut hasher);
         format!("{:?}", (&st.values, &st.preset, st.synced, &st.appearance.palette, presets)).hash(&mut hasher);
@@ -529,12 +534,12 @@ impl Store {
 
     /// Edit a preset's file. A built-in preset is first copied to the presets folder, where the copy
     /// takes its place.
-    fn patch_preset(&self, preset: &Preset, changes: &Values) -> Result<(), Error> {
+    fn patch_preset(&self, preset: &Preset, edit: impl Fn(&mut Document) -> bool) -> Result<(), Error> {
         let path = self.preset_file(&preset.id);
         if !path.exists() {
             write_atomic(&path, &self.preset_text(&preset.name, &preset.description, &preset.settings)?)?;
         }
-        self.patch_file(&path, FileKind::Preset, |doc| doc.set_values(changes))
+        self.patch_file(&path, FileKind::Preset, edit)
     }
 
     fn preset_text(&self, name: &str, description: &str, settings: &Settings) -> Result<String, Error> {
@@ -576,7 +581,7 @@ impl Store {
             let mut shared = settings.clone();
             shared.retain(|k, v| !v.is_null() && preset.settings.values.contains_key(k));
             if !shared.is_empty() {
-                self.patch_preset(preset, &shared)?;
+                self.patch_preset(preset, |doc| doc.set_values(&shared))?;
             }
         }
         self.patch_app(|doc| {
@@ -716,14 +721,6 @@ impl Store {
         Ok(id)
     }
 
-    fn user_preset(&self, preset_id: &str, action: &str) -> Result<(), Error> {
-        let preset = existing(&self.presets(&mut Warnings::new()), preset_id)?;
-        if preset.source != Source::User {
-            return Err(Error::Refused(format!("{} is built in and cannot be {action}", preset.name)));
-        }
-        Ok(())
-    }
-
     /// Change a preset's name. Its id, and so every app's link to it, stays the same.
     pub fn rename_preset(&self, preset_id: &str, name: &str) -> Result<(), Error> {
         let name = name.trim();
@@ -731,20 +728,54 @@ impl Store {
             return invalid("a preset needs a name");
         }
         let _lock = self.lock();
-        self.user_preset(preset_id, "renamed")?;
-        self.patch_file(&self.preset_file(preset_id), FileKind::Preset, |doc| {
+        self.ensure_dirs()?;
+        let preset = existing(&self.presets(&mut Warnings::new()), preset_id)?;
+        self.patch_preset(&preset, |doc| {
             doc.set("name", name);
             true
         })
     }
 
+    /// Write the app's look to the preset it has, for every setting the preset has a value for.
+    pub fn save_preset(&self) -> Result<(), Error> {
+        let _lock = self.lock();
+        self.ensure_dirs()?;
+        let st = self.state();
+        let Some(preset) = &st.preset else { return invalid("choose a preset before saving to it") };
+        if !st.modified {
+            return Ok(());
+        }
+        let mut values = st.values.clone();
+        values.retain(|key, _| preset.settings.values.contains_key(key));
+        let look = Settings { values, modes: st.look.modes.clone() };
+        self.patch_preset(preset, |doc| doc.set_look(&look))
+    }
+
+    /// Make a built-in preset the original again. Apps synced with it follow; others keep their look.
+    pub fn reset_preset(&self, preset_id: &str) -> Result<(), Error> {
+        let _lock = self.lock();
+        let preset = existing(&self.presets(&mut Warnings::new()), preset_id)?;
+        if !is_built_in(preset_id) {
+            return Err(Error::Refused(format!("{} is not built in, so it has no original", preset.name)));
+        }
+        self.remove_preset_file(preset_id)?;
+        self.absorb_preset().map(drop)
+    }
+
     /// Delete a preset. Apps that applied or synced it keep their look and lose the link.
     pub fn delete_preset(&self, preset_id: &str) -> Result<(), Error> {
         let _lock = self.lock();
-        self.user_preset(preset_id, "deleted")?;
+        let preset = existing(&self.presets(&mut Warnings::new()), preset_id)?;
+        if is_built_in(preset_id) {
+            return Err(Error::Refused(format!("{} is built in and cannot be deleted", preset.name)));
+        }
         if self.state().preset.is_some_and(|p| p.id == preset_id) {
             self.absorb_preset()?;
         }
+        self.remove_preset_file(preset_id)
+    }
+
+    fn remove_preset_file(&self, preset_id: &str) -> Result<(), Error> {
         let path = self.preset_file(preset_id);
         match fs::remove_file(&path) {
             Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.into()),
@@ -761,7 +792,7 @@ impl Store {
         let _lock = self.lock();
         self.ensure_dirs()?;
         let preset = existing(&self.presets(&mut Warnings::new()), preset_id)?;
-        self.patch_preset(&preset, &changes)
+        self.patch_preset(&preset, |doc| doc.set_values(&changes))
     }
 }
 

@@ -425,7 +425,7 @@ fn create_from_the_current_look_rename_and_delete() {
     assert_eq!(s.create_preset("Glass Green", None, false).unwrap(), "glass-green-3");
     s.rename_preset("glass-green-2", " Evening ").unwrap();
     assert_eq!(s.state().preset.unwrap().name, "Evening"); // the link survives a rename
-    assert!(matches!(s.rename_preset("tempo", "X"), Err(Error::Refused(_))));
+    assert!(matches!(s.reset_preset("glass-green-2"), Err(Error::Refused(_))));
     assert!(matches!(s.delete_preset("tempo"), Err(Error::Refused(_))));
     s.delete_preset("glass-green-2").unwrap();
     assert!(s.state().find("glass-green-2").is_none() && s.render(true).0.css == css);
@@ -440,8 +440,9 @@ fn editing_a_built_in_preset_saves_a_copy_that_takes_its_place() {
     let preset = s.state().find("glass-green").unwrap().clone();
     assert!(preset.source == Source::User && preset.settings.values["accent"] == "#ff0000");
     assert!(preset.name == "Glass Green" && preset.settings.modes.is_empty());
-    s.delete_preset("glass-green").unwrap(); // deleting the copy brings the built-in one back
-    assert_eq!(s.state().find("glass-green").unwrap().source, Source::Bundled);
+    s.reset_preset("glass-green").unwrap();
+    let st = s.state();
+    assert!(st.find("glass-green").unwrap().source == Source::Bundled && st.synced && st.values["accent"] == "#5fe0a8");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 import { MoreHorizontal } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
-import { DENSITY, ZOOM, type AppearanceSettings as Settings, type Density, type Mode, type NumberSetting, type PresetSummary, type SystemSwitch } from '../appearance'
+import { DENSITY, TEXT_SIZE, ZOOM, type AppearanceSettings as Settings, type Density, type Mode, type NumberSetting, type PresetSummary, type SystemSwitch } from '../appearance'
 import { ColorSwatch, SavedColorMenu } from './ColorPicker'
 import { Combobox, Select } from './Combobox'
 import { FieldRow } from './FieldRow'
@@ -22,7 +22,7 @@ const BACKGROUNDS = [
 const MODES: { label: string; value: Mode }[] = [{ label: 'System', value: 'system' }, { label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }]
 const SWITCH: { label: string; value: SystemSwitch }[] = [{ label: 'System', value: 'system' }, { label: 'On', value: 'on' }, { label: 'Off', value: 'off' }]
 const DENSITIES: Level<Density>[] = (Object.keys(DENSITY) as Density[]).map((value) => ({
-  value, label: value[0].toUpperCase() + value.slice(1), marked: value === 'comfortable' || value === 'compact',
+  value, label: value[0].toUpperCase() + value.slice(1), marked: value === 'comfortable' || value === 'compact' || value === 'dense',
 }))
 
 /**
@@ -68,7 +68,7 @@ export function AppearanceSettings() {
       </FieldRow>
       {/* These apply on release: while dragging, the slider would move away from the pointer. */}
       <FieldRow label="Text size">
-        <Slider aria-label="Text size" min={85} max={130} step={5} unit="%" value={v.text_size} onChange={(text_size) => void patch({ text_size })} />
+        <Slider aria-label="Text size" min={TEXT_SIZE.min} max={TEXT_SIZE.max} step={5} unit="%" value={v.text_size} onChange={(text_size) => void patch({ text_size })} />
       </FieldRow>
       {state.zoom_available && <FieldRow label="Zoom">
         <Slider aria-label="Zoom" min={ZOOM.min} max={ZOOM.max} step={5} unit="%" value={v.zoom} onChange={(zoom) => void patch({ zoom })} />
@@ -148,16 +148,15 @@ function PresetRows() {
   )
 }
 
-/** Rename, delete and the folder for the chosen preset, in a popover beside the preset list. */
+/** Rename, reset or delete, and the folder for the chosen preset, in a popover beside the preset list. */
 function PresetMenu({ preset }: { preset: PresetSummary | null }) {
-  const { state, renamePreset, deletePreset, revealPresets } = useAppearance()
+  const { state, renamePreset, resetPreset, deletePreset, revealPresets } = useAppearance()
   const id = useId()
   const anchor = `--preset-menu-${id.replace(/[^a-zA-Z0-9]/g, '')}`
   const menu = useRef<HTMLDivElement>(null)
   const [name, setName] = useState(preset?.name ?? '')
   const [seen, setSeen] = useState(preset?.name)
   if (preset?.name !== seen) { setSeen(preset?.name); setName(preset?.name ?? '') }
-  const editable = preset && !preset.built_in
   const close = () => menu.current?.hidePopover()
   return (
     <>
@@ -165,7 +164,7 @@ function PresetMenu({ preset }: { preset: PresetSummary | null }) {
         <MoreHorizontal aria-hidden="true" />
       </button>
       <div ref={menu} id={id} popover="auto" className="popover menu preset-menu" style={{ positionAnchor: anchor }}>
-        {editable && <form className="row" onSubmit={(e) => {
+        {preset && <form className="row" onSubmit={(e) => {
           e.preventDefault()
           if (name.trim() && name.trim() !== preset.name) void renamePreset(preset.id, name.trim()).then((ok) => { if (ok) toast('Preset renamed') })
           close()
@@ -173,11 +172,14 @@ function PresetMenu({ preset }: { preset: PresetSummary | null }) {
           <input className="input" value={name} maxLength={60} aria-label="Preset name" onChange={(e) => setName(e.target.value)} />
           <button className="btn" type="submit" disabled={!name.trim() || name.trim() === preset.name}>Rename</button>
         </form>}
-        {editable && <button type="button" className="menu-item danger" onClick={() => {
+        {preset && !preset.built_in && <button type="button" className="menu-item danger" onClick={() => {
           close()
           void deletePreset(preset.id).then((ok) => { if (ok) toast(`Preset "${preset.name}" deleted`) })
         }}>Delete preset</button>}
-        {preset?.built_in && <p className="muted">{preset.name} is built in, so it cannot be renamed or deleted.</p>}
+        {preset?.edited && <button type="button" className="menu-item" onClick={() => {
+          close()
+          void resetPreset(preset.id).then((ok) => { if (ok) toast('Preset reset to its original') })
+        }}>Reset preset to original</button>}
         <button type="button" className="menu-item" title={state?.paths.presets} onClick={() => { close(); void revealPresets() }}>Open presets folder</button>
       </div>
     </>
@@ -204,7 +206,7 @@ function Preview() {
 }
 
 function SaveRow() {
-  const { state, createPreset, reset } = useAppearance()
+  const { state, createPreset, savePreset, reset } = useAppearance()
   const [name, setName] = useState('')
   const preset = state?.presets.find((p) => p.id === state.preset)
   return (
@@ -215,6 +217,8 @@ function SaveRow() {
     }}>
       <input className="input" value={name} maxLength={60} placeholder="New preset name" aria-label="New preset name" onChange={(e) => setName(e.target.value)} />
       <button className="btn" type="submit" disabled={!name.trim()}>Save as new preset</button>
+      {preset && state?.modified && <button className="btn" type="button"
+        onClick={() => void savePreset().then((ok) => { if (ok) toast(`Preset "${preset.name}" saved`) })}>{`Save to ${preset.name}`}</button>}
       {state?.modified && <button className="btn ghost" type="button" onClick={() => void reset()}>{preset ? `Reset to ${preset.name}` : 'Reset to defaults'}</button>}
     </form>
   )

@@ -13,7 +13,7 @@ export type Mode = 'system' | 'light' | 'dark'
 export type SystemSwitch = 'system' | 'on' | 'off'
 export type Linkable = number | 'linked'
 /** Density by name, and how far it is from comfortable (0) towards compact (1): `--t-compact`. Also in model.py and model.rs. */
-export const DENSITY = { spacious: -0.5, comfortable: 0, cozy: 0.5, compact: 1, tight: 1.5, tightest: 2 } as const
+export const DENSITY = { spacious: -0.5, comfortable: 0, cozy: 0.5, compact: 1, tight: 1.5, dense: 2, densest: 2.5 } as const
 export type Density = keyof typeof DENSITY
 /** Every setting; all of them can be part of a preset. Corners are px, borders 0 to 100 percent. */
 export interface AppearanceSettings {
@@ -27,7 +27,7 @@ export interface AppearanceSettings {
   font: string
   /** 85 to 130 percent, text only. */
   text_size: number
-  /** 70 to 150 percent, everything in the app's windows. Set by the app, see `zoom_available`. */
+  /** 70 to 160 percent, everything in the app's windows. Set by the app, see `zoom_available`. */
   zoom: number
   accent: string
   surface: string
@@ -42,7 +42,14 @@ export interface AppearanceSettings {
 export type NumberSetting = 'radius' | 'field_corners' | 'button_corners' | 'panel_border' | 'field_border' | 'button_border'
 
 /** A preset may leave any setting out, so its colors can be missing. */
-export interface PresetSummary { id: string; name: string; built_in: boolean; accent: string | null; surface: string | null }
+export interface PresetSummary {
+  id: string; name: string
+  /** Comes with the kit: it can be edited and reset, not deleted. */
+  built_in: boolean
+  /** Built in, and no longer the original. */
+  edited: boolean
+  accent: string | null; surface: string | null
+}
 
 export interface AppearanceState {
   settings: AppearanceSettings
@@ -85,8 +92,10 @@ export interface AppearanceSnapshot {
 
 const LINK_ID = 'theme-kit-css'
 
-/** The zoom setting's range and what one key press adds. */
-export const ZOOM = { min: 70, max: 150, step: 10 }
+/** The zoom setting's range and what one key press adds. 100% is a third of the way, as in TEXT_SIZE, so the two sliders line up. */
+export const ZOOM = { min: 70, max: 160, step: 10 }
+
+export const TEXT_SIZE = { min: 85, max: 130 }
 
 /** The zoom a browser's shortcut asks for: Ctrl with plus, minus or 0. Null for any other key. */
 export function zoomFor(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey'>, zoom: number): number | null {
@@ -257,6 +266,10 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
     /** Save every setting as a new preset and select it. */
     createPreset: (name: string) => send('create_preset', { name }),
     renamePreset: (preset: string, name: string) => send('rename_preset', { preset, name }),
+    /** Write the app's look to its preset, for every setting the preset has. */
+    savePreset: () => send('save_preset'),
+    /** A built-in preset as it came with the kit. */
+    resetPreset: (preset: string) => send('reset_preset', { preset }),
     deletePreset: (preset: string) => send('delete_preset', { preset }),
     revealPresets: () => send('reveal'),
     rememberColor: (color: HexColor) => send('patch', { palette_add: [color] }),

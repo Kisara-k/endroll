@@ -27,7 +27,7 @@
     --app-change-row-height: calc(34px - 4px * var(--ui-compact)); /* a change the assistant made */
     --app-axis-ticks-height: calc(16px * var(--ui-text-scale));
     --app-hour-height: calc(20px * var(--ui-text-scale) + 20px - 8px * var(--ui-compact)); /* 40px, 32px */
-    --app-thumb-caption-height: calc(20px * var(--ui-text-scale) + 4px - 4px * var(--ui-compact)); /* 24px, 20px */
+    --app-thumb-caption-height: calc(20px * var(--ui-text-scale) + max(-4px, 4px - 4px * var(--ui-compact))); /* 24px, 20px */
     --app-thumb-gap: var(--ui-space-2xs);
 
     /* The chosen day, row, picture or request, and what waits for an answer. */

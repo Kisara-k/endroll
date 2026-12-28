@@ -6,7 +6,7 @@
 
 use crate::model::{Source, effective, number, quoted, text};
 use crate::resolve::{Level, Material, Mode, Role, resolve};
-use crate::store::{Error, Store};
+use crate::store::{Error, Store, is_built_in};
 use crate::system;
 use serde_json::{Map, Value, json};
 use std::io;
@@ -43,7 +43,8 @@ pub(crate) fn state_with(store: &Store, transparency: bool) -> Value {
             json!({
                 "id": p.id,
                 "name": p.name,
-                "built_in": p.source == Source::Bundled,
+                "built_in": is_built_in(&p.id),
+                "edited": p.source == Source::User && is_built_in(&p.id),
                 "accent": p.settings.values.get("accent"),
                 "surface": p.settings.values.get("surface"),
             })
@@ -154,6 +155,8 @@ pub(crate) fn handle_with(store: &Store, op: &str, args: &Value, transparency: b
         "reset" => store.reset()?,
         "create_preset" => _ = store.create_preset(required(args, "name")?, None, true)?,
         "rename_preset" => store.rename_preset(required(args, "preset")?, required(args, "name")?)?,
+        "save_preset" => store.save_preset()?,
+        "reset_preset" => store.reset_preset(required(args, "preset")?)?,
         "delete_preset" => store.delete_preset(required(args, "preset")?)?,
         "reveal" => {
             store.ensure_dirs()?;

@@ -257,7 +257,7 @@
   .link-toggle svg { width: var(--ui-icon-lg); height: var(--ui-icon-lg); }
   .link-toggle[aria-pressed="true"] { color: var(--t-accent-text); }
   .slider {
-    appearance: none; width: calc(180px * var(--ui-text-room)); height: var(--ui-check-size); margin: 0; background: transparent; cursor: pointer;
+    appearance: none; width: calc(220px * var(--ui-text-room)); height: var(--ui-check-size); margin: 0; background: transparent; cursor: pointer;
     --slider-track: linear-gradient(to right, var(--t-accent) var(--slider-fill, 0%), var(--t-raised-hover) var(--slider-fill, 0%));
   }
   .slider::-webkit-slider-runnable-track { height: var(--ui-slider-track-height); border-radius: calc(var(--ui-slider-track-height) / 2); background: var(--slider-track); }
@@ -280,19 +280,20 @@
   .slider:disabled { opacity: var(--ui-disabled-opacity); cursor: default; }
   .slider-value.stepper { width: calc(66px * var(--ui-text-room) + var(--slider-extra, 0) * 1ch); } /* longer numbers and units get more room */
 
-  /* Level slider (LevelSlider.tsx): named steps. A dot per level on the track, the marked ones named under it.
+  /* Level slider (LevelSlider.tsx): named steps. A mark per level on the track; a named one reaches down to its name, so the thumb never hides it.
      --at is a level's place, 0 to 1; the thumb's middle travels the track less one thumb. */
   .level-slider { position: relative; display: inline-flex; align-items: center; gap: var(--ui-space-md); }
-  .field-row:has(.level-slider) { margin-bottom: calc(var(--ui-text-sm) * var(--ui-line-height)); } /* the names hang below, so the label lines up with the track */
+  .field-row:has(.level-slider) { margin-bottom: calc(var(--ui-text-sm) * var(--ui-line-height) + 4px); } /* the names hang below, so the label lines up with the track */
   .level-slider .slider { --slider-fill: calc(var(--ui-slider-thumb-size) / 2 + var(--at) * (100% - var(--ui-slider-thumb-size))); }
   .level-track { position: relative; display: grid; }
   .level-dot {
-    position: absolute; top: 50%; left: calc(var(--ui-slider-thumb-size) / 2 + var(--at) * (100% - var(--ui-slider-thumb-size))); translate: -50% -50%;
-    width: 2px; height: 8px; border-radius: 1px; background: var(--t-text-3); pointer-events: none;
+    position: absolute; top: calc(50% - 4px); left: calc(var(--ui-slider-thumb-size) / 2 + var(--at) * (100% - var(--ui-slider-thumb-size)));
+    margin-left: -1px; height: 8px; pointer-events: none;
+    border-left: 2px solid var(--t-text-3); /* a border, not a width: it is equally thick at every place and display scale */
   }
-  .level-dot.marked { height: 14px; background: var(--t-text-2); }
+  .level-dot.marked { height: calc(4px + var(--ui-slider-thumb-size) / 2 + 5px); }
   .level-track .slider { position: relative; } /* the thumb covers the dot it is on */
-  .level-names { position: absolute; top: 100%; inset-inline: 0; font-size: var(--ui-text-sm); }
+  .level-names { position: absolute; top: calc(100% + 4px); inset-inline: 0; font-size: var(--ui-text-sm); }
   .level-names button {
     position: absolute; left: calc(var(--ui-slider-thumb-size) / 2 + var(--at) * (100% - var(--ui-slider-thumb-size))); translate: -50% 0;
     padding: 0; border: 0; background: none; color: var(--t-text-3); font: inherit; line-height: var(--ui-line-height); cursor: pointer;

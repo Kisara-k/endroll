@@ -194,7 +194,7 @@ function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> })
     preset: null,
     synced: false,
     modified: false,
-    presets: [{ id: "sample", name: "Sample preset", built_in: true, accent: theme.accent, surface: theme.surface }],
+    presets: [{ id: "sample", name: "Sample preset", built_in: true, edited: false, accent: theme.accent, surface: theme.surface }],
     palette: [],
     transparency_available: true,
     zoom_available: false,

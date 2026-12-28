@@ -38,7 +38,7 @@
     /* Masters: one value that moves a whole group ------------------------------------------------ */
     --ui-text-scale: var(--t-text-scale, 1); /* every text size: the Text size setting */
     --ui-text-room: max(1, var(--ui-text-scale)); /* for a width or height made for one piece of text: grows with it, never shrinks */
-    --ui-compact: var(--t-compact, 0); /* the Density setting: 0 is comfortable, 1 compact, and it goes from -0.5 to 2 in halves. A size that shrinks is calc(<comfortable> - <less> * var(--ui-compact)) */
+    --ui-compact: var(--t-compact, 0); /* the Density setting: 0 is comfortable, 1 compact, and it goes from -0.5 to 2.5 in halves. A size that shrinks is calc(<comfortable> - <less> * var(--ui-compact)) */
     --ui-space-unit: calc(2px - 0.5px * var(--ui-compact)); /* every spacing step */
     --ui-motion-scale: var(--t-motion, 1); /* every movement; 0 turns them all off. --t-motion is the app's Animations setting */
     --ui-border-width: 1px;
@@ -76,7 +76,7 @@
     --ui-title-group: var(--ui-weight-semibold) var(--ui-text-xs)/var(--ui-line-height) var(--ui-font); /* a group in a card: .subhead */
 
     /* Spacing: gaps, padding and margins; the sizes are for comfortable and compact. Whole pixels, so that equal gaps look equal. */
-    --ui-space-3xs: round(down, calc(1 * var(--ui-space-unit)), 1px); /* 2px, 1px */
+    --ui-space-3xs: max(1px, round(down, calc(1 * var(--ui-space-unit)), 1px)); /* 2px, 1px */
     --ui-space-2xs: round(down, calc(2 * var(--ui-space-unit)), 1px); /* 4px, 3px */
     --ui-space-xs: round(down, calc(3 * var(--ui-space-unit)), 1px); /* 6px, 4px */
     --ui-space-sm: round(down, calc(4 * var(--ui-space-unit)), 1px); /* 8px, 6px */
