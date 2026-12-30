@@ -348,7 +348,7 @@ named above.
 - [ ] AC53 (R87): On test windows the picture has exactly the size asked for, on a second monitor with another scale too, and restore puts size and place back. Check: `scripts/window-check.mjs`.
 - [x] AC54 (R88): Kept entries survive both limits; an export has the images in time order and a table that agrees with the archive. Check: `cargo test -p end-core kept_`, `cargo test -p endroll-viewer export_`.
 - [x] AC55 (R86 to R89; UI): In the built viewer: watch a window, give it a size, find its screenshots, keep some and export them. Check: `scripts/window-check.mjs` and a runtime walk.
-- [ ] AC56 (R90): On a test window: screenshots go on during a video, frames are evenly spaced and move, colours are within 10 of 255, sound is within 100 ms of the picture, another window size does not break it, an excluded application is refused. Check: `scripts/video-check.mjs`, `cargo test -p end-video`.
+- [x] AC56 (R90): On a test window: screenshots go on during a video, frames are evenly spaced and move, colours are within 10 of 255, sound is within 100 ms of the picture, another window size does not break it, an excluded application is refused. Check: `scripts/video-check.mjs`, `cargo test -p end-video`.
 - [x] AC57 (R91): With the video program, the recorder, or both killed in the middle, a playable video remains and no unfinished file. Check: `scripts/video-check.mjs`.
 
 ## Open questions
