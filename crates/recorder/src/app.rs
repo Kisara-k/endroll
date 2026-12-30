@@ -15,6 +15,7 @@ use crate::focus::{self, FocusMsg};
 use crate::log::log;
 use crate::pipeline::{self, GdiScreen, QUEUE_CAPACITY, Queue};
 use crate::shared::{Msg, Shared, TrackMsg};
+use crate::watcher::{self, WatchMsg};
 use crate::win::wide;
 use crate::{browser, input, ipc_server, touchpad, tracking, tray};
 
@@ -79,6 +80,12 @@ pub fn run(background: bool) {
         let (queue, shared) = (queue.clone(), shared.clone());
         move || pipeline::store_loop(queue, shared)
     });
+    let (watch_tx, watch_rx) = channel();
+    shared.install_watcher(watch_tx);
+    let watch = spawn("watcher", {
+        let (queue, shared) = (queue.clone(), shared.clone());
+        move || watcher::run(watch_rx, shared, queue, watcher::GdiDesktop::default())
+    });
     let capture = spawn("capture", {
         let (queue, shared) = (queue.clone(), shared.clone());
         move || pipeline::capture_loop(rx, shared, queue, GdiScreen::default())
@@ -108,9 +115,13 @@ pub fn run(background: bool) {
     shared.send_track(TrackMsg::Shutdown);
     shared.send(Msg::Shutdown);
     shared.send_focus(FocusMsg::Shutdown);
+    // The watcher may be waiting for its place in the queue: it must be gone before that closes.
+    shared.send_watch(WatchMsg::Shutdown);
+    queue.stop_watch();
     let _ = tracker.join();
     let _ = focus.join();
     let _ = capture.join();
+    let _ = watch.join();
     queue.close();
     let _ = store.join();
     let _ = hooks.join();

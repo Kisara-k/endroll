@@ -11,7 +11,7 @@ use end_core::CaptureScope;
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, MAX_PATH, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, GetDC, GetMonitorInfoW,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, GetDC, GetMonitorInfoW, HDC,
     MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromWindow, ReleaseDC, SRCCOPY, SelectObject,
 };
 use windows_sys::Win32::Storage::FileSystem::{
@@ -21,8 +21,8 @@ use windows_sys::Win32::System::Threading::{
     OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetSystemMetrics, GetWindowTextW, GetWindowThreadProcessId,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId, SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
 
 /// One captured screen: top-down BGRX, 4 bytes per pixel.
@@ -68,17 +68,42 @@ fn capture_rect(scope: CaptureScope, hwnd: HWND) -> RECT {
     }
 }
 
-/// Capture the monitor showing the foreground window, or the whole virtual desktop.
+/// Capture the monitor showing the foreground window, or the whole virtual desktop. A single
+/// window's picture is made by [`crate::window_capture`].
 /// The process must be per-monitor DPI aware for the result to be in physical pixels.
 pub fn grab(scope: CaptureScope) -> Result<Frame, String> {
+    // SAFETY: plain query.
+    screen_rect(capture_rect(scope, unsafe { GetForegroundWindow() }))
+}
+
+/// What the screen shows inside this rectangle of the virtual desktop.
+pub(crate) fn screen_rect(rect: RECT) -> Result<Frame, String> {
+    let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
+    if w <= 0 || h <= 0 {
+        return Err("no display".into());
+    }
+    dib(w, h, |mem, screen| {
+        // SAFETY: both contexts are alive; the copy is bounded by the bitmap's size.
+        let ok = unsafe { BitBlt(mem, 0, 0, w, h, screen, rect.left, rect.top, SRCCOPY) };
+        // Typical while the secure desktop (lock screen, UAC) is shown.
+        if ok != 0 {
+            Ok(())
+        } else {
+            Err("BitBlt failed".into())
+        }
+    })
+}
+
+/// A top-down BGRX bitmap of this size as `draw` leaves it. `draw` gets the bitmap's context and
+/// the screen's.
+pub(crate) fn dib(
+    w: i32,
+    h: i32,
+    draw: impl FnOnce(HDC, HDC) -> Result<(), String>,
+) -> Result<Frame, String> {
     // SAFETY: every GDI object created here is released before returning; the DIB section
     // memory is only read while the bitmap is alive.
     unsafe {
-        let rect = capture_rect(scope, GetForegroundWindow());
-        let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
-        if w <= 0 || h <= 0 {
-            return Err("no display".into());
-        }
         let screen = GetDC(null_mut());
         if screen.is_null() {
             return Err("GetDC failed".into());
@@ -100,19 +125,16 @@ pub fn grab(scope: CaptureScope) -> Result<Frame, String> {
             Err("could not create the capture bitmap".to_string())
         } else {
             let old = SelectObject(mem, bitmap);
-            let ok = BitBlt(mem, 0, 0, w, h, screen, rect.left, rect.top, SRCCOPY);
+            let drawn = draw(mem, screen);
             GdiFlush();
-            let frame = if ok != 0 {
+            let frame = drawn.map(|()| {
                 let len = w as usize * h as usize * 4;
-                Ok(Frame {
+                Frame {
                     width: w as u32,
                     height: h as u32,
                     bgrx: std::slice::from_raw_parts(bits as *const u8, len).to_vec(),
-                })
-            } else {
-                // Typical while the secure desktop (lock screen, UAC) is shown.
-                Err("BitBlt failed".to_string())
-            };
+                }
+            });
             SelectObject(mem, old);
             frame
         };
@@ -127,7 +149,48 @@ pub fn grab(scope: CaptureScope) -> Result<Frame, String> {
     }
 }
 
-/// Looks up the foreground window; caches application display names per executable.
+/// Executable path of the process that owns a window; empty when unknown.
+fn process_path(hwnd: HWND) -> String {
+    // SAFETY: buffers are sized as passed; the process handle is closed.
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return String::new();
+        }
+        let mut buf = [0u16; MAX_PATH as usize * 2];
+        let mut len = buf.len() as u32;
+        let named = QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut len) != 0;
+        CloseHandle(process);
+        if named {
+            String::from_utf16_lossy(&buf[..len as usize])
+        } else {
+            String::new()
+        }
+    }
+}
+
+fn file_name(path: &str) -> String {
+    path.rsplit(['\\', '/'])
+        .next()
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
+/// The frame Windows puts around Store applications; the program is the one inside.
+const STORE_HOST: &str = "applicationframehost.exe";
+
+/// The executable name (lower case) a window counts as, as [`crate::windows::describe`] has it.
+pub(crate) fn program_of(hwnd: HWND) -> String {
+    let exe = file_name(&process_path(hwnd));
+    match (exe == STORE_HOST).then(|| crate::windows::describe(hwnd as isize)) {
+        Some(Some(window)) => window.exe,
+        _ => exe,
+    }
+}
+
+/// Looks up windows; caches application display names per executable.
 #[derive(Default)]
 pub struct ForegroundReader {
     names: HashMap<String, String>,
@@ -135,52 +198,46 @@ pub struct ForegroundReader {
 
 impl ForegroundReader {
     pub fn read(&mut self) -> Foreground {
-        // SAFETY: buffers are sized as passed; the process handle is closed.
-        unsafe {
-            let hwnd = GetForegroundWindow();
-            if hwnd.is_null() {
-                return Foreground::default();
-            }
-            let mut buf = [0u16; 512];
-            let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
-            let title = String::from_utf16_lossy(&buf[..n]);
+        // SAFETY: plain query.
+        let hwnd = unsafe { GetForegroundWindow() };
+        self.read_window(hwnd)
+    }
 
-            let mut pid = 0u32;
-            GetWindowThreadProcessId(hwnd, &mut pid);
-            let mut path = String::new();
-            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if !process.is_null() {
-                let mut pbuf = [0u16; MAX_PATH as usize * 2];
-                let mut len = pbuf.len() as u32;
-                if QueryFullProcessImageNameW(process, 0, pbuf.as_mut_ptr(), &mut len) != 0 {
-                    path = String::from_utf16_lossy(&pbuf[..len as usize]);
-                }
-                CloseHandle(process);
-            }
-            let app = path
-                .rsplit(['\\', '/'])
-                .next()
-                .unwrap_or_default()
-                .to_lowercase();
-            let app_name = if path.is_empty() {
-                String::new()
-            } else {
-                if self.names.len() > 500 {
-                    self.names.clear();
-                }
-                self.names
-                    .entry(path.clone())
-                    .or_insert_with(|| {
-                        file_description(&path)
-                            .unwrap_or_else(|| app.trim_end_matches(".exe").to_string())
-                    })
-                    .clone()
-            };
-            Foreground {
-                app,
-                app_name,
+    /// Program and title of this window.
+    pub fn read_window(&mut self, hwnd: HWND) -> Foreground {
+        if hwnd.is_null() {
+            return Foreground::default();
+        }
+        let title = crate::windows::title(hwnd);
+        let path = process_path(hwnd);
+        let app = file_name(&path);
+        if app == STORE_HOST
+            && let Some(window) = crate::windows::describe(hwnd as isize)
+        {
+            return Foreground {
+                app: window.exe,
+                app_name: window.name,
                 title,
+            };
+        }
+        let app_name = if path.is_empty() {
+            String::new()
+        } else {
+            if self.names.len() > 500 {
+                self.names.clear();
             }
+            self.names
+                .entry(path.clone())
+                .or_insert_with(|| {
+                    file_description(&path)
+                        .unwrap_or_else(|| app.trim_end_matches(".exe").to_string())
+                })
+                .clone()
+        };
+        Foreground {
+            app,
+            app_name,
+            title,
         }
     }
 }
