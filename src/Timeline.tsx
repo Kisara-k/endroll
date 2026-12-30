@@ -1,10 +1,14 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { AppWindow, Bookmark, Check, Crop, Monitor } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Shot, thumbUrl } from "./api";
+import { SOURCE_LABELS } from "./capture/logic";
+import "./capture/capture.css";
 import { appLabel, buildRows, formatCount, formatTime, triggerLabel } from "./format";
 import { useAppearance } from "./theme-kit/ui/useAppearance";
 
 const MIN_CELL = 216;
+const SOURCE_ICONS = { monitor: Monitor, window: AppWindow, screen: Crop };
 
 /** The heights and the gap the stylesheet gives the rows (src/tokens.css), in pixels. */
 function rowSizes() {
@@ -25,45 +29,79 @@ interface Props {
   onJumped: () => void;
   onOpen: (shot: Shot) => void;
   onMissing: (shot: Shot) => void;
+  selection: ReadonlySet<number>;
+  /** A check was clicked, or a thumbnail with Shift or Ctrl; `range` is Shift. */
+  onSelect: (shot: Shot, range: boolean) => void;
 }
 
 const Thumb = memo(function Thumb({
   shot,
+  selected,
+  mixed,
   onOpen,
+  onSelect,
   onMissing,
 }: {
   shot: Shot;
+  selected: boolean;
+  /** The list holds window pictures and others, so the others say what they show. */
+  mixed: boolean;
   onOpen: (shot: Shot) => void;
+  onSelect: (shot: Shot, range: boolean) => void;
   onMissing: (shot: Shot) => void;
 }) {
   const time = formatTime(shot.ts);
+  const Source = mixed && shot.source !== "window" ? SOURCE_ICONS[shot.source] : null;
+  const label = [time, appLabel(shot), triggerLabel(shot.trigger), Source && SOURCE_LABELS[shot.source], shot.kept && "Kept"];
   return (
-    <button
-      type="button"
-      className="thumb"
-      data-shot-id={shot.id}
-      onClick={() => onOpen(shot)}
-      aria-label={`${time}, ${appLabel(shot)}, ${triggerLabel(shot.trigger)}`}
-    >
-      <span className="thumb-frame">
-        <img
-          src={thumbUrl(shot)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          onError={() => onMissing(shot)}
-        />
-      </span>
-      <span className="thumb-caption">
-        <span className="thumb-time">{time}</span>
-        <span className="thumb-app">{appLabel(shot)}</span>
-      </span>
-    </button>
+    <span className="thumb-cell" data-selected={selected || undefined}>
+      <button
+        type="button"
+        className="thumb"
+        data-shot-id={shot.id}
+        onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? onSelect(shot, e.shiftKey) : onOpen(shot))}
+        aria-label={label.filter(Boolean).join(", ")}
+      >
+        <span className="thumb-frame">
+          <img
+            src={thumbUrl(shot)}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onError={() => onMissing(shot)}
+          />
+        </span>
+        <span className="thumb-caption">
+          <span className="thumb-time">{time}</span>
+          <span className="thumb-app">{appLabel(shot)}</span>
+          {Source && (
+            <span className="thumb-source" title={SOURCE_LABELS[shot.source]}>
+              <Source size={13} aria-hidden="true" />
+            </span>
+          )}
+        </span>
+      </button>
+      <button
+        type="button"
+        className="thumb-check"
+        aria-pressed={selected}
+        aria-label={`Select the screenshot of ${time}`}
+        onClick={(e) => onSelect(shot, e.shiftKey)}
+      >
+        <Check size={14} aria-hidden="true" />
+      </button>
+      {shot.kept && (
+        <span className="thumb-kept" aria-hidden="true">
+          <Bookmark size={14} fill="currentColor" />
+        </span>
+      )}
+    </span>
   );
 });
 
-export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onMissing }: Props) {
+export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onMissing, selection, onSelect }: Props) {
+  const mixed = useMemo(() => shots.some((s) => s.source === "window") && shots.some((s) => s.source !== "window"), [shots]);
   const scroller = useRef<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
@@ -136,7 +174,7 @@ export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onM
   }, [jump?.key, measured]);
 
   return (
-    <div className="timeline" ref={scroller} tabIndex={-1}>
+    <div className="timeline" ref={scroller} tabIndex={-1} data-selecting={selection.size > 0 || undefined}>
       <div ref={content} style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
         {width > 0 &&
           virtualizer.getVirtualItems().map((item) => {
@@ -158,7 +196,15 @@ export function Timeline({ shots, resetKey, focusId, jump, onJumped, onOpen, onM
                     style={{ gridTemplateColumns: `repeat(${columns}, ${cell}px)` }}
                   >
                     {row.shots.map((shot) => (
-                      <Thumb key={shot.id} shot={shot} onOpen={onOpen} onMissing={onMissing} />
+                      <Thumb
+                        key={shot.id}
+                        shot={shot}
+                        selected={selection.has(shot.id)}
+                        mixed={mixed}
+                        onOpen={onOpen}
+                        onSelect={onSelect}
+                        onMissing={onMissing}
+                      />
                     ))}
                   </div>
                 )}

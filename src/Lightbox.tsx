@@ -1,6 +1,7 @@
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Trash2, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Maximize2, Minimize2, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Shot, imageUrl, thumbUrl } from "./api";
+import { SOURCE_LABELS } from "./capture/logic";
 import { appLabel, formatBytes, formatCount, formatTime, triggerLabel } from "./format";
 import { IconButton, useDevicePixelRatio } from "./ui";
 
@@ -10,12 +11,13 @@ interface Props {
   onIndex: (index: number) => void;
   onClose: () => void;
   onDelete: (shot: Shot) => void;
+  onKeep: (shot: Shot) => void;
   onMissing: (shot: Shot) => void;
 }
 
 const STRIP = 6;
 
-export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }: Props) {
+export function Lightbox({ shots, index, onIndex, onClose, onDelete, onKeep, onMissing }: Props) {
   const shot = shots[index];
   const [actual, setActual] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -70,6 +72,10 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
         case "Z":
           setActual((a) => !a);
           break;
+        case "k":
+        case "K":
+          if (shot && !e.repeat) onKeep(shot);
+          break;
         case "Delete":
           setConfirming(true);
           break;
@@ -80,7 +86,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [confirming, go, index, onClose, shots.length]);
+  }, [confirming, go, index, onClose, onKeep, shot, shots.length]);
 
   if (!shot) return null;
 
@@ -103,6 +109,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
           <span className="lightbox-time">{formatTime(shot.ts)}</span>
           <span className="badge">{appLabel(shot)}</span>
           <span className="badge">{triggerLabel(shot.trigger)}</span>
+          <span className="badge lightbox-source">{SOURCE_LABELS[shot.source]}</span>
           <span className="lightbox-title" title={shot.title || "No window title"}>
             {shot.title || "No window title"}
           </span>
@@ -114,6 +121,10 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
           <span className="lightbox-size">
             {shot.width} x {shot.height}, {formatBytes(shot.bytes)}
           </span>
+          <button type="button" className="btn small" aria-pressed={shot.kept} onClick={() => onKeep(shot)} title="Kept screenshots are not deleted by the limits (K)">
+            <Bookmark size={14} fill={shot.kept ? "currentColor" : "none"} />
+            <span>{shot.kept ? "Kept" : "Keep"}</span>
+          </button>
           <IconButton
             label={actual ? "Fit to window" : "Show at full resolution"}
             hint="Z"
@@ -128,7 +139,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onMissing }
                 Delete
               </button>
               <button type="button" className="btn small" onClick={() => setConfirming(false)}>
-                Keep
+                Cancel
               </button>
             </span>
           ) : (

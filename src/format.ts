@@ -120,12 +120,16 @@ export interface Filters {
   from: string;
   to: string;
   query: string;
+  /** Only kept screenshots. */
+  kept: boolean;
+  /** Only pictures of this window; null for all. */
+  window: number | null;
 }
 
-export const NO_FILTERS: Filters = { apps: new Set(), from: "", to: "", query: "" };
+export const NO_FILTERS: Filters = { apps: new Set(), from: "", to: "", query: "", kept: false, window: null };
 
 export const hasFilters = (f: Filters) =>
-  f.apps.size > 0 || f.from !== "" || f.to !== "" || f.query.trim() !== "";
+  f.apps.size > 0 || f.from !== "" || f.to !== "" || f.query.trim() !== "" || f.kept || f.window !== null;
 
 function minutesOf(hhmm: string): number | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
@@ -139,6 +143,8 @@ export function applyFilters(shots: Shot[], f: Filters): Shot[] {
   const query = f.query.trim().toLowerCase();
   return shots.filter((s) => {
     if (f.apps.size > 0 && !f.apps.has(s.app)) return false;
+    if (f.kept && !s.kept) return false;
+    if (f.window !== null && s.window !== f.window) return false;
     if (from !== null || to !== null) {
       const d = new Date(s.ts);
       const minute = d.getHours() * 60 + d.getMinutes();

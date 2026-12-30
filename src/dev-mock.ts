@@ -11,6 +11,7 @@ import { mockHistory, mockNote } from "./history/mock";
 import { mockRequests } from "./assistant/mock";
 import { mockSort } from "./review/mock";
 import { mockBrowser } from "./browser/mock";
+import { mockCapture, mockExport, mockKeep } from "./capture/mock";
 import { mockDay } from "./day/mock";
 import { mockLists } from "./focus/lists/mock";
 import { mockFocus, mockFocusStatus } from "./focus/mock";
@@ -39,6 +40,8 @@ function makeDay(offset: number, count: number): Shot[] {
   for (let i = 0; i < count; i++) {
     t += 4000 + ((i * 7919) % 53) * 1000 + (i % 97 === 0 ? 45 * 60_000 : 0);
     const app = APPS[Math.floor(i / 9) % APPS.length];
+    // Every application has two windows, and a few pictures are cut out of the screen.
+    const second = Math.floor(i / 54) % 2 === 1 && app[0] !== "";
     const portrait = i % 40 === 13;
     shots.push({
       id: offset * 100_000 + i + 1,
@@ -46,13 +49,13 @@ function makeDay(offset: number, count: number): Shot[] {
       trigger: TRIGGERS[i % TRIGGERS.length],
       app: app[0],
       app_name: app[1],
-      title: app[2],
+      title: second ? `Second window - ${app[1]}` : app[2],
       path: `images/${i}.webp`,
       width: portrait ? 2160 : 2560,
       height: portrait ? 3840 : 1600,
       bytes: 180_000 + (i % 13) * 9000,
-      source: portrait ? "monitor" : "window",
-      window: portrait ? 0 : 1 + (Math.floor(i / 9) % APPS.length),
+      source: portrait ? "monitor" : i % 17 === 5 ? "screen" : "window",
+      window: portrait ? 0 : 1 + 2 * (Math.floor(i / 9) % APPS.length) + (second ? 1 : 0),
       kept: false,
     });
   }
@@ -229,6 +232,15 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
   if (command === "theme") return mockTheme(args as { op: string; args?: Record<string, unknown> });
   const all = [...data.values()].flat();
   switch (command) {
+    case "windows_list":
+    case "window_size":
+    case "window_restore":
+    case "capture_now":
+      return mockCapture(command, args ?? {}, settings, status !== null);
+    case "shots_keep":
+      return mockKeep(data, args!.ids as number[], args!.kept as boolean);
+    case "shots_export":
+      return mockExport(args!.ids as number[], args!.folder as string);
     case "get_settings":
     case "default_settings":
       return command === "default_settings" ? { ...settings, countdown: defaultCountdownSettings(), away_prompt: true, timer_hotkey: "off", ai_window_titles: null } : { ...settings };

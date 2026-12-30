@@ -81,6 +81,9 @@ export function Sidebar(p: Props) {
                 <span style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} />
               </div>
             )}
+            {(limit > 0 || (p.settings?.retention_days ?? 0) > 0) && (
+              <p className="kept-note">Kept screenshots are not deleted by the limits and not counted.</p>
+            )}
             <dl className="facts">
               <div>
                 <dt>Screenshots</dt>
