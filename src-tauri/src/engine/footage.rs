@@ -112,10 +112,10 @@ impl Engine {
                 continue;
             };
             let time = local(shot.ts);
+            // Only the number differs and it comes last: video editors read that as an image sequence.
             let name = format!(
-                "{:05}_{}.{}",
+                "endroll_{:05}.{}",
                 files + 1,
-                time.format("%Y-%m-%d_%H-%M-%S-%3f"),
                 match format {
                     ExportFormat::Png => "png",
                     ExportFormat::Webp => "webp",
@@ -272,7 +272,7 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names.len(), 3);
-        assert!(names[0].starts_with("00001_") && names[1].starts_with("00002_"));
+        assert_eq!(names[..2], ["endroll_00001.png", "endroll_00002.png"]);
         let decoder = png::Decoder::new(std::io::Cursor::new(
             std::fs::read(folder.join(&names[0])).unwrap(),
         ));
