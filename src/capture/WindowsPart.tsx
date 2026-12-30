@@ -101,14 +101,14 @@ export function WindowsPart(p: Props) {
   const capture = (w: WindowInfo) =>
     act(w, async () => {
       await api.captureNow({ target: "window", hwnd: w.hwnd });
-      toast(`Screenshot of ${w.app_name || w.app} taken`);
+      toast(`Taking a screenshot of ${w.app_name || w.app}`);
       return null;
     });
 
   const captureScreen = async () => {
     try {
       await api.captureNow({ target: "all_monitors" });
-      toast("Screenshot of the whole screen taken");
+      toast("Taking a screenshot of the whole screen");
     } catch (e) {
       p.onError(e);
     }

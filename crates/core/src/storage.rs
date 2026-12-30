@@ -125,6 +125,8 @@ pub struct DaySummary {
 pub struct Stats {
     pub count: u64,
     pub bytes: u64,
+    /// The part of `bytes` in kept screenshots, which the limits do not count.
+    pub kept_bytes: u64,
     pub days: u64,
     pub first_ts: Option<i64>,
     pub last_ts: Option<i64>,
@@ -354,7 +356,8 @@ impl Archive {
 
     pub fn stats(&self) -> Result<Stats> {
         let mut stats = self.conn.query_row(
-            "SELECT COUNT(*), COALESCE(SUM(bytes), 0), COUNT(DISTINCT day), MIN(ts), MAX(ts)
+            "SELECT COUNT(*), COALESCE(SUM(bytes), 0), COUNT(DISTINCT day), MIN(ts), MAX(ts),
+                    COALESCE(SUM(bytes) FILTER (WHERE kept <> 0), 0)
              FROM screenshots",
             [],
             |r| {
@@ -364,6 +367,7 @@ impl Archive {
                     days: r.get::<_, i64>(2)? as u64,
                     first_ts: r.get(3)?,
                     last_ts: r.get(4)?,
+                    kept_bytes: r.get::<_, i64>(5)? as u64,
                     recording_ms: 0,
                 })
             },
@@ -758,6 +762,11 @@ mod tests {
         assert_eq!(st.first_ts, Some(T0));
         assert_eq!(st.last_ts, Some(T0 + DAY));
         assert_eq!(st.recording_ms, 61_000);
+        assert_eq!(st.kept_bytes, 0);
+        let first = a.shots_for_day(day_of(T0)).unwrap()[0].id;
+        a.set_kept(&[first], true).unwrap();
+        let st = a.stats().unwrap();
+        assert_eq!((st.bytes, st.kept_bytes), (400, 100));
     }
 
     #[test]

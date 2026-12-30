@@ -797,7 +797,7 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         MenuAction::ToggleRecording => shared.set_paused(!paused),
         MenuAction::ToggleScreenshots => shared.set_screenshots_paused(screenshots),
         MenuAction::CaptureScreen => shared.send(crate::shared::Msg::Capture(
-            end_core::ipc::CaptureTarget::Monitor,
+            end_core::ipc::CaptureTarget::AllMonitors,
         )),
         MenuAction::Exit => {
             // SAFETY: destroying our own window ends the message loop and the recorder.

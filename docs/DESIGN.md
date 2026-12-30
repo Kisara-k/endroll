@@ -65,6 +65,12 @@ image pixel on one screen pixel at every zoom.
   shows time and application; trigger and window title are in the tooltip and the full view. Full
   view: the image on a `--app-stage-bg` stage, metadata bar above, filmstrip of neighbours below. Fit to
   window by default, `Z` toggles 100% with drag to pan.
+  A bar above switches between Archive and Windows and holds what applies to the chosen screenshots
+  (keep, export). A check in a thumbnail's corner selects it, Shift a range, Ctrl+A all shown, Esc none; kept
+  ones carry a bookmark, and `K` keeps the one in the full view.
+- **Windows** (in Screenshots): open windows on the left, one row each with Watch, size and Capture now;
+  watched windows and the sizes on offer in a column beside it, below it when narrow. What a window
+  refused, or why something is not offered, is a line in its row.
 - **Focus**: the start form or the current session is the largest panel, left; to-dos, planned sessions
   and lists in a column beside it; past sessions by day below. What waits for an answer (missed, just
   finished) is a line above the form with its buttons.

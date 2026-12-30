@@ -294,7 +294,8 @@ export default function App() {
   const onKept = useCallback((ids: number[], kept: boolean) => {
     const changed = new Set(ids);
     setShots((list) => list.map((s) => (changed.has(s.id) ? { ...s, kept } : s)));
-  }, []);
+    refreshArchive();
+  }, [refreshArchive]);
 
   const footage = useFootage({
     day: selectedDay,

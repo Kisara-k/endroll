@@ -311,6 +311,7 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
         stats: {
           count: all.length,
           bytes: all.reduce((n, s) => n + s.bytes, 0) * 14,
+          kept_bytes: all.reduce((n, s) => n + (s.kept ? s.bytes : 0), 0) * 14,
           days: data.size,
           first_ts: all.length ? Math.min(...all.map((s) => s.ts)) : null,
           last_ts: all.length ? Math.max(...all.map((s) => s.ts)) : null,

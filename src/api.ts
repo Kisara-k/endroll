@@ -37,6 +37,8 @@ export interface DaySummary {
 export interface Stats {
   count: number;
   bytes: number;
+  /** The part of `bytes` in kept screenshots, which the limits do not count. */
+  kept_bytes: number;
   days: number;
   first_ts: number | null;
   last_ts: number | null;

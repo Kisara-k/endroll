@@ -15,7 +15,9 @@ interface Props {
 /** Sidebar of the Screenshots view: the recorded days and the archive's storage. */
 export function Sidebar(p: Props) {
   const limit = (p.settings?.max_storage_mb ?? 0) * 1024 * 1024;
-  const used = p.info?.stats.bytes ?? 0;
+  // The limits do not count kept screenshots, so neither does the meter.
+  const kept = p.info?.stats.kept_bytes ?? 0;
+  const used = (p.info?.stats.bytes ?? 0) - kept;
   const months: { label: string; days: DaySummary[] }[] = [];
   for (const d of p.days) {
     const label = formatMonth(d.day);
@@ -81,8 +83,8 @@ export function Sidebar(p: Props) {
                 <span style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} />
               </div>
             )}
-            {(limit > 0 || (p.settings?.retention_days ?? 0) > 0) && (
-              <p className="kept-note">Kept screenshots are not deleted by the limits and not counted.</p>
+            {kept > 0 && (
+              <p className="kept-note">Plus {formatBytes(kept)} of kept screenshots, which the limits leave alone.</p>
             )}
             <dl className="facts">
               <div>
