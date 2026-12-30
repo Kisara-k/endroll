@@ -32,9 +32,15 @@ touchpad thread  Raw Input for the Precision Touchpad HID collection (usage page
                    two or more moving contacts count as scrolling (taps arrive as clicks in the
                    mouse hook)
 capture thread   owns the Scheduler (pure state machine) and sleeps until its next deadline; on a
-                   due capture: GDI BitBlt of the monitor, xxh3 hash for duplicates, foreground
-                   window metadata, then a bounded queue (capacity 2); passes each window reading
+                   due capture: the active window printed with its menus and dialogs laid over it, or
+                   GDI BitBlt of the window's area or the monitors; xxh3 hash per window for
+                   duplicates, window metadata, then a bounded queue (capacity 2); passes each window reading
                    it takes (stored, duplicate or excluded) to the tracker thread
+watcher thread   while screenshots are on and windows are watched: looks at each every few seconds,
+                   gives a new one its size, and queues it when it changed, in a place of its own
+                   that is taken only when nothing else waits
+print thread     runs `PrintWindow`, which waits for the other program; after 500 ms it is left behind and
+                   replaced, and that window is passed over until it answers
 store thread     WebP encode of the image and a thumbnail, temp file and rename, SQLite insert,
                    retention; runs with EcoQoS so it prefers efficiency cores
 tracker thread   owns the Tracker (pure state machine) and the time database connection; turns
@@ -224,7 +230,8 @@ through the control pipe and say so when the recorder is not running.
   instance name (mutex and pipe), so tests never touch a real recorder or the real time record.
 - Archive directory (setting; default `%LOCALAPPDATA%\Endroll\archive`): `archive.db`
   (SQLite, WAL) and `images/YYYY/MM/DD/HHMMSS-mmm.webp`.
-- Archive tables: `screenshots` (time, day, trigger, application, window title, image path, size),
+- Archive tables: `screenshots` (time, day, trigger, application, window title, image path, size,
+  what it shows, window handle, kept),
   `thumbs` (one WebP thumbnail BLOB per screenshot, about 512 px wide) and `sessions` (recording
   duration).
 - Time record tables: `spans` (activity periods: start, end, application, display name, title, website,
@@ -326,6 +333,7 @@ Current outcome only; reasoning, alternatives and superseded decisions are in th
 | D12 | An interface for connected agents with everything the user can read | accepted | 2026-12-22-franziska-full-access |
 | D13 | Appearance and controls come from theme-kit | accepted | 2026-12-24-appearance-from-theme-kit |
 
+| D15 | A window's own print is the default screenshot; watched windows get their own; sizes are those of the picture | accepted | 2026-12-30-window-screenshots |
 | D14 | Focus sessions belong to the recorder and are recorded in `time.db`; Endroll keeps its own to-dos and synchronizes nothing | accepted | 2026-12-27-focus-suite-scope |
 
 ## Risks and open questions
