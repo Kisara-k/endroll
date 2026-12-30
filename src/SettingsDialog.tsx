@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type ArchiveInfo, type AgentStatus, type Settings, type Status, api } from "./api";
 import { BrowserPanel } from "./browser/BrowserPanel";
 import { parseLines, parseSites } from "./browser/logic";
+import { keepWindowSettings } from "./capture/logic";
 import { formatCount } from "./format";
 import { ModelsPanel } from "./models/ModelsPanel";
 import { AppearanceSettings } from "./theme-kit/ui/AppearanceSettings";
@@ -25,8 +26,18 @@ const KEYBOARD_MODES: { value: Settings["keyboard_mode"]; label: string }[] = [
   { value: "action_keys", label: "Only action keys and shortcuts" },
 ];
 const CAPTURE_SCOPES: { value: Settings["capture_scope"]; label: string }[] = [
+  { value: "active_window", label: "Active window" },
   { value: "active_monitor", label: "Monitor with the active window" },
   { value: "all_monitors", label: "All monitors in one image" },
+];
+const WINDOW_METHODS: { value: Settings["window_method"]; label: string; hint: string }[] = [
+  {
+    value: "window",
+    label: "Window only, menus included",
+    hint: "Recommended. The window with its menus and dialogs, clean even when something covers it.",
+  },
+  { value: "screen", label: "Cut out of the screen", hint: "What the screen shows where the window is, covering windows included." },
+  { value: "both", label: "Both", hint: "Saves both pictures each time, which takes about twice the space." },
 ];
 /** What the fields offer first; no interval is better than another. */
 const FIRST_BREAK_MIN = 50;
@@ -93,8 +104,9 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
   const [section, setSection] = useState<Section>("general");
   const panel = useRef<HTMLDivElement | null>(null);
 
+  // The Windows page's own settings are never part of this draft.
   const candidate: Settings = {
-    ...draft,
+    ...keepWindowSettings(draft, settings),
     excluded_apps: excluded
       .split(/[,;\n]/)
       .map((s) => s.trim().toLowerCase())
@@ -130,7 +142,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
     setSaving(true);
     setError("");
     try {
-      const saved = await api.saveSettings(candidate);
+      const saved = await api.saveSettings(keepWindowSettings(candidate, await api.getSettings()));
       setDraft(saved);
       setExcluded(saved.excluded_apps.join(", "));
       setSites(saved.excluded_sites.join("\n"));
@@ -174,7 +186,7 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
   // The question about window titles is answered at once, without the dialog's other edits.
   const answerTitles = async (allowed: boolean) => {
     try {
-      const saved = await api.saveSettings({ ...settings, ai_window_titles: allowed });
+      const saved = await api.saveSettings(keepWindowSettings({ ...settings, ai_window_titles: allowed }, await api.getSettings()));
       set("ai_window_titles", saved.ai_window_titles);
       onSaved(saved);
       setError("");
@@ -274,14 +286,24 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
               <NumberField aria-label="Capture without input every" value={draft.periodic_interval_s} unit="s" max={3600} step={5} min={0}
                 onChange={(v) => set("periodic_interval_s", v)} />
             </Row>
-            <Row label="Monitors">
+            <Row label="What a screenshot shows">
               <Select
-                aria-label="Monitors"
+                aria-label="What a screenshot shows"
                 value={draft.capture_scope}
                 onChange={(scope) => set("capture_scope", scope as Settings["capture_scope"])}
                 options={CAPTURE_SCOPES}
               />
             </Row>
+            {draft.capture_scope === "active_window" && (
+              <Row label="How a window is captured" hint={WINDOW_METHODS.find((m) => m.value === draft.window_method)?.hint}>
+                <Select
+                  aria-label="How a window is captured"
+                  value={draft.window_method}
+                  onChange={(method) => set("window_method", method as Settings["window_method"])}
+                  options={WINDOW_METHODS}
+                />
+              </Row>
+            )}
             <Row label="Never capture these applications" hint="Program file names separated by commas, for example keepass.exe.">
               <input
                 type="text"
@@ -410,11 +432,11 @@ export function SettingsDialog({ settings, info, status, onSaved, onClose }: Pro
                 </div>
               </div>
             </Row>
-            <Row label="Size limit" hint="The oldest screenshots are deleted when the archive grows past this. Set 0 for no limit.">
+            <Row label="Size limit" hint="The oldest screenshots are deleted when the archive grows past this. Kept ones are not deleted and not counted. Set 0 for no limit.">
               <NumberField aria-label="Size limit" value={Math.round((draft.max_storage_mb / 1024) * 10) / 10} unit="GB" step={1} min={0} decimals={1}
                 onChange={(v) => set("max_storage_mb", Math.round(v * 1024))} />
             </Row>
-            <Row label="Keep screenshots for" hint="Older screenshots are deleted. Set 0 to keep them.">
+            <Row label="Keep screenshots for" hint="Older screenshots are deleted, except kept ones. Set 0 to keep all.">
               <NumberField aria-label="Keep screenshots for" value={draft.retention_days} unit="days" max={36500} min={0}
                 onChange={(v) => set("retention_days", v)} />
             </Row>

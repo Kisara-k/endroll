@@ -1,4 +1,4 @@
-import { Search, X } from "lucide-react";
+import { Bookmark, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type ArchiveInfo,
@@ -22,9 +22,14 @@ import {
   formatDayLong,
   hasFilters,
 } from "./format";
+import { ArchiveActions, type Part, ScreensBar } from "./capture/ScreensBar";
+import { windowChoices } from "./capture/logic";
+import { useFootage } from "./capture/useFootage";
+import { WindowsPart } from "./capture/WindowsPart";
 import { Lightbox } from "./Lightbox";
 import { SettingsDialog } from "./SettingsDialog";
 import { Sidebar } from "./Sidebar";
+import { Select } from "./theme-kit/ui/Combobox";
 import { TimeField } from "./theme-kit/ui/TimeField";
 import { Timeline } from "./Timeline";
 import { TopBar, VIEWS, type View } from "./TopBar";
@@ -72,6 +77,7 @@ export default function App() {
   const [jump, setJump] = useState<{ id: number; key: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [part, setPart] = useState<Part>("archive");
   const [error, setError] = useState("");
   const storedSeen = useRef(-1);
   const selectedRef = useRef<number | null>(null);
@@ -203,6 +209,7 @@ export default function App() {
   const showScreenshots = useCallback(
     (ts: number) => {
       changeView("screenshots");
+      setPart("archive");
       if (days.length === 0) return;
       // Days are listed newest first. Without screenshots on that day, the closest earlier day is shown.
       const wanted = dateToDay(new Date(ts));
@@ -284,6 +291,31 @@ export default function App() {
     [removeLocally, refreshArchive],
   );
 
+  const onKept = useCallback((ids: number[], kept: boolean) => {
+    const changed = new Set(ids);
+    setShots((list) => list.map((s) => (changed.has(s.id) ? { ...s, kept } : s)));
+  }, []);
+
+  const footage = useFootage({
+    day: selectedDay,
+    shots: dayShots,
+    shown: visible,
+    active: view === "screenshots" && part === "archive" && openIndex < 0 && !settingsOpen,
+    onKept,
+    onError: fail,
+  });
+
+  const openShot = useCallback((shot: Shot) => {
+    setFocusId(null);
+    setOpenId(shot.id);
+  }, []);
+
+  const toggleKeep = (shot: Shot) => {
+    // Under "Kept only" it leaves the list: go on to its neighbour, as after deleting.
+    if (shot.kept && filters.kept) setOpenId((visible[openIndex + 1] ?? visible[openIndex - 1])?.id ?? null);
+    footage.keep([shot.id], !shot.kept);
+  };
+
   const onDelete = async (shot: Shot) => {
     try {
       await api.deleteShot(shot.id);
@@ -305,12 +337,16 @@ export default function App() {
     const next = new Set(filters.apps);
     if (next.has(app)) next.delete(app);
     else next.add(app);
-    setFilters({ ...filters, apps: next });
+    // A window belongs to one application.
+    setFilters({ ...filters, apps: next, window: null });
   };
 
   const summary = days.find((d) => d.day === selectedDay);
   const filtered = hasFilters(filters);
   const loading = selectedDay !== null && loadedDay !== selectedDay;
+  const oneApp = filters.apps.size === 1 ? [...filters.apps][0] : apps.length === 1 ? apps[0].app : null;
+  const windows = oneApp === null ? [] : windowChoices(dayShots, oneApp);
+  const keep = footage.chosen.some((s) => !s.kept);
 
   return (
     <div className="workspace">
@@ -359,6 +395,49 @@ export default function App() {
       <UndoNotice />
 
       {view === "screenshots" && (
+        <ScreensBar part={part} onPart={setPart}>
+          {part === "archive" && days.length > 0 && (
+            <ArchiveActions
+              selected={footage.chosen.length}
+              hidden={footage.hidden}
+              shown={visible.length}
+              keep={keep}
+              format={footage.format}
+              exporting={footage.exporting}
+              onFormat={footage.setFormat}
+              onKeep={() => footage.keep(footage.chosen.map((s) => s.id), keep)}
+              onExport={footage.runExport}
+              onClear={footage.clear}
+            />
+          )}
+        </ScreensBar>
+      )}
+
+      {view === "screenshots" && part === "archive" && footage.report && (
+        <div className="notice notice-compact" data-notice="export" role="status">
+          <span className="notice-text">{footage.report}</span>
+          <button type="button" className="btn ghost small" onClick={footage.dismissReport}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {view === "screenshots" && part === "windows" && (
+        <div className="layout timers-layout">
+          <WindowsPart
+            status={status}
+            statusKnown={statusKnown}
+            busy={busy}
+            settings={settings}
+            onSettingsSaved={setSettings}
+            onStartRecorder={toggleRecording}
+            onRecorderCommand={sendRecorderCommand}
+            onError={fail}
+          />
+        </div>
+      )}
+
+      {view === "screenshots" && part === "archive" && (
         <div className="layout">
           <Sidebar
             days={days}
@@ -406,6 +485,27 @@ export default function App() {
                       <span>To</span>
                       <TimeField aria-label="To time" value={filters.to} onChange={(to) => setFilters({ ...filters, to })} />
                     </label>
+                    {windows.length > 0 && (
+                      <Select
+                        aria-label="Window"
+                        className="window-choice"
+                        value={String(filters.window ?? "")}
+                        options={[
+                          { value: "", label: "All windows" },
+                          ...windows.map((w) => ({ value: String(w.window), label: w.label })),
+                        ]}
+                        onChange={(v) => setFilters({ ...filters, apps: new Set([oneApp!]), window: v === "" ? null : Number(v) })}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-pressed={filters.kept}
+                      onClick={() => setFilters({ ...filters, kept: !filters.kept })}
+                    >
+                      <Bookmark size={14} />
+                      <span>Kept only</span>
+                    </button>
                     {filtered && (
                       <button type="button" className="btn ghost small" onClick={() => setFilters(NO_FILTERS)}>
                         <X size={14} />
@@ -445,15 +545,14 @@ export default function App() {
                 ) : (
                   <Timeline
                     shots={visible}
-                    resetKey={`${selectedDay}|${[...filters.apps].join()}|${filters.from}|${filters.to}|${filters.query}`}
+                    resetKey={`${selectedDay}|${[...filters.apps].join()}|${filters.from}|${filters.to}|${filters.query}|${filters.kept}|${filters.window}`}
                     focusId={focusId}
                     jump={jump}
                     onJumped={() => setJump(null)}
-                    onOpen={(shot) => {
-                      setFocusId(null);
-                      setOpenId(shot.id);
-                    }}
+                    onOpen={openShot}
                     onMissing={onMissing}
+                    selection={footage.selection}
+                    onSelect={footage.select}
                   />
                 )}
               </>
@@ -478,13 +577,14 @@ export default function App() {
         </div>
       )}
 
-      {view === "screenshots" && openIndex >= 0 && (
+      {view === "screenshots" && part === "archive" && openIndex >= 0 && (
         <Lightbox
           shots={visible}
           index={openIndex}
           onIndex={(i) => setOpenId(visible[i].id)}
           onClose={closeLightbox}
           onDelete={onDelete}
+          onKeep={toggleKeep}
           onMissing={onMissing}
         />
       )}
