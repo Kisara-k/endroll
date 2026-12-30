@@ -342,9 +342,9 @@ named above.
 - [x] AC50 (R84; UI): On the built viewer with seeded data the day review agrees with Reports, and every link leads to its place. Check: runtime walk.
 - [ ] AC51 (R85): A window's picture equals the screen where nothing covers it, stays whole when covered, shows its open menu, and has the size of the visible frame; an excluded application's window over it is in no picture. Check: `cargo run -p end-recorder --example window_trial`, `cargo test -p end-recorder pipeline`.
 - [ ] AC52 (R86, N13): Given fake windows, each watched one is stored when it changed and not otherwise, a caret does not count, exclusion holds, minimized and hung ones are passed over, and captures after input keep their places in the queue. Check: `cargo test -p end-recorder watcher`.
-- [ ] AC53 (R87): On test windows the picture has exactly the size asked for, on a second monitor with another scale too, and restore puts size and place back. Check: `scripts/window-check.ps1`.
+- [ ] AC53 (R87): On test windows the picture has exactly the size asked for, on a second monitor with another scale too, and restore puts size and place back. Check: `scripts/window-check.mjs`.
 - [ ] AC54 (R88): Kept entries survive both limits; an export has the images in time order and a table that agrees with the archive. Check: `cargo test -p end-core kept_`, `cargo test -p endroll-viewer export_`.
-- [ ] AC55 (R86 to R89; UI): In the built viewer: watch a window, give it a size, find its screenshots, keep some and export them. Check: `scripts/window-check.ps1` and a runtime walk.
+- [ ] AC55 (R86 to R89; UI): In the built viewer: watch a window, give it a size, find its screenshots, keep some and export them. Check: `scripts/window-check.mjs` and a runtime walk.
 
 ## Open questions
 - R47 runs for finished days at the next start of the viewer program, not at midnight.

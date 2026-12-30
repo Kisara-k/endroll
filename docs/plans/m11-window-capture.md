@@ -86,7 +86,7 @@ window (a blinking caret touches at most 12). After input the exact rule of R12 
 - [ ] B1 [P] Recorder: window capture, ledger, watcher, pipeline - needs: A1; owns: `crates/recorder/src/{capture,window_capture,ledger,watcher,pipeline,app,shared}.rs`, `crates/recorder/examples/window_trial.rs`, `crates/recorder/Cargo.toml`
 - [ ] B2 [P] Interface: Windows page, settings, selection, keep, export - needs: A1; owns: `src/` except `src/api.ts`
 - [ ] B3 [P] Coordinator: sizing, pipe handlers, tray item, storage, export, agent texts - needs: A1; owns: `crates/core/`, `crates/recorder/src/{sizing,windows,ipc_server,tray}.rs`, `src-tauri/`
-- [ ] C1 Integrate, full check, release build, `scripts/window-check.ps1`, walk, documents - needs: B1 to B3
+- [ ] C1 Integrate, full check, release build, `scripts/window-check.mjs`, walk, documents - needs: B1 to B3
 
 ## Parallel work and ownership
 Two workers in worktrees and the coordinator in the main checkout. Not more: earlier work on one application with many
