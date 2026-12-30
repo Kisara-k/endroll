@@ -456,25 +456,35 @@ impl Archive {
                 break;
             }
             let mut chosen = Vec::new();
+            let mut planned = freed;
             for row in batch {
-                if freed >= need_bytes {
+                if planned >= need_bytes {
                     break;
                 }
-                freed = freed.saturating_add(row.2 as u64);
+                planned = planned.saturating_add(row.2 as u64);
                 chosen.push(row);
             }
             if chosen.is_empty() {
                 break;
             }
             let tx = self.conn.unchecked_transaction()?;
-            for (id, _, _) in &chosen {
-                tx.execute("DELETE FROM screenshots WHERE id = ?1", params![id])?;
+            // One kept since the selection stays, with its file.
+            let mut gone = Vec::with_capacity(chosen.len());
+            for (id, path, bytes) in chosen {
+                let n = tx.execute(
+                    "DELETE FROM screenshots WHERE id = ?1 AND kept = 0",
+                    params![id],
+                )?;
+                if n > 0 {
+                    freed = freed.saturating_add(bytes as u64);
+                    gone.push(path);
+                }
             }
             tx.commit()?;
-            for (_, path, _) in &chosen {
+            for path in &gone {
                 self.remove_files(path);
             }
-            removed += chosen.len() as u64;
+            removed += gone.len() as u64;
             if freed >= need_bytes {
                 break;
             }

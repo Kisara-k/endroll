@@ -421,6 +421,8 @@ enum MenuAction {
     Open,
     ToggleRecording,
     ToggleScreenshots,
+    /// One screenshot of the monitor in use, now.
+    CaptureScreen,
     Exit,
     Countdown(TimerCommand),
     Preset(usize),
@@ -447,6 +449,7 @@ impl MenuAction {
             MenuAction::Exit => 3,
             MenuAction::TimerToggle => 4,
             MenuAction::ToggleScreenshots => 5,
+            MenuAction::CaptureScreen => 6,
             MenuAction::Continue(i) => CONTINUE_BASE + i,
             MenuAction::Focus(choice) => choice.id(),
             MenuAction::Countdown(TimerCommand::Start) => 10,
@@ -474,6 +477,7 @@ impl MenuAction {
             3 => MenuAction::Exit,
             4 => MenuAction::TimerToggle,
             5 => MenuAction::ToggleScreenshots,
+            6 => MenuAction::CaptureScreen,
             i if (CONTINUE_BASE..CONTINUE_BASE + crate::timer::RECENT_LIMIT).contains(&i) => {
                 MenuAction::Continue(i - CONTINUE_BASE)
             }
@@ -665,6 +669,10 @@ fn menu_model(input: &MenuInput) -> Vec<Item> {
         action: MenuAction::ToggleScreenshots,
         checked: input.screenshots,
     });
+    m.push(Item::action(
+        "Capture full screen now",
+        MenuAction::CaptureScreen,
+    ));
     m.push(Item::Separator);
     m.push(Item::action("Exit", MenuAction::Exit));
     m
@@ -788,6 +796,9 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         MenuAction::Open => open_viewer_or_tell(hwnd),
         MenuAction::ToggleRecording => shared.set_paused(!paused),
         MenuAction::ToggleScreenshots => shared.set_screenshots_paused(screenshots),
+        MenuAction::CaptureScreen => shared.send(crate::shared::Msg::Capture(
+            end_core::ipc::CaptureTarget::Monitor,
+        )),
         MenuAction::Exit => {
             // SAFETY: destroying our own window ends the message loop and the recorder.
             unsafe { DestroyWindow(hwnd) };
@@ -1828,6 +1839,7 @@ mod tests {
                 "Open viewer",
                 "Pause recording",
                 "Take screenshots",
+                "Capture full screen now",
                 "-",
                 "Exit"
             ]

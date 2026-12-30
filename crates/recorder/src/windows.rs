@@ -263,7 +263,7 @@ fn class_name(hwnd: HWND) -> String {
 }
 
 /// Read from what Windows keeps of the caption; the program is not asked.
-fn title(hwnd: HWND) -> String {
+pub(crate) fn title(hwnd: HWND) -> String {
     let mut buf = [0u16; 512];
     // SAFETY: the buffer is sized as passed.
     let n = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };

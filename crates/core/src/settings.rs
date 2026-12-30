@@ -105,7 +105,8 @@ impl WatchRule {
 
 /// Only the person at the viewer's window changes these, also by undo: what is recorded about
 /// private things, and what agents and the AI get to see.
-pub const OWNER_ONLY: [&str; 5] = [
+pub const OWNER_ONLY: [&str; 6] = [
+    "watched_windows",
     "excluded_apps",
     "excluded_sites",
     "excluded_titles",

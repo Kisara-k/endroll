@@ -46,6 +46,34 @@ All by the agent unless marked.
 | `footage` (viewer backend) | Keep, export | `src-tauri/src/engine/footage.rs` |
 | Windows page, footage controls | UI | `src/capture/` |
 
+**Target.** The window handle is chosen once per capture: the root owner (`GA_ROOTOWNER`) of the foreground window, so a
+dialog is laid over its main window. Picture, title, program and exclusion all come from that handle; the tracker keeps
+getting its own later reading. The program is the one `windows::describe` finds (inside the frame of a Store application),
+everywhere. Desktop, taskbar and other shell windows give no picture.
+
+**What is laid over it**, bottom to top, each cut to its visible frame and to the target's: visible, uncloaked
+windows whose owner chain leads to the target, and an unowned `#32768` menu only when `GetGUIThreadInfo().hwndMenuOwner`
+belongs to the target. Not: `WS_EX_TRANSPARENT` windows and `SysShadow`. Layered ones by their alpha if the trial shows it is needed.
+
+**Screen cut-out.** Before and after the copy the windows above the target are looked at: a visible, uncloaked one of
+an excluded application that touches the area means no cut-out.
+
+**Printing** happens on a helper thread with its own DC and bitmap; the caller waits 500 ms at most. On a timeout the helper
+is left behind, never joined, a new one takes over, and that window is passed over until the old call returns. Before that
+the cheap checks: `IsHungAppWindow`, a `WM_NULL` with 200 ms.
+
+**Ledger.** Keyed by window and source (0 for monitors). Compare and record under one lock before the push, never while printing or
+pushing. A job that is replaced, refused or not stored takes its entry back, but only if the entry still holds its hash.
+
+**Watcher.** Its own channel; a plain `recv()` while screenshots are off or no rule is on. It waits for its place in the queue
+(a second condition variable) before printing, and pushes only when screenshots are still on and the epoch is the same. Exit
+stops it, also while it waits, and joins it before the queue closes. A rule's size is applied once per window (handle and
+process) for as long as the recorder runs.
+
+**By hand** (`Msg::Capture`): not in a recording session, no duplicate check, never replaced; what fails is counted.
+
+**Agents** cannot change `watched_windows` (it decides what is recorded, like the exclusions).
+
 **Queue.** The two places for captures that follow input stay. Watched pictures have one place of their own, taken only
 when no other job waits; the watcher waits until it is free, so it drops nothing. `both` is one job with two pictures.
 **Changed** for a watched window: more than 16 blocks of 8 x 8 pixels differ from the last stored picture of that
@@ -54,7 +82,7 @@ window (a blinking caret touches at most 12). After input the exact rule of R12 
 
 ## Tasks
 - [x] A0 Trial
-- [ ] A1 Shared base: settings, pipe, columns, frontend types, mount points - verify: `cargo check`, `pnpm typecheck`
+- [x] A1 Shared base: settings, pipe, columns, frontend types, mount points - verify: `cargo check`, `pnpm typecheck`
 - [ ] B1 [P] Recorder: window capture, ledger, watcher, pipeline - needs: A1; owns: `crates/recorder/src/{capture,window_capture,ledger,watcher,pipeline,app,shared}.rs`, `crates/recorder/examples/window_trial.rs`, `crates/recorder/Cargo.toml`
 - [ ] B2 [P] Interface: Windows page, settings, selection, keep, export - needs: A1; owns: `src/` except `src/api.ts`
 - [ ] B3 [P] Coordinator: sizing, pipe handlers, tray item, storage, export, agent texts - needs: A1; owns: `crates/core/`, `crates/recorder/src/{sizing,windows,ipc_server,tray}.rs`, `src-tauri/`
@@ -66,7 +94,7 @@ Rust targets filled the drive, and capture, ledger and watcher share the pipelin
 Integration branch: `feat/window-capture`. Base and branches: see the end of this file.
 
 ## Risks
-- `PrintWindow` waits for the other program. A hung one is skipped (`IsHungAppWindow`, then a message with a 200 ms
-  limit); one that hangs in between can still hold up its thread.
+- A change of 16 blocks or fewer (a small counter) never gets a watched window its own picture. Input in that window does.
+- A program that hangs while it prints costs one abandoned thread until it answers or ends.
 - A program can print black (protected content, some games): then the screen is cut out if the window is in front.
 - Some programs refuse a size (own minimum or fixed). The real size is shown.
