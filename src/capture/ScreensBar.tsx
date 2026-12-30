@@ -13,9 +13,9 @@ const PARTS: { value: Part; label: string }[] = [
   { value: "archive", label: "Archive" },
   { value: "windows", label: "Windows" },
 ];
-const FORMATS: { value: Format; label: string }[] = [
-  { value: "png", label: "PNG" },
-  { value: "webp", label: "WebP" },
+const FORMATS: { value: Format; label: string; title: string }[] = [
+  { value: "webp", label: "WebP original", title: "WebP original: the files as they are stored" },
+  { value: "png", label: "PNG copy", title: "PNG copy: for programs that cannot open WebP. Larger files, not a better picture" },
 ];
 
 export function ScreensBar({ part, onPart, children }: { part: Part; onPart: (part: Part) => void; children?: ReactNode }) {

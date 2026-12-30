@@ -18,7 +18,7 @@ interface Props {
 
 export function useFootage({ day, shots, shown, active, onKept, onError }: Props) {
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
-  const [format, setFormat] = useState<Format>("png");
+  const [format, setFormat] = useState<Format>("webp");
   const [exporting, setExporting] = useState(false);
   const [report, setReport] = useState("");
   const anchor = useRef<number | null>(null);

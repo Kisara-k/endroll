@@ -73,7 +73,8 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   whenever it changes; how often Endroll looks is set for all and for each window. Give it a size such as Full HD with one click, so that its screenshots fit a
   video, and put it back later. Capture now takes one at once, also while screenshots are off.
 - **Footage**: select screenshots, keep them (the storage limits then leave them alone) and export them
-  as numbered PNG or WebP images with a table of times, applications and titles.
+  as numbered images with a table of times, applications and titles: the WebP files as stored, or PNG
+  copies (larger, not better) for programs that cannot open WebP.
 - **Reports**: totals per project and per day from your entries, and per application from
   activity, for a day, a week, a month or any range, optionally narrowed to a tag. Agents' own
   time is listed apart from yours. Export CSV writes your entries of the range, with a tag chosen only
