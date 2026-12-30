@@ -14,8 +14,10 @@ use end_time::TimeDb;
 use crate::capture::Foreground;
 use crate::countdown::Host;
 use crate::focus::FocusMsg;
+use crate::ledger::Ledger;
 use crate::log::log;
 use crate::prompt::Ask;
+use crate::watcher::WatchMsg;
 
 /// Messages to the capture thread.
 #[derive(Debug)]
@@ -153,9 +155,9 @@ pub struct Shared {
     pub started_ts: i64,
     /// Events seen by the low-level hooks, for the liveness check.
     pub hook_events: AtomicU64,
-    /// Set by the store thread when a frame could not be stored, so the capture thread
-    /// forgets its duplicate hash.
-    pub forget_hash: AtomicBool,
+    /// The picture stored last of each window, for the threads that queue and store.
+    pub ledger: Ledger,
+    watch_tx: Mutex<Option<Sender<WatchMsg>>>,
     /// Window of the main thread (tray), as an integer handle.
     pub main_hwnd: AtomicIsize,
     /// Thread id of the hook thread.
@@ -211,7 +213,8 @@ impl Shared {
             settings_gen: AtomicU64::new(1),
             started_ts: end_core::now_ms(),
             hook_events: AtomicU64::new(0),
-            forget_hash: AtomicBool::new(false),
+            ledger: Ledger::default(),
+            watch_tx: Mutex::new(None),
             main_hwnd: AtomicIsize::new(0),
             hook_thread: AtomicU32::new(0),
             tx: Mutex::new(tx),
@@ -310,6 +313,17 @@ impl Shared {
             *slot = policy;
         }
         crate::browser::push_policy(self);
+    }
+
+    /// Before the watcher thread starts.
+    pub fn install_watcher(&self, tx: Sender<WatchMsg>) {
+        *self.watch_tx.lock().unwrap() = Some(tx);
+    }
+
+    pub fn send_watch(&self, msg: WatchMsg) {
+        if let Some(tx) = self.watch_tx.lock().unwrap().as_ref() {
+            let _ = tx.send(msg);
+        }
     }
 
     pub fn send(&self, msg: Msg) {
@@ -473,6 +487,7 @@ impl Shared {
                 } else {
                     self.send(Msg::Deactivated);
                 }
+                self.send_watch(WatchMsg::Wake);
             }
             if after.screenshots_paused != before.screenshots_paused {
                 // With screenshots paused nobody forwards window readings: the tracker takes
@@ -518,6 +533,7 @@ impl Shared {
         *self.settings.write().unwrap() = settings;
         self.settings_gen.fetch_add(1, Ordering::Relaxed);
         self.send(Msg::Reload);
+        self.send_watch(WatchMsg::Wake);
         self.send_track(TrackMsg::Reload);
         self.send_focus(FocusMsg::Reload);
         self.notify();
