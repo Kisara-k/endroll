@@ -66,7 +66,14 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   them on with Take screenshots in the tray menu or the Screenshots button in the top bar; they run
   until you turn them off or the recorder restarts. To review them: pick a day on the left, scroll the timeline, click a screenshot for full
   resolution. In the full view: arrow keys step, `Home` and `End` jump, `Z` toggles 100%, `Delete`
-  removes, `Esc` closes. Filter by application, text in the window title, or time of day.
+  removes, `K` keeps, `Esc` closes. Filter by application, window, text in the window title, or time of day.
+  A screenshot shows the active window alone, with its menus, also when something covers it; Settings
+  offers the cut-out of the screen, both, or whole monitors instead.
+- **Windows** (in Screenshots) lists what is open. Watch a window and it gets screenshots of its own
+  whenever it changes. Give it a size such as Full HD with one click, so that its screenshots fit a
+  video, and put it back later. Capture now takes one at once, also while screenshots are off.
+- **Footage**: select screenshots, keep them (the storage limits then leave them alone) and export them
+  as numbered PNG or WebP images with a table of times, applications and titles.
 - **Reports**: totals per project and per day from your entries, and per application from
   activity, for a day, a week, a month or any range, optionally narrowed to a tag. Agents' own
   time is listed apart from yours. Export CSV writes your entries of the range, with a tag chosen only

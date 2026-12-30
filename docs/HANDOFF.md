@@ -1,7 +1,7 @@
 ---
-updated: 2026-12-27
+updated: 2026-12-30
 branch: main
-history: [2026-12-27-closing-stays-the-default, 2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
+history: [2026-12-30-window-screenshots, 2026-12-27-closing-stays-the-default, 2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
 plan: docs/PLAN.md
 ---
 
@@ -15,6 +15,12 @@ go to `docs/history/`, not here.
 Deliver what [SPEC.md](SPEC.md) specifies. M5 (instruction box with Endroll's own AI, history with
 undo, models as settings, interface for Franziska) is built and checked on the release build; two
 criteria wait for a real day of use and for Franziska herself.
+
+## State (window screenshots, 2026-12-30)
+M11 is built ([plan and outcome](plans/archive/m11-window-capture.md)). `scripts/window-check.mjs` covers it on the release
+build, through the viewer too. Run the checks in `scripts/` that count recorder processes (countdown, lifecycle) one at a time.
+- [open] AC53 with two scales (T20). [not run] `scripts/tracking-check.ps1`, which takes the keyboard; the program name of Store
+  applications in the time record changed with M11 and was not watched on a real one.
 
 ## State (focus suite, 2026-12-27)
 M6 to M10 are built. [PLAN.md](PLAN.md) lists what waits for a person (T15 to T19).

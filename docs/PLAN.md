@@ -23,7 +23,7 @@ go in [plans/](plans/README.md); finished ones move to `plans/archive/`. Complet
 | M8 | Browser extension: websites in the time record and blocked | R70-R74, N12, AC43-AC45 | done (AC45 open) | [plans/archive/m8-browser.md](plans/archive/m8-browser.md) |
 | M9 | Videos and calls count as present; breaks and check-ins | S16, R75-R79, AC46, AC47 | done (AC46 has manual steps open) | [plans/archive/m9-presence-breaks.md](plans/archive/m9-presence-breaks.md) |
 | M10 | To-dos, time goals and limits, figures and day review | S17, S18, R80-R84, AC48-AC50 | done | [plans/archive/m10-todos-goals-review.md](plans/archive/m10-todos-goals-review.md) |
-| M11 | Screenshots of windows, watched windows, window sizes, footage | S19, R85-R89, N13, AC51-AC55 | active | [plans/m11-window-capture.md](plans/m11-window-capture.md) |
+| M11 | Screenshots of windows, watched windows, window sizes, footage | S19, R85-R89, N13, AC51-AC55 | done (AC53 has a manual step open) | [plans/archive/m11-window-capture.md](plans/archive/m11-window-capture.md) |
 
 Status: `planned`, `active`, `done`. Each milestone leaves the repository working and demonstrable.
 
@@ -34,6 +34,7 @@ Built and checked on 2026-12-27. What remains needs a person, a real browser or 
 - [ ] T17 Rest of AC39 - done when: the tray icon with a session, its menu and the prompt window were seen on a real screen, also over a full-screen program, on a second monitor and after a change of scale; verify: by hand
 - [ ] T18 Rest of AC46 - done when: a video, music only, and a call with and without video were recorded as the specification says; verify: by hand
 - [ ] T19 A session through sleep and resume, and a planned one while the computer sleeps; verify: by hand
+- [ ] T20 Rest of AC53 (M11) - done when: a window on a monitor with another scale takes on exactly the size asked for; verify: `scripts/window-check.mjs` with such a second monitor
 - Afterwards, in Franziska's repository: [follow-up](plans/archive/m6-focus-sessions.md#follow-up-for-franziska).
 
 ## Current milestone: M5

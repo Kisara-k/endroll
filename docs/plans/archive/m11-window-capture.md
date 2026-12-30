@@ -1,12 +1,12 @@
 ---
-status: active
+status: done
 milestone: M11
 updated: 2026-12-30
 ---
 
 # M11: window screenshots, watched windows, window sizes and footage
 
-Covers S19, R85 to R89, N13 and AC51 to AC55 of [../SPEC.md](../SPEC.md). For the owner the screenshots are also
+Covers S19, R85 to R89, N13 and AC51 to AC55 of [../SPEC.md](../../SPEC.md). For the owner the screenshots are also
 footage for videos.
 
 ## Trial (2026-12-30, script on the owner's machine, not kept)
@@ -78,15 +78,15 @@ process) for as long as the recorder runs.
 when no other job waits; the watcher waits until it is free, so it drops nothing. `both` is one job with two pictures.
 **Changed** for a watched window: more than 16 blocks of 8 x 8 pixels differ from the last stored picture of that
 window (a blinking caret touches at most 12). After input the exact rule of R12 stays, per window.
-**Failure to store** clears the ledger.
+**Failure to store** takes back the entry of that picture only.
 
 ## Tasks
 - [x] A0 Trial
 - [x] A1 Shared base: settings, pipe, columns, frontend types, mount points - verify: `cargo check`, `pnpm typecheck`
-- [ ] B1 [P] Recorder: window capture, ledger, watcher, pipeline - needs: A1; owns: `crates/recorder/src/{capture,window_capture,ledger,watcher,pipeline,app,shared}.rs`, `crates/recorder/examples/window_trial.rs`, `crates/recorder/Cargo.toml`
-- [ ] B2 [P] Interface: Windows page, settings, selection, keep, export - needs: A1; owns: `src/` except `src/api.ts`
-- [ ] B3 [P] Coordinator: sizing, pipe handlers, tray item, storage, export, agent texts - needs: A1; owns: `crates/core/`, `crates/recorder/src/{sizing,windows,ipc_server,tray}.rs`, `src-tauri/`
-- [ ] C1 Integrate, full check, release build, `scripts/window-check.mjs`, walk, documents - needs: B1 to B3
+- [x] B1 [P] Recorder: window capture, ledger, watcher, pipeline - needs: A1; owns: `crates/recorder/src/{capture,window_capture,ledger,watcher,pipeline,app,shared}.rs`, `crates/recorder/examples/window_trial.rs`, `crates/recorder/Cargo.toml`
+- [x] B2 [P] Interface: Windows page, settings, selection, keep, export - needs: A1; owns: `src/` except `src/api.ts`
+- [x] B3 [P] Coordinator: sizing, pipe handlers, tray item, storage, export, agent texts - needs: A1; owns: `crates/core/`, `crates/recorder/src/{sizing,windows,ipc_server,tray}.rs`, `src-tauri/`
+- [x] C1 Integrate, full check, release build, `scripts/window-check.mjs`, walk, documents - needs: B1 to B3
 
 ## Parallel work and ownership
 Two workers in worktrees and the coordinator in the main checkout. Not more: earlier work on one application with many
@@ -98,3 +98,17 @@ Integration branch: `feat/window-capture`. Base and branches: see the end of thi
 - A program that hangs while it prints costs one abandoned thread until it answers or ends.
 - A program can print black (protected content, some games): then the screen is cut out if the window is in front.
 - Some programs refuse a size (own minimum or fixed). The real size is shown.
+
+## Outcome (2026-12-30)
+Base of both workers: `9c9d9355eaa95ca139346de1d98473b2f9d72a3e`. B1 `9e3852e` (merged in `0f06680`), B2 `5a4a33e` (merged in
+`c3d755d`), no conflicts; worktrees and branches removed. Decided by the agent while building:
+- A Store application counts as the program inside its frame, not `applicationframehost.exe`, in the time record too.
+- A window that is not in front is always drawn by itself, whatever the setting: a cut-out would show what covers it.
+- Full screen by hand means all monitors, from the tray and the viewer.
+- The storage meter leaves out kept screenshots, as the limit does.
+
+Measured with an Edge window of 1280 x 720 whose text changes: watching every 5 s took 0.7 % of one core, 0 ms while screenshots were
+off. Its own right-click menu was whole in both kinds of picture.
+
+Not tried: monitors with different scales (both here are at 125 %), administrator windows, games and protected video, popups
+that paint their own transparency (edges could be dark), programs that are not aware of scaling.
