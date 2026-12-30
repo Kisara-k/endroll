@@ -9,7 +9,7 @@ export const sameSize = (a: Size, b: Size) => a.width === b.width && a.height ==
 
 /** What to say when a window did not take the size asked for; null when it did. */
 export function refusal(name: string, asked: Size, got: Size): string | null {
-  return sameSize(asked, got) ? null : `${name} stayed at ${sizeText(got)}, it does not allow ${sizeText(asked)}`;
+  return sameSize(asked, got) ? null : `${name} is now ${sizeText(got)}. It does not allow ${sizeText(asked)}.`;
 }
 
 const images = (n: number) => `${formatCount(n)} ${n === 1 ? "image" : "images"}`;

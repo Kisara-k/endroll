@@ -1,5 +1,5 @@
 # Test windows for scripts/window-check.mjs, on a monitor that is not the primary one and without taking
-# the keyboard. Prints "ready", or "none" when there is no such monitor. Ends when its input is closed.
+# the keyboard. Prints "ready" and then the place of the still window whenever it changes, or "none" when there is no such monitor. Ends when its input is closed.
 Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System;
 using System.Drawing;
@@ -39,5 +39,10 @@ $end = New-Object System.Windows.Forms.Timer
 $end.Interval = 1000
 $end.add_Tick({ if ($parent.HasExited) { [System.Windows.Forms.Application]::Exit() } })
 $end.Start()
+$script:place = ''
+$timer.add_Tick({
+    $b = $still.Bounds; $now = "still $($b.X) $($b.Y) $($b.Width) $($b.Height)"
+    if ($now -ne $script:place) { $script:place = $now; [Console]::Out.WriteLine($now); [Console]::Out.Flush() }
+})
 [Console]::Out.WriteLine('ready'); [Console]::Out.Flush()
 [System.Windows.Forms.Application]::Run()

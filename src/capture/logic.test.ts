@@ -61,7 +61,7 @@ describe("watched windows", () => {
 describe("sizes and messages", () => {
   it("says when a size was not taken", () => {
     expect(refusal("Notepad", { width: 1920, height: 1080 }, { width: 1200, height: 700 })).toBe(
-      "Notepad stayed at 1200 x 700, it does not allow 1920 x 1080",
+      "Notepad is now 1200 x 700. It does not allow 1920 x 1080.",
     );
     expect(refusal("Notepad", { width: 1, height: 2 }, { width: 1, height: 2 })).toBeNull();
   });

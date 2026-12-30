@@ -1,10 +1,11 @@
-// Window screenshots on the release recorder (AC53, the recorder's part of AC55): sizes, watching a
-// covered window, one screenshot by hand. The recorder has a home of its own; while it runs, input
+// Window screenshots on the release build (AC53, AC55): sizes, watching a covered window, one
+// screenshot by hand, then the same from the viewer, whose window stays off the desktop. The recorder has a home of its own; while it runs, input
 // in other windows makes screenshots there too, and all of it is deleted at the end.
 //   pnpm build:all
 //   node scripts/window-check.mjs
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +16,24 @@ const root = join(import.meta.dirname, "..");
 const exe = join(root, "target", "release", "endroll.exe");
 if (!existsSync(exe)) throw new Error("Run pnpm build:all first.");
 const home = mkdtempSync(join(tmpdir(), "endroll-window-"));
-const env = { ...process.env, ENDROLL_HOME: home, ENDROLL_OFFSCREEN: "1" };
+const PORT = 9334;
+const env = {
+  ...process.env,
+  ENDROLL_HOME: home,
+  ENDROLL_OFFSCREEN: "1",
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} --disable-features=CalculateNativeWinOcclusion`,
+};
+/** Process ids of this build's viewer. */
+const viewers = () =>
+  spawnSync("powershell", [
+    "-NoProfile",
+    "-Command",
+    `(Get-Process endroll-viewer -ErrorAction SilentlyContinue | Where-Object Path -eq '${join(root, "target", "release", "endroll-viewer.exe")}').Id`,
+  ])
+    .stdout.toString()
+    .split(/\s+/)
+    .filter(Boolean);
+if (viewers().length > 0) throw new Error("Close Endroll first: only one viewer can run.");
 const TITLE = "Endroll check";
 writeFileSync(
   join(home, "settings.json"),
@@ -75,15 +93,69 @@ const webpSize = (file) => {
   return [b.readUInt16LE(at) & 0x3fff, b.readUInt16LE(at + 2) & 0x3fff];
 };
 
+/** The viewer: size, watch, find the screenshots, keep and export (AC55). */
+async function walk() {
+  const { chromium } = createRequire(import.meta.url)("playwright-core");
+  spawn(exe, [], { env, stdio: "ignore" });
+  const up = await until(() => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.ok, () => false), 20);
+  check("the viewer opens", up === true);
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+  const page = browser.contexts()[0].pages()[0];
+  page.setDefaultTimeout(8000);
+  // Clicks are sent to the elements: nothing of the window is on a screen.
+  const click = (locator) => locator.first().dispatchEvent("click");
+  await click(page.locator('.views button[data-view="screenshots"]'));
+  await click(page.getByRole("button", { name: "Windows", exact: true }));
+  const row = page.locator(".window-row", { hasText: `${TITLE} stubborn` });
+  await row.waitFor();
+  check("viewer: the open windows are listed", (await page.locator(".window-row").count()) >= 4);
+  await row.getByRole("combobox").first().click({ force: true });
+  await click(page.getByRole("option", { name: /Full HD/ }));
+  const told = await row.locator(".is-bad").textContent();
+  check("viewer: it says when a window refuses a size", told.includes("is now") && told.includes("1920 x 1080"), told);
+  await click(row.getByRole("switch", { name: /Watch/ }));
+  const saved = await until(() => JSON.parse(readFileSync(join(home, "settings.json"), "utf8")).watched_windows.length === 3);
+  check("viewer: watching a window is saved", saved === true);
+  await click(page.getByRole("button", { name: "Turn on screenshots" }));
+  const got = await until(() => shots("title LIKE '%stubborn' AND trigger = 'watch'").length > 0);
+  check("viewer: it then gets a screenshot", got === true);
+  await ask({ cmd: "pause_screenshots" });
+
+  await click(page.getByRole("button", { name: "Archive", exact: true }));
+  await page.getByPlaceholder("Window title or app").fill(`${TITLE} moving`);
+  await page.waitForFunction((n) => document.querySelectorAll(".thumb").length === n, shots("title LIKE '%moving'").length);
+  check("viewer: the search finds its screenshots", true);
+  await click(page.locator(".thumb-check"));
+  await click(page.getByRole("button", { name: "Keep", exact: true }));
+  const kept = await until(() => shots("kept = 1")[0]);
+  check("viewer: one is kept", kept?.title === `${TITLE} moving`);
+  // The folder dialog is Windows' own, so the export is called as the page calls it afterwards.
+  const ids = shots("title LIKE '%moving' AND width = 1280").map((s) => s.id);
+  const done = await page.evaluate(
+    ([ids, folder]) => window.__TAURI_INTERNALS__.invoke("shots_export", { ids, folder, format: "png" }),
+    [ids, home],
+  );
+  const files = readdirSync(done.folder);
+  const png = files.filter((f) => f.endsWith(".png")).sort();
+  const head = readFileSync(join(done.folder, png[0]));
+  check("viewer: export writes numbered images and a table", png.length === ids.length && files.includes("screenshots.csv"), png[0]);
+  check("viewer: at the size of the window", head.readUInt32BE(16) === 1280 && head.readUInt32BE(20) === 720);
+  await browser.close();
+}
+
 const target = spawn(
   "powershell",
   ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(import.meta.dirname, "window-target.ps1"), String(process.pid)],
   { stdio: ["ignore", "pipe", "inherit"], windowsHide: true },
 );
 let recorder;
+let said = "";
+target.stdout.on("data", (d) => (said += d));
+/** Where the still window is, as it says itself. */
+const place = () => said.match(/still .*/g)?.at(-1)?.trim();
 try {
-  const said = await new Promise((r) => target.stdout.once("data", (d) => r(String(d).trim())));
-  if (said === "none") {
+  await until(() => /ready|none/.test(said), 20);
+  if (said.includes("none")) {
     console.log("SKIPPED: test windows open on a second monitor only, and there is none");
     process.exit(0);
   }
@@ -91,6 +163,7 @@ try {
   pipe = await until(() => pipes().find((p) => !before.has(p)));
   if (!pipe) throw new Error("the recorder did not open its pipe");
 
+  const from = await until(place);
   const still = await find("still");
   check("an open window is listed with its size", still?.width > 600 && still.watched && !still.restorable, JSON.stringify(still));
   const sized = await ask({ cmd: "size_window", hwnd: still.hwnd, width: 1080, height: 1200 });
@@ -99,6 +172,7 @@ try {
   check("the list shows it and offers the way back", now.width === 1080 && now.height === 1200 && now.restorable);
   const back = await ask({ cmd: "restore_window", hwnd: still.hwnd });
   check("back to the size from before", back.width === still.width && back.height === still.height, JSON.stringify(back));
+  check("and to the place", (await until(() => place() === from, 3)) === true, `${from}, now ${place()}`);
   const stubborn = await find("stubborn");
   const kept = await ask({ cmd: "size_window", hwnd: stubborn.hwnd, width: 1920, height: 1080 });
   check("a window that refuses reports its real size", kept.result === "sized" && kept.width < 1920, JSON.stringify(kept));
@@ -129,7 +203,10 @@ try {
   check("nothing more once screenshots are off", shots().length === count, `${count} pictures`);
   const status = (await ask({ cmd: "status" })).status;
   check("no errors were counted", status.counters.errors === 0, `errors ${status.counters.errors}, dropped ${status.counters.dropped}`);
+
+  await walk();
 } finally {
+  for (const id of viewers()) process.kill(Number(id));
   if (recorder) {
     spawnSync(exe, ["--exit"], { env });
     await until(() => recorder.exitCode !== null, 10);
