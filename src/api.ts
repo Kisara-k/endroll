@@ -69,6 +69,8 @@ export interface WatchRule {
   on: boolean;
   /** Given once to a window of this rule when it is first seen. */
   size: Size | null;
+  /** Milliseconds between two looks; null is the default of the settings. */
+  interval_ms: number | null;
 }
 
 export interface WindowInfo extends Size {
@@ -110,7 +112,8 @@ export interface Settings {
   capture_scope: CaptureScope;
   window_method: WindowMethod;
   watched_windows: WatchRule[];
-  watch_interval_s: number;
+  /** Milliseconds between two looks at a watched window without an interval of its own. */
+  watch_interval_ms: number;
   window_sizes: WindowSize[];
   quality: number;
   sharp_text: boolean;

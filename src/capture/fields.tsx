@@ -1,6 +1,8 @@
 // Fields of the Windows page that save once typing is over.
 import { useEffect, useRef, useState } from "react";
+import { Select } from "../theme-kit/ui/Combobox";
 import { NumberField } from "../theme-kit/ui/NumberField";
+import { INTERVALS, intervalText } from "./logic";
 
 const PAUSE = 700;
 
@@ -78,6 +80,35 @@ export function CommitNumber(p: {
           timer.current = window.setTimeout(flush, PAUSE);
         }}
       />
+    </span>
+  );
+}
+
+/**
+ * Time between two looks at a window: one on offer, or any other in milliseconds. With
+ * `fallback`, the value may be null, which stands for that default.
+ */
+export function IntervalField(p: { value: number | null; onCommit: (ms: number | null) => void; label: string; fallback?: number }) {
+  const [custom, setCustom] = useState(false);
+  const own = custom || (p.value !== null && !INTERVALS.includes(p.value));
+  return (
+    <span className="interval-field">
+      <Select
+        aria-label={p.label}
+        value={own ? "own" : p.value === null ? "" : String(p.value)}
+        options={[
+          ...(p.fallback === undefined ? [] : [{ value: "", label: `Default, ${intervalText(p.fallback)}` }]),
+          ...INTERVALS.map((ms) => ({ value: String(ms), label: intervalText(ms) })),
+          { value: "own", label: "Custom" },
+        ]}
+        onChange={(v) => {
+          setCustom(v === "own");
+          if (v !== "own") p.onCommit(v === "" ? null : Number(v));
+        }}
+      />
+      {own && (
+        <CommitNumber label={`${p.label}, in milliseconds`} value={p.value ?? p.fallback ?? INTERVALS[0]} unit="ms" min={10} max={3_600_000} step={10} onCommit={p.onCommit} />
+      )}
     </span>
   );
 }

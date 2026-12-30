@@ -88,7 +88,7 @@ let settings: Settings = {
   capture_scope: "active_window",
   window_method: "window",
   watched_windows: [],
-  watch_interval_s: 5,
+  watch_interval_ms: 5000,
   window_sizes: [
     { name: "Full HD", width: 1920, height: 1080 },
     { name: "HD", width: 1280, height: 720 },

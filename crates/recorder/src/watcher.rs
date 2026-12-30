@@ -1,16 +1,20 @@
-//! Watched windows: every interval each one is drawn by itself and queued when it changed, whether
-//! or not it is in front or covered.
+//! Watched windows: each is drawn by itself at its interval and queued when it changed, whether or
+//! not it is in front or covered.
+//!
+//! Looks never pile up: one that takes longer than its interval is followed by the next at once,
+//! and nothing is drawn while the picture before it waits for the encoder. The list of open
+//! windows is read once a second at most, however short the intervals are.
 //!
 //! A thread of its own, so it never delays a capture that follows input. It waits in a plain
 //! `recv` while screenshots are off or no rule is on (N13), and never tells the tracker anything.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use end_core::{Settings, Size, Trigger, WindowMethod};
+use end_core::{Settings, Size, Trigger, WatchRule, WindowMethod};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsIconic;
 
@@ -21,6 +25,9 @@ use crate::pipeline::{Job, Queue, Taken, queue_job};
 use crate::shared::{Shared, bump};
 use crate::window_capture::{self, Grabber, Picture};
 use crate::windows;
+
+/// How often new windows are looked for at most.
+const LIST_EVERY: Duration = Duration::from_secs(1);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum WatchMsg {
@@ -45,6 +52,8 @@ pub trait Desktop {
     /// Without those of Windows itself and of Endroll.
     fn open_windows(&mut self) -> Vec<Open>;
     fn exists(&mut self, hwnd: isize) -> bool;
+    /// Title and minimized state now; false when the window is gone.
+    fn refresh(&mut self, window: &mut Open) -> bool;
     fn size(&mut self, hwnd: isize, size: Size) -> Result<(), String>;
     /// The window's own picture, or the cut-out when it draws none and is in front. Empty when
     /// it is passed over (not responding, or only the screen would do and it may not be copied).
@@ -77,6 +86,14 @@ impl Desktop for GdiDesktop {
         window_capture::exists(hwnd)
     }
 
+    fn refresh(&mut self, window: &mut Open) -> bool {
+        let hwnd = window.hwnd as HWND;
+        window.title = windows::title(hwnd);
+        // SAFETY: plain query on a handle that may be stale.
+        window.minimized = unsafe { IsIconic(hwnd) } != 0;
+        window_capture::exists(window.hwnd)
+    }
+
     fn size(&mut self, hwnd: isize, size: Size) -> Result<(), String> {
         crate::sizing::apply(hwnd, size).map(|_| ())
     }
@@ -92,6 +109,27 @@ impl Desktop for GdiDesktop {
     }
 }
 
+/// Time between two looks at this window; `None` when it is not watched. One that is minimized is
+/// only checked for being back.
+fn every(window: &Open, settings: &Settings) -> Option<Duration> {
+    let rule = settings.watch_rule(&window.app, &window.title)?;
+    if settings.is_excluded(&window.app) {
+        return None;
+    }
+    let every = interval(rule, settings);
+    Some(if window.minimized {
+        every.max(LIST_EVERY)
+    } else {
+        every
+    })
+}
+
+fn interval(rule: &WatchRule, settings: &Settings) -> Duration {
+    Duration::from_millis(u64::from(
+        rule.interval_ms.unwrap_or(settings.watch_interval_ms),
+    ))
+}
+
 struct Watcher<D: Desktop> {
     desktop: D,
     shared: Arc<Shared>,
@@ -100,6 +138,11 @@ struct Watcher<D: Desktop> {
     sized: HashSet<(isize, u32)>,
     /// Windows whose last picture failed, so a lasting failure is said once.
     failing: HashSet<isize>,
+    /// The open windows when they were last listed, and when that was.
+    open: Vec<Open>,
+    listed: Option<Instant>,
+    /// When each watched window was last looked at.
+    looked: HashMap<isize, Instant>,
 }
 
 impl<D: Desktop> Watcher<D> {
@@ -110,20 +153,80 @@ impl<D: Desktop> Watcher<D> {
             queue,
             sized: HashSet::new(),
             failing: HashSet::new(),
+            open: Vec::new(),
+            listed: None,
+            looked: HashMap::new(),
         }
     }
 
-    /// Look at every watched window once. False when the recorder ends.
-    fn round(&mut self) -> bool {
+    /// Watching stops: when it starts again, everything is looked at at once.
+    fn rest(&mut self) {
+        self.listed = None;
+        self.open.clear();
+        self.looked.clear();
+    }
+
+    /// How often the open windows are listed: as often as the most frequent look, but not more
+    /// than once a second.
+    fn list_every(settings: &Settings) -> Duration {
+        let shortest = settings
+            .watched_windows
+            .iter()
+            .filter(|r| r.on)
+            .map(|r| interval(r, settings))
+            .min();
+        shortest.unwrap_or(LIST_EVERY).max(LIST_EVERY)
+    }
+
+    /// How long until there is something to do.
+    fn wait(&self, settings: &Settings, now: Instant) -> Duration {
+        let left = |at: Instant, every: Duration| every.saturating_sub(now.duration_since(at));
+        let Some(listed) = self.listed else {
+            return Duration::ZERO;
+        };
+        self.open
+            .iter()
+            .filter_map(|w| {
+                let every = every(w, settings)?;
+                let looked = self.looked.get(&w.hwnd);
+                Some(looked.map_or(Duration::ZERO, |at| left(*at, every)))
+            })
+            .fold(left(listed, Self::list_every(settings)), Duration::min)
+    }
+
+    /// Look at every watched window whose time has come. False when the recorder ends.
+    fn round(&mut self, now: Instant) -> bool {
         let shared = self.shared.clone();
-        for window in self.desktop.open_windows() {
+        let settings = shared.settings();
+        // What is nearly due comes along, so that windows with the same interval share a wake-up.
+        let due = |at: Option<Instant>, every: Duration| {
+            at.is_none_or(|at| now.duration_since(at) >= every - every / 10)
+        };
+        if due(self.listed, Self::list_every(&settings)) {
+            self.listed = Some(now);
+            self.open = self.desktop.open_windows();
+            let desktop = &mut self.desktop;
+            shared.ledger.retain(|w| desktop.exists(w));
+            self.failing.retain(|w| desktop.exists(*w));
+            self.looked.retain(|w, _| desktop.exists(*w));
+        }
+        for i in 0..self.open.len() {
             let settings = shared.settings();
+            let hwnd = self.open[i].hwnd;
+            let looked = self.looked.get(&hwnd).copied();
+            if !every(&self.open[i], &settings).is_some_and(|every| due(looked, every)) {
+                continue;
+            }
+            self.looked.insert(hwnd, now);
+            // The list may be a second old.
+            let exists = self.desktop.refresh(&mut self.open[i]);
+            let window = self.open[i].clone();
+            if !exists || window.minimized {
+                continue;
+            }
             let Some(rule) = settings.watch_rule(&window.app, &window.title) else {
                 continue;
             };
-            if window.minimized || settings.is_excluded(&window.app) {
-                continue;
-            }
             // Nothing is drawn before there is somewhere to put it.
             if !self.queue.wait_watch_free() {
                 return false;
@@ -140,9 +243,6 @@ impl<D: Desktop> Watcher<D> {
             }
             self.look(&window, epoch);
         }
-        let desktop = &mut self.desktop;
-        shared.ledger.retain(|w| desktop.exists(w));
-        self.failing.retain(|w| desktop.exists(*w));
         true
     }
 
@@ -210,18 +310,14 @@ impl<D: Desktop> Watcher<D> {
 /// it waits for its place.
 pub fn run<D: Desktop>(rx: Receiver<WatchMsg>, shared: Arc<Shared>, queue: Arc<Queue>, desktop: D) {
     let mut watcher = Watcher::new(desktop, shared.clone(), queue);
-    let mut last: Option<Instant> = None;
     loop {
         let settings = shared.settings();
         let watching = shared.is_active() && settings.watched_windows.iter().any(|r| r.on);
         let msg = if watching {
-            let every = Duration::from_secs(u64::from(settings.watch_interval_s));
-            let wait = last.map_or(Duration::ZERO, |at| every.saturating_sub(at.elapsed()));
-            match rx.recv_timeout(wait) {
+            match rx.recv_timeout(watcher.wait(&settings, Instant::now())) {
                 Ok(msg) => msg,
                 Err(RecvTimeoutError::Timeout) => {
-                    last = Some(Instant::now());
-                    if !watcher.round() {
+                    if !watcher.round(Instant::now()) {
                         return;
                     }
                     continue;
@@ -229,7 +325,7 @@ pub fn run<D: Desktop>(rx: Receiver<WatchMsg>, shared: Arc<Shared>, queue: Arc<Q
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         } else {
-            last = None;
+            watcher.rest();
             match rx.recv() {
                 Ok(msg) => msg,
                 Err(_) => return,
@@ -247,7 +343,6 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::mpsc::channel;
 
-    use end_core::WatchRule;
     use end_core::storage::Source;
 
     use super::*;
@@ -283,6 +378,15 @@ mod tests {
                 .windows
                 .iter()
                 .any(|w| w.hwnd == hwnd)
+        }
+
+        fn refresh(&mut self, window: &mut Open) -> bool {
+            let state = self.0.lock().unwrap();
+            let now = state.windows.iter().find(|w| w.hwnd == window.hwnd);
+            if let Some(now) = now {
+                *window = now.clone();
+            }
+            now.is_some()
         }
 
         fn size(&mut self, hwnd: isize, size: Size) -> Result<(), String> {
@@ -356,8 +460,14 @@ mod tests {
         }
     }
 
-    /// The windows queued by one round, taken out of the queue at once.
+    /// The windows queued by one round in which every window is due.
     fn round(watcher: &mut Watcher<FakeDesktop>) -> Vec<isize> {
+        watcher.rest();
+        round_at(watcher, Instant::now())
+    }
+
+    /// The windows queued by one round, taken out of the queue at once.
+    fn round_at(watcher: &mut Watcher<FakeDesktop>, now: Instant) -> Vec<isize> {
         let queue = watcher.queue.clone();
         // One place: a second window is only drawn once the first is stored.
         let consumer = std::thread::spawn(move || {
@@ -370,7 +480,7 @@ mod tests {
             }
             got
         });
-        assert!(watcher.round());
+        assert!(watcher.round(now));
         // Ends the consumer once the watched job before it is taken.
         assert!(watcher.queue.wait_watch_free());
         let end = Job {
@@ -455,11 +565,72 @@ mod tests {
     fn watcher_queues_nothing_when_screenshots_go_off_while_it_draws() {
         let (desktop, mut watcher) = setup(watched("code.exe"), vec![open(1, "code.exe")]);
         desktop.0.lock().unwrap().pause_on_draw = Some(watcher.shared.clone());
-        assert!(watcher.round());
+        assert!(watcher.round(Instant::now()));
         assert!(watcher.queue.is_empty());
         // Nor was it recorded as stored: the next look takes it.
         watcher.shared.set_screenshots_paused(false);
         assert_eq!(round(&mut watcher), [1]);
+    }
+
+    #[test]
+    fn watcher_looks_at_each_window_at_its_own_interval() {
+        let mut settings = watched("code.exe");
+        settings.watched_windows[0].interval_ms = Some(100);
+        settings.watched_windows.push(rule("term.exe"));
+        settings.watch_interval_ms = 5_000;
+        let windows = vec![open(1, "code.exe"), open(2, "term.exe")];
+        let (desktop, mut watcher) = setup(settings.clone(), windows);
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let drawn = |watcher: &mut Watcher<FakeDesktop>, ms: u64| {
+            round_at(watcher, at(ms));
+            std::mem::take(&mut desktop.0.lock().unwrap().drawn)
+        };
+        assert_eq!(drawn(&mut watcher, 0), [1, 2]);
+        assert_eq!(
+            watcher.wait(&settings, at(30)),
+            Duration::from_millis(70),
+            "the shorter one is next"
+        );
+        assert_eq!(drawn(&mut watcher, 50), [] as [isize; 0]);
+        assert_eq!(drawn(&mut watcher, 100), [1]);
+        // A look that came late is not made up for.
+        assert_eq!(drawn(&mut watcher, 950), [1]);
+        assert_eq!(drawn(&mut watcher, 960), [] as [isize; 0]);
+        assert_eq!(watcher.wait(&settings, at(2_000)), Duration::ZERO);
+        assert_eq!(drawn(&mut watcher, 5_000), [1, 2]);
+    }
+
+    #[test]
+    fn watcher_lists_the_windows_once_a_second_at_most_and_notices_one_that_closed() {
+        let mut settings = watched("code.exe");
+        settings.watch_interval_ms = 10;
+        let (desktop, mut watcher) = setup(settings.clone(), vec![open(1, "code.exe")]);
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        round_at(&mut watcher, at(0));
+        desktop.0.lock().unwrap().windows = vec![open(2, "code.exe")];
+        round_at(&mut watcher, at(500));
+        assert_eq!(
+            desktop.0.lock().unwrap().drawn,
+            [1],
+            "gone, and the new one not yet known"
+        );
+        round_at(&mut watcher, at(1_000));
+        assert_eq!(desktop.0.lock().unwrap().drawn, [1, 2]);
+        assert!(!watcher.looked.contains_key(&1));
+        // A minimized one is not asked for at that pace.
+        desktop.0.lock().unwrap().windows[0].minimized = true;
+        round_at(&mut watcher, at(1_010));
+        assert_eq!(desktop.0.lock().unwrap().drawn, [1, 2]);
+        assert_eq!(
+            watcher.wait(&settings, at(1_020)),
+            Duration::from_millis(980)
+        );
+        // Nothing open to watch: only the list keeps it awake.
+        desktop.0.lock().unwrap().windows.clear();
+        round_at(&mut watcher, at(2_000));
+        assert_eq!(watcher.wait(&settings, at(2_000)), Duration::from_secs(1));
     }
 
     #[test]

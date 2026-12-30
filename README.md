@@ -70,7 +70,7 @@ The first start shows a tray icon and opens the viewer. Development run with hot
   A screenshot shows the active window alone, with its menus, also when something covers it; Settings
   offers the cut-out of the screen, both, or whole monitors instead.
 - **Windows** (in Screenshots) lists what is open. Watch a window and it gets screenshots of its own
-  whenever it changes. Give it a size such as Full HD with one click, so that its screenshots fit a
+  whenever it changes; how often Endroll looks is set for all and for each window. Give it a size such as Full HD with one click, so that its screenshots fit a
   video, and put it back later. Capture now takes one at once, also while screenshots are off.
 - **Footage**: select screenshots, keep them (the storage limits then leave them alone) and export them
   as numbered PNG or WebP images with a table of times, applications and titles.

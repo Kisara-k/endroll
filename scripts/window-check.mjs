@@ -40,7 +40,7 @@ writeFileSync(
   JSON.stringify({
     periodic_interval_s: 0,
     track_activity: false,
-    watch_interval_s: 1,
+    watch_interval_ms: 1000,
     watched_windows: [
       { app: "powershell.exe", title: `${TITLE} moving`, on: true, size: { width: 1280, height: 720 } },
       { app: "powershell.exe", title: `${TITLE} still`, on: true },
@@ -53,9 +53,10 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name} ${detail}`);
   if (!ok) failed++;
 };
-const pipes = () => readdirSync("\\\\.\\pipe\\").filter((n) => n.startsWith("Endroll.") && !n.endsWith(".browser"));
-const before = new Set(pipes());
-let pipe;
+// The recorder of this home and no other: `instance_name` in crates/core/src/paths.rs.
+let hash = 0xcbf29ce484222325n;
+for (const b of Buffer.from(home.toLowerCase())) hash = BigInt.asUintN(64, (hash ^ BigInt(b)) * 0x100000001b3n);
+const pipe = `Endroll.${process.env.USERNAME.replace(/[^a-z0-9]/gi, "")}.${hash.toString(16).padStart(16, "0")}`;
 const ask = (request) =>
   new Promise((resolve, reject) => {
     const socket = connect(`\\\\.\\pipe\\${pipe}`);
@@ -160,8 +161,7 @@ try {
     process.exit(0);
   }
   recorder = spawn(exe, ["--background"], { env, stdio: "ignore" });
-  pipe = await until(() => pipes().find((p) => !before.has(p)));
-  if (!pipe) throw new Error("the recorder did not open its pipe");
+  if (!(await until(() => readdirSync("\\\\.\\pipe\\").includes(pipe)))) throw new Error("the recorder did not open its pipe");
 
   const from = await until(place);
   const still = await find("still");

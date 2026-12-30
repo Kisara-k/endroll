@@ -27,6 +27,7 @@
 
 .watch-interval { display: inline-flex; align-items: center; gap: var(--ui-space-xs); color: var(--t-text-2); font-size: var(--ui-text-sm); }
 .commit-number { display: inline-flex; }
+.interval-field { display: inline-flex; flex-wrap: wrap; gap: var(--ui-space-xs); }
 .watch-rule-head { display: flex; align-items: center; gap: var(--ui-space-sm); }
 .watch-rule-name { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ui-space-sm); min-width: 0; overflow-wrap: anywhere; }
 .watch-rule[data-off] strong { color: var(--t-text-2); }

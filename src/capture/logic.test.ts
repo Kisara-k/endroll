@@ -5,18 +5,20 @@ import {
   addSize,
   changeRule,
   exportText,
+  intervalText,
   keepWindowSettings,
   presetValue,
   refusal,
   ruleKey,
   selectRange,
+  shortestInterval,
   toggleSelected,
   watchWindow,
   watchingRule,
   windowChoices,
 } from "./logic";
 
-const rule = (app: string, title = "", on = true): WatchRule => ({ app, title, on, size: null });
+const rule = (app: string, title = "", on = true): WatchRule => ({ app, title, on, size: null, interval_ms: null });
 const win = (title: string) => ({ app: "Code.exe", title });
 const shot = (id: number, over: Partial<Shot> = {}): Shot => ({
   id,
@@ -79,9 +81,9 @@ describe("sizes and messages", () => {
   });
 
   it("keeps the settings of the Windows page when a draft is saved", () => {
-    const draft = { quality: 50, watch_interval_s: 5, watched_windows: [], window_sizes: [] } as unknown as Settings;
-    const now = { quality: 80, watch_interval_s: 9, watched_windows: [rule("a.exe")], window_sizes: [] } as unknown as Settings;
-    expect(keepWindowSettings(draft, now)).toMatchObject({ quality: 50, watch_interval_s: 9, watched_windows: [rule("a.exe")] });
+    const draft = { quality: 50, watch_interval_ms: 5000, watched_windows: [], window_sizes: [] } as unknown as Settings;
+    const now = { quality: 80, watch_interval_ms: 9000, watched_windows: [rule("a.exe")], window_sizes: [] } as unknown as Settings;
+    expect(keepWindowSettings(draft, now)).toMatchObject({ quality: 50, watch_interval_ms: 9000, watched_windows: [rule("a.exe")] });
   });
 });
 
@@ -110,5 +112,17 @@ describe("filters", () => {
     expect(applyFilters(shots, { ...NO_FILTERS, window: 1 }).map((s) => s.id)).toEqual([1, 3]);
     expect(hasFilters({ ...NO_FILTERS, window: 1 })).toBe(true);
     expect(hasFilters(NO_FILTERS)).toBe(false);
+  });
+});
+
+describe("intervals", () => {
+  it("are written in the unit that fits", () => {
+    expect([10, 250, 1000, 1500, 60_000, 90_000].map(intervalText)).toEqual(["10 ms", "250 ms", "1 s", "1.5 s", "1 min", "90 s"]);
+  });
+  it("of rules that are off do not count, and the default stands in", () => {
+    const fast = { ...rule("a.exe"), interval_ms: 50 };
+    expect(shortestInterval({ watch_interval_ms: 5000, watched_windows: [rule("b.exe"), fast] })).toBe(50);
+    expect(shortestInterval({ watch_interval_ms: 5000, watched_windows: [rule("b.exe"), { ...fast, on: false }] })).toBe(5000);
+    expect(shortestInterval({ watch_interval_ms: 5000, watched_windows: [] })).toBeNull();
   });
 });

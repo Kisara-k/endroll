@@ -40,7 +40,9 @@ fn description(key: &str) -> &str {
         "watched_windows" => {
             "Windows with screenshots of their own when they change: app (executable), title (text it contains, empty for all), on, size (width and height, or null)."
         }
-        "watch_interval_s" => "Seconds between two looks at a watched window.",
+        "watch_interval_ms" => {
+            "Milliseconds between two looks at a watched window that has no time of its own."
+        }
         "window_sizes" => "Window sizes offered in the viewer: name, width, height.",
         "quality" => "Image quality, 1 to 100.",
         "retention_days" => "Screenshots older than this many days are deleted; 0 keeps them.",

@@ -112,3 +112,29 @@ off. Its own right-click menu was whole in both kinds of picture.
 
 Not tried: monitors with different scales (both here are at 125 %), administrator windows, games and protected video, popups
 that paint their own transparency (edges could be dark), programs that are not aware of scaling.
+
+## Intervals from 10 ms (2026-12-30, asked for by the owner)
+`watch_interval_ms` (default 5000) replaces `watch_interval_s`; each rule may have its own `interval_ms`. Both 10 ms to 1 h. Looks never pile
+up: a late one is not made up for, and nothing is drawn while a picture waits for the encoder. Open windows are listed once a
+second at most.
+
+One look, median of 30 (`cargo run --release -p end-recorder --example watch_cost`), Edge with a page of text:
+
+| Window | List windows | Draw | Compare | Encode and thumbnail (only when changed) | Image |
+|---|---|---|---|---|---|
+| 1264 x 712 | 1.8 ms | 25 ms | 0.8 ms | 22 ms | 77 KB |
+| 1904 x 1072 | 1.5 ms | 23 ms | 2.0 ms | 41 ms | 128 KB |
+| 2109 x 1430 | 1.5 ms | 36 ms | 2.6 ms | 59 ms | 178 KB |
+
+The recorder watching one window of 1920 x 1080, 4 s each, percent of one core (20 threads here):
+
+| Interval | Changing all the time: saved per second | Processor | Storage | Still: processor |
+|---|---|---|---|---|
+| 10 ms | 22.8 | 128 % | 11.6 GB/h | 38 % |
+| 50 ms | 16.0 | 91 % | 8.2 GB/h | 18 % |
+| 100 ms | 9.1 | 52 % | 4.6 GB/h | not measured |
+| 250 ms | 4.1 | 24 % | 2.1 GB/h | 4.2 % |
+| 1 s | 0.9 | 3.9 % | 0.5 GB/h | 1.8 % |
+
+Drawing and encoding are the limit: below about 40 ms nothing is gained. Open risk: at short intervals a busy window reaches the storage limit
+(20 GB by default) within hours, and the oldest screenshots that are not kept are then deleted. The Windows page says so.

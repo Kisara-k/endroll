@@ -51,7 +51,7 @@ export function watchWindow(rules: WatchRule[], w: Pick<WindowInfo, "app" | "tit
   if (watchingRule(rules, w)) return rules;
   const off = rules.find((r) => coversWindow(r, w));
   if (off) return rules.map((r) => (r === off ? { ...r, on: true } : r));
-  return [...rules, { app: w.app.toLowerCase(), title: "", on: true, size: null }];
+  return [...rules, { app: w.app.toLowerCase(), title: "", on: true, size: null, interval_ms: null }];
 }
 
 /** Change the rule with this key. Null when another rule already has the new program and title. */
@@ -65,6 +65,20 @@ export function changeRule(rules: WatchRule[], key: string, patch: Partial<Watch
 }
 
 export const removeRule = (rules: WatchRule[], key: string) => rules.filter((r) => ruleKey(r) !== key);
+
+/** Times between two looks on offer, in milliseconds. */
+export const INTERVALS = [10, 50, 100, 250, 500, 1000, 2000, 5000, 10_000, 30_000, 60_000];
+
+export function intervalText(ms: number): string {
+  if (ms >= 60_000 && ms % 60_000 === 0) return `${ms / 60_000} min`;
+  return ms >= 1000 ? `${ms / 1000} s` : `${ms} ms`;
+}
+
+/** The shortest time at which a rule that is on is looked at; null when none is on. */
+export function shortestInterval(settings: Pick<Settings, "watched_windows" | "watch_interval_ms">): number | null {
+  const all = settings.watched_windows.filter((r) => r.on).map((r) => r.interval_ms ?? settings.watch_interval_ms);
+  return all.length > 0 ? Math.min(...all) : null;
+}
 
 /** The preset with exactly this size, as its place in the list; empty when there is none. */
 export function presetValue(sizes: WindowSize[], size: Size | null): string {
@@ -128,5 +142,5 @@ export function windowChoices(shots: Shot[], app: string): WindowChoice[] {
  * from the settings as they are now.
  */
 export function keepWindowSettings(draft: Settings, now: Settings): Settings {
-  return { ...draft, watched_windows: now.watched_windows, watch_interval_s: now.watch_interval_s, window_sizes: now.window_sizes };
+  return { ...draft, watched_windows: now.watched_windows, watch_interval_ms: now.watch_interval_ms, window_sizes: now.window_sizes };
 }

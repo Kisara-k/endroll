@@ -4,8 +4,8 @@ import { useState } from "react";
 import type { Settings, WatchRule, WindowInfo } from "../api";
 import { Select } from "../theme-kit/ui/Combobox";
 import { IconButton, Switch } from "../ui";
-import { CommitNumber, CommitText } from "./fields";
-import { changeRule, presetLabel, presetValue, removeRule, ruleKey, sizeText } from "./logic";
+import { CommitText, IntervalField } from "./fields";
+import { changeRule, presetLabel, presetValue, removeRule, ruleKey, shortestInterval, sizeText } from "./logic";
 
 interface Props {
   settings: Settings;
@@ -13,9 +13,14 @@ interface Props {
   onChange: (change: (now: Settings) => Partial<Settings>) => void;
 }
 
+// Measured at 1920 x 1080, docs/plans/archive/m11-window-capture.md.
+const COST_NOTE =
+  "Looking more than once a second is for short recordings. A window that keeps changing then fills 2 to 12 GB an hour at Full HD, and the storage limit deletes your oldest screenshots sooner. Drawing a window takes about 25 ms, so it is saved about 20 times a second at most.";
+
 export function WatchedPanel({ settings, windows, onChange }: Props) {
   const rules = settings.watched_windows;
   const [problem, setProblem] = useState("");
+  const shortest = shortestInterval(settings);
 
   const change = (rule: WatchRule, patch: Partial<WatchRule>) => {
     const key = ruleKey(rule);
@@ -31,17 +36,14 @@ export function WatchedPanel({ settings, windows, onChange }: Props) {
           Watched windows
           {rules.length > 0 && <span className="count">{rules.length}</span>}
         </h3>
-        <label className="watch-interval">
+        <div className="watch-interval">
           <span>Look every</span>
-          <CommitNumber
-            label="Seconds between two looks at a watched window"
-            value={settings.watch_interval_s}
-            unit="s"
-            min={1}
-            max={3600}
-            onCommit={(v) => onChange(() => ({ watch_interval_s: v }))}
+          <IntervalField
+            label="Time between two looks at a watched window"
+            value={settings.watch_interval_ms}
+            onCommit={(ms) => ms !== null && onChange(() => ({ watch_interval_ms: ms }))}
           />
-        </label>
+        </div>
       </div>
       {rules.length === 0 ? (
         <p className="panel-empty">
@@ -89,12 +91,22 @@ export function WatchedPanel({ settings, windows, onChange }: Props) {
                       }}
                     />
                   </div>
+                  <div className="field">
+                    <span>Look every</span>
+                    <IntervalField
+                      label={`Time between two looks at ${name}`}
+                      value={rule.interval_ms}
+                      fallback={settings.watch_interval_ms}
+                      onCommit={(interval_ms) => change(rule, { interval_ms })}
+                    />
+                  </div>
                 </div>
               </li>
             );
           })}
         </ul>
       )}
+      {shortest !== null && shortest < 1000 && <p className="window-note">{COST_NOTE}</p>}
       {problem && (
         <p className="window-note is-bad" role="alert">
           {problem}

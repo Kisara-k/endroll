@@ -19,8 +19,8 @@ criteria wait for a real day of use and for Franziska herself.
 ## State (window screenshots, 2026-12-30)
 M11 is built ([plan and outcome](plans/archive/m11-window-capture.md)). `scripts/window-check.mjs` covers it on the release
 build, through the viewer too. Run the checks in `scripts/` that count recorder processes (countdown, lifecycle) one at a time.
-- [open] AC53 with two scales (T20). [not run] `scripts/tracking-check.ps1`, which takes the keyboard; the program name of Store
-  applications in the time record changed with M11 and was not watched on a real one.
+- [open] AC53 with two scales (T20). The program name of Store applications in the time record changed with M11 and was not
+  watched on a real one. `scripts/tracking-check.ps1` passed; the owner allows it when needed (it takes the keyboard).
 
 ## State (focus suite, 2026-12-27)
 M6 to M10 are built. [PLAN.md](PLAN.md) lists what waits for a person (T15 to T19).

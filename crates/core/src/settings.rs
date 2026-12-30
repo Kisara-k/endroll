@@ -82,6 +82,8 @@ pub struct WatchRule {
     pub on: bool,
     /// Given once to a window of this rule when it is first seen.
     pub size: Option<Size>,
+    /// Time between two looks at a window of this rule; none is `Settings::watch_interval_ms`.
+    pub interval_ms: Option<u32>,
 }
 
 impl Default for WatchRule {
@@ -91,6 +93,7 @@ impl Default for WatchRule {
             title: String::new(),
             on: true,
             size: None,
+            interval_ms: None,
         }
     }
 }
@@ -101,6 +104,14 @@ impl WatchRule {
             && self.app == app.to_lowercase()
             && title.to_lowercase().contains(&self.title.to_lowercase())
     }
+}
+
+/// Shorter is of no use: a window takes longer than this to draw itself.
+pub const WATCH_INTERVAL_MIN_MS: u32 = 10;
+pub const WATCH_INTERVAL_MAX_MS: u32 = 3_600_000;
+
+fn watch_interval(ms: u32) -> u32 {
+    ms.clamp(WATCH_INTERVAL_MIN_MS, WATCH_INTERVAL_MAX_MS)
 }
 
 /// Only the person at the viewer's window changes these, also by undo: what is recorded about
@@ -163,7 +174,7 @@ pub struct Settings {
     pub window_method: WindowMethod,
     pub watched_windows: Vec<WatchRule>,
     /// How often each watched window is looked at.
-    pub watch_interval_s: u32,
+    pub watch_interval_ms: u32,
     /// What the viewer offers as window sizes.
     pub window_sizes: Vec<WindowSize>,
     /// WebP quality, 1 to 100.
@@ -256,7 +267,7 @@ impl Default for Settings {
             capture_scope: CaptureScope::ActiveWindow,
             window_method: WindowMethod::Window,
             watched_windows: Vec::new(),
-            watch_interval_s: 5,
+            watch_interval_ms: 5_000,
             window_sizes: [
                 ("Full HD", 1920, 1080),
                 ("HD", 1280, 720),
@@ -312,8 +323,9 @@ impl Settings {
             self.periodic_interval_s = self.periodic_interval_s.clamp(5, 3_600);
         }
         self.quality = self.quality.clamp(1, 100);
-        self.watch_interval_s = self.watch_interval_s.clamp(1, 3_600);
+        self.watch_interval_ms = watch_interval(self.watch_interval_ms);
         for rule in &mut self.watched_windows {
+            rule.interval_ms = rule.interval_ms.map(watch_interval);
             rule.app = rule.app.trim().to_lowercase();
             rule.title = rule.title.trim().to_string();
             rule.size = rule.size.map(Size::clamped);
@@ -411,12 +423,14 @@ mod tests {
 
     #[test]
     fn watched_windows_and_sizes_are_cleaned_and_matched() {
-        let json = r#"{"watch_interval_s": 0, "window_sizes": [{"name": " A ", "width": 5, "height": 99999}],
-            "watched_windows": [{"app": " Code.exe ", "title": "Endroll"}, {"app": "code.exe", "title": "endroll"},
+        let json = r#"{"watch_interval_ms": 0, "window_sizes": [{"name": " A ", "width": 5, "height": 99999}],
+            "watched_windows": [{"app": " Code.exe ", "title": "Endroll", "interval_ms": 1}, {"app": "code.exe", "title": "endroll"},
             {"app": "", "title": "x"}, {"app": "b.exe", "on": false, "size": {"width": 1920, "height": 1080}}]}"#;
         let s: Settings = serde_json::from_str(json).unwrap();
         let s = s.normalized();
-        assert_eq!(s.watch_interval_s, 1);
+        assert_eq!(s.watch_interval_ms, 10);
+        assert_eq!(s.watched_windows[0].interval_ms, Some(10));
+        assert_eq!(s.watched_windows[1].interval_ms, None);
         assert_eq!(
             (s.window_sizes[0].name.as_str(), s.window_sizes[0].size),
             (
