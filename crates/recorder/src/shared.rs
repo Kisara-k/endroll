@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, RwLock};
 
 use end_core::browser::SitePolicy;
 use end_core::focus::FocusStatus;
-use end_core::ipc::{Away, CountdownAction, CountdownView, Counters, Status};
+use end_core::ipc::{Away, CaptureTarget, CountdownAction, CountdownView, Counters, Status};
 use end_core::{Event, Settings};
 use end_time::TimeDb;
 
@@ -27,6 +27,8 @@ pub enum Msg {
     Deactivated,
     /// Settings changed.
     Reload,
+    /// One screenshot now, also while screenshots are off.
+    Capture(CaptureTarget),
     Shutdown,
 }
 

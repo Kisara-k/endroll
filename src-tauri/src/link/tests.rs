@@ -101,6 +101,8 @@ impl Fixture {
                 height: 10,
                 bytes: 5,
                 thumb: b"t",
+                source: end_core::storage::Source::Monitor,
+                window: 0,
             })
             .unwrap()
     }

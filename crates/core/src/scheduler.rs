@@ -46,6 +46,10 @@ pub enum Trigger {
     Periodic,
     /// Recording continued after pause, lock or sleep.
     Resume,
+    /// Asked for by the user (tray, viewer).
+    Manual,
+    /// A watched window changed.
+    Watch,
 }
 
 impl Trigger {
@@ -63,6 +67,8 @@ impl Trigger {
             Trigger::Window => "window",
             Trigger::Periodic => "periodic",
             Trigger::Resume => "resume",
+            Trigger::Manual => "manual",
+            Trigger::Watch => "watch",
         }
     }
 

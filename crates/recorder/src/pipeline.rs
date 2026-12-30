@@ -323,6 +323,7 @@ pub fn capture_loop<S: Screen>(
                 settings = shared.settings();
                 sched.set_config(SchedConfig::from(&settings));
             }
+            Some(Msg::Capture(_)) => {}
             Some(Msg::Shutdown) => return,
             None => {}
         }
@@ -454,6 +455,8 @@ impl Storer {
             height: f.height,
             bytes: image.len() as u64,
             thumb: &thumb,
+            source: end_core::storage::Source::Monitor,
+            window: 0,
         });
         if let Err(e) = inserted {
             // No entry, so no file either.

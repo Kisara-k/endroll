@@ -97,6 +97,7 @@ impl Engine {
                 return Err(OLD_RECORDER.to_string());
             }
             Ok(Response::Error { message }) => return Err(message),
+            Ok(_) => return Err("The recorder gave an unexpected answer.".into()),
             Err(e) if ipc::is_not_running(&e) => return Err(NOT_RUNNING.to_string()),
             Err(e) => return Err(format!("The recorder did not answer: {e}")),
         };

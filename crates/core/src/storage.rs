@@ -46,6 +46,27 @@ impl From<rusqlite::Error> for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// What a picture shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// One or all monitors.
+    Monitor,
+    /// A window, drawn by itself.
+    Window,
+    /// A window, cut out of the screen.
+    Screen,
+}
+
+impl Source {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Source::Monitor => "monitor",
+            Source::Window => "window",
+            Source::Screen => "screen",
+        }
+    }
+}
+
 /// A screenshot about to be stored. The image files must already exist.
 #[derive(Debug, Clone)]
 pub struct NewShot<'a> {
@@ -65,6 +86,10 @@ pub struct NewShot<'a> {
     pub bytes: u64,
     /// Encoded thumbnail, stored in the database so an entry is one file plus one transaction.
     pub thumb: &'a [u8],
+    pub source: Source,
+    /// Handle of the window shown, 0 for monitors. Windows uses a handle again after a while, so
+    /// it tells windows apart only among screenshots taken close together.
+    pub window: i64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -79,6 +104,11 @@ pub struct Shot {
     pub width: u32,
     pub height: u32,
     pub bytes: u64,
+    /// See [`Source`].
+    pub source: String,
+    pub window: i64,
+    /// Never removed by the age and size limits.
+    pub kept: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -194,6 +224,7 @@ impl Archive {
                 end_ts INTEGER NOT NULL
             );",
         )?;
+        add_columns(&conn)?;
         Ok(Self {
             conn,
             root: root.to_path_buf(),
@@ -212,8 +243,8 @@ impl Archive {
     pub fn insert(&self, s: &NewShot) -> Result<i64> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
-            "INSERT INTO screenshots (ts, day, trigger, app, app_name, title, path, width, height, bytes)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            "INSERT INTO screenshots (ts, day, trigger, app, app_name, title, path, width, height, bytes, source, window)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 s.ts,
                 day_of(s.ts),
@@ -224,7 +255,9 @@ impl Archive {
                 s.path,
                 s.width,
                 s.height,
-                s.bytes as i64
+                s.bytes as i64,
+                s.source.as_str(),
+                s.window
             ],
         )?;
         let id = tx.last_insert_rowid();
@@ -300,7 +333,7 @@ impl Archive {
     /// All screenshots of one local day in time order.
     pub fn shots_for_day(&self, day: u32) -> Result<Vec<Shot>> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT id, ts, trigger, app, app_name, title, path, width, height, bytes
+            "SELECT id, ts, trigger, app, app_name, title, path, width, height, bytes, source, window, kept
              FROM screenshots WHERE day = ?1 ORDER BY ts, id",
         )?;
         let rows = stmt.query_map(params![day], row_to_shot)?;
@@ -311,7 +344,7 @@ impl Archive {
         Ok(self
             .conn
             .query_row(
-                "SELECT id, ts, trigger, app, app_name, title, path, width, height, bytes
+                "SELECT id, ts, trigger, app, app_name, title, path, width, height, bytes, source, window, kept
                  FROM screenshots WHERE id = ?1",
                 params![id],
                 row_to_shot,
@@ -362,6 +395,20 @@ impl Archive {
         }
     }
 
+    /// Keep these out of the age and size limits, or no longer. Returns how many exist.
+    pub fn set_kept(&self, ids: &[i64], kept: bool) -> Result<u64> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut n = 0;
+        for id in ids {
+            n += tx.execute(
+                "UPDATE screenshots SET kept = ?2 WHERE id = ?1",
+                params![id, kept],
+            )? as u64;
+        }
+        tx.commit()?;
+        Ok(n)
+    }
+
     /// Remove the entry when its image file no longer exists. Returns true when removed.
     pub fn remove_if_missing(&self, id: i64) -> Result<bool> {
         match self.get(id)? {
@@ -370,21 +417,23 @@ impl Archive {
         }
     }
 
-    /// Apply the age and size limits, oldest entries first. Returns how many were removed.
+    /// Apply the age and size limits, oldest entries first. Kept entries stay and do not count
+    /// towards the size. Returns how many were removed.
     pub fn apply_retention(&self, now: i64, retention_days: u32, max_bytes: u64) -> Result<u64> {
         let mut removed = 0u64;
         if retention_days > 0 {
             let cutoff = now - retention_days as i64 * 86_400_000;
-            removed += self.delete_where("ts < ?1", cutoff, u64::MAX)?;
+            removed += self.delete_where("kept = 0 AND ts < ?1", cutoff, u64::MAX)?;
         }
         if max_bytes > 0 {
             let total: i64 = self.conn.query_row(
-                "SELECT COALESCE(SUM(bytes), 0) FROM screenshots",
+                "SELECT COALESCE(SUM(bytes), 0) FROM screenshots WHERE kept = 0",
                 [],
                 |r| r.get(0),
             )?;
             if total as u64 > max_bytes {
-                removed += self.delete_where("?1 = ?1", 0, total as u64 - max_bytes)?;
+                removed +=
+                    self.delete_where("kept = 0 AND ?1 = ?1", 0, total as u64 - max_bytes)?;
             }
         }
         Ok(removed)
@@ -461,7 +510,38 @@ fn row_to_shot(r: &rusqlite::Row) -> rusqlite::Result<Shot> {
         width: r.get(7)?,
         height: r.get(8)?,
         bytes: r.get::<_, i64>(9)? as u64,
+        source: r.get(10)?,
+        window: r.get(11)?,
+        kept: r.get(12)?,
     })
+}
+
+/// Columns added after the first version. Recorder and viewer may both get here first.
+fn add_columns(conn: &Connection) -> Result<()> {
+    let missing = || -> Result<bool> {
+        let n: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('screenshots') WHERE name = 'kept'",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(n == 0)
+    };
+    if missing()? {
+        conn.execute_batch("BEGIN IMMEDIATE")?;
+        let added = missing().and_then(|still| {
+            if still {
+                conn.execute_batch(
+                    "ALTER TABLE screenshots ADD COLUMN source TEXT NOT NULL DEFAULT 'monitor';
+                     ALTER TABLE screenshots ADD COLUMN window INTEGER NOT NULL DEFAULT 0;
+                     ALTER TABLE screenshots ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;",
+                )?;
+            }
+            Ok(())
+        });
+        conn.execute_batch(if added.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
+        added?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -486,6 +566,8 @@ mod tests {
             height: 1600,
             bytes,
             thumb: &[7, 7, 7],
+            source: Source::Window,
+            window: 42,
         })
         .unwrap()
     }
@@ -573,6 +655,46 @@ mod tests {
         assert!(!a.remove_if_missing(kept).unwrap());
         assert!(a.remove_if_missing(lost).unwrap());
         assert_eq!(a.shots_for_day(day_of(T0)).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn kept_entries_survive_both_limits_and_do_not_count_towards_the_size() {
+        let (_dir, a) = open();
+        let old = add(&a, T0 - 9 * DAY, "a.exe", 500);
+        let big = add(&a, T0 - 2 * DAY, "a.exe", 900);
+        let free = add(&a, T0 - DAY, "a.exe", 100);
+        assert_eq!(a.set_kept(&[old, big, 999], true).unwrap(), 2);
+        assert_eq!(a.apply_retention(T0, 7, 150).unwrap(), 0);
+        assert!(a.get(old).unwrap().unwrap().kept);
+        assert_eq!(a.apply_retention(T0, 7, 50).unwrap(), 1);
+        assert!(a.get(free).unwrap().is_none());
+        a.set_kept(&[old], false).unwrap();
+        assert_eq!(a.apply_retention(T0, 7, 0).unwrap(), 1);
+        assert!(a.get(big).unwrap().is_some());
+    }
+
+    #[test]
+    fn an_archive_of_the_first_version_gets_the_new_columns() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = Connection::open(dir.path().join(DB_FILE)).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE screenshots (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL,
+                day INTEGER NOT NULL, trigger TEXT NOT NULL, app TEXT NOT NULL,
+                app_name TEXT NOT NULL, title TEXT NOT NULL, path TEXT NOT NULL UNIQUE,
+                width INTEGER NOT NULL, height INTEGER NOT NULL, bytes INTEGER NOT NULL);
+             INSERT INTO screenshots VALUES (1, 5, 20260615, 'click', 'a.exe', 'A', 'T', 'p', 1, 1, 1);",
+        )
+        .unwrap();
+        drop(conn);
+        // Both programs open it; the second finds the columns there.
+        for _ in 0..2 {
+            let a = Archive::open(dir.path()).unwrap();
+            let shot = a.get(1).unwrap().unwrap();
+            assert_eq!(
+                (shot.source.as_str(), shot.window, shot.kept),
+                ("monitor", 0, false)
+            );
+        }
     }
 
     #[test]

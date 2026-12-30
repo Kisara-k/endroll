@@ -47,7 +47,7 @@ fn wide(s: &str) -> Vec<u16> {
 fn capture_rect(scope: CaptureScope, hwnd: HWND) -> RECT {
     // SAFETY: plain Win32 queries with valid out-pointers.
     unsafe {
-        if scope == CaptureScope::ActiveMonitor {
+        if scope != CaptureScope::AllMonitors {
             let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY);
             let mut info: MONITORINFO = std::mem::zeroed();
             info.cbSize = size_of::<MONITORINFO>() as u32;

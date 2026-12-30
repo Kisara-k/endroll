@@ -51,6 +51,9 @@ function makeDay(offset: number, count: number): Shot[] {
       width: portrait ? 2160 : 2560,
       height: portrait ? 3840 : 1600,
       bytes: 180_000 + (i % 13) * 9000,
+      source: portrait ? "monitor" : "window",
+      window: portrait ? 0 : 1 + (Math.floor(i / 9) % APPS.length),
+      kept: false,
     });
   }
   return shots;
@@ -79,7 +82,16 @@ let settings: Settings = {
   scroll_settle_ms: 400,
   max_coalesce_ms: 1000,
   periodic_interval_s: 60,
-  capture_scope: "active_monitor",
+  capture_scope: "active_window",
+  window_method: "window",
+  watched_windows: [],
+  watch_interval_s: 5,
+  window_sizes: [
+    { name: "Full HD", width: 1920, height: 1080 },
+    { name: "HD", width: 1280, height: 720 },
+    { name: "QHD", width: 2560, height: 1440 },
+    { name: "Vertical", width: 1080, height: 1920 },
+  ],
   quality: 80,
   sharp_text: false,
   retention_days: 0,

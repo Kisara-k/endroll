@@ -88,6 +88,55 @@ pub enum Request {
         by: Option<String>,
         change: FocusAction,
     },
+    /// The open windows; answered with [`Response::Windows`].
+    Windows,
+    /// Give a window's picture this size; answered with [`Response::Sized`].
+    SizeWindow {
+        hwnd: i64,
+        width: u32,
+        height: u32,
+    },
+    /// Put a window back to where it was before its first `SizeWindow`.
+    RestoreWindow {
+        hwnd: i64,
+    },
+    /// Take one screenshot now, also while screenshots are off.
+    Capture {
+        #[serde(flatten)]
+        target: CaptureTarget,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(tag = "target", rename_all = "snake_case")]
+pub enum CaptureTarget {
+    /// The monitor with the foreground window.
+    Monitor,
+    AllMonitors,
+    Window {
+        hwnd: i64,
+    },
+}
+
+/// An open window as the taskbar shows it. For the user's own window list: never given to agents.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct WindowInfo {
+    pub hwnd: i64,
+    pub app: String,
+    pub app_name: String,
+    pub title: String,
+    /// Of the visible frame, in pixels: the size of its picture. While minimized, the size it comes back to.
+    pub width: u32,
+    pub height: u32,
+    pub minimized: bool,
+    /// Runs as administrator: its size cannot be changed.
+    pub elevated: bool,
+    /// Never captured.
+    pub excluded: bool,
+    /// A rule that is on watches it.
+    pub watched: bool,
+    /// `RestoreWindow` has something to put back.
+    pub restorable: bool,
 }
 
 /// Activity counters since the recorder started. Counts only; no content.
@@ -201,8 +250,20 @@ pub struct Status {
 // One short-lived value per request: boxing the status would only add an allocation.
 #[allow(clippy::large_enum_variant)]
 pub enum Response {
-    Ok { status: Status },
-    Error { message: String },
+    Ok {
+        status: Status,
+    },
+    Windows {
+        windows: Vec<WindowInfo>,
+    },
+    /// The size the window has now, which may differ from the one asked for.
+    Sized {
+        width: u32,
+        height: u32,
+    },
+    Error {
+        message: String,
+    },
 }
 
 const ERROR_PIPE_BUSY: i32 = 231;

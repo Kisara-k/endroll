@@ -16,7 +16,7 @@ pub struct ArchiveInfo {
 
 impl Engine {
     /// Run `f` on the archive of the current settings, opening it when needed.
-    fn with_archive<T>(
+    pub(super) fn with_archive<T>(
         &self,
         f: impl FnOnce(&Archive) -> end_core::storage::Result<T>,
     ) -> Result<T> {

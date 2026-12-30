@@ -17,6 +17,12 @@ export interface Shot {
   width: number;
   height: number;
   bytes: number;
+  /** What it shows: monitors, a window drawn by itself, or a window cut out of the screen. */
+  source: "monitor" | "window" | "screen";
+  /** Tells the windows of one application apart; 0 for monitors. */
+  window: number;
+  /** Never removed by the age and size limits. */
+  kept: boolean;
 }
 
 export interface DaySummary {
@@ -38,7 +44,54 @@ export interface Stats {
 }
 
 export type KeyboardMode = "typing_pause" | "every_key" | "action_keys";
-export type CaptureScope = "active_monitor" | "all_monitors";
+export type CaptureScope = "active_window" | "active_monitor" | "all_monitors";
+/** `window`: the window draws itself; `screen`: cut out of the screen; `both`: both are stored. */
+export type WindowMethod = "window" | "screen" | "both";
+
+/** Of a picture, in pixels. */
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export interface WindowSize extends Size {
+  name: string;
+}
+
+/** Windows that get screenshots of their own whenever they change. */
+export interface WatchRule {
+  /** Executable name, lower case. */
+  app: string;
+  /** Only windows whose title contains this; empty means all. */
+  title: string;
+  on: boolean;
+  /** Given once to a window of this rule when it is first seen. */
+  size: Size | null;
+}
+
+export interface WindowInfo extends Size {
+  hwnd: number;
+  app: string;
+  app_name: string;
+  title: string;
+  minimized: boolean;
+  /** Runs as administrator: its size cannot be changed. */
+  elevated: boolean;
+  /** Never captured. */
+  excluded: boolean;
+  /** A rule that is on watches it. */
+  watched: boolean;
+  /** It can go back to its size and place from before. */
+  restorable: boolean;
+}
+
+export type CaptureTarget = { target: "monitor" } | { target: "all_monitors" } | { target: "window"; hwnd: number };
+
+export interface Exported {
+  files: number;
+  missing: number;
+  folder: string;
+}
 
 export interface Settings {
   archive_dir: string;
@@ -53,6 +106,10 @@ export interface Settings {
   max_coalesce_ms: number;
   periodic_interval_s: number;
   capture_scope: CaptureScope;
+  window_method: WindowMethod;
+  watched_windows: WatchRule[];
+  watch_interval_s: number;
+  window_sizes: WindowSize[];
   quality: number;
   sharp_text: boolean;
   retention_days: number;
@@ -206,11 +263,19 @@ export const api = {
   setAutostart: (enabled: boolean) => call<void>("set_autostart", { enabled }),
   agentStatus: () => call<AgentStatus>("agent_status"),
   setAgentAccess: (allowed: boolean) => call<void>("agent_access_set", { allowed }),
+  windows: () => call<WindowInfo[]>("windows_list"),
+  /** Resolves to the size the window really has now. */
+  sizeWindow: (hwnd: number, size: Size) => call<Size>("window_size", { hwnd, width: size.width, height: size.height }),
+  restoreWindow: (hwnd: number) => call<Size>("window_restore", { hwnd }),
+  captureNow: (target: CaptureTarget) => call<void>("capture_now", { target }),
+  keepShots: (ids: number[], kept: boolean) => call<number>("shots_keep", { ids, kept }),
+  exportShots: (ids: number[], folder: string, format: "png" | "webp") =>
+    call<Exported>("shots_export", { ids, folder, format }),
   openArchiveFolder: () => call<void>("open_archive_folder"),
-  pickFolder: async (): Promise<string | null> => {
+  pickFolder: async (title = "Choose the archive folder"): Promise<string | null> => {
     if (!inTauri) return null;
     const { open } = await import("@tauri-apps/plugin-dialog");
-    const picked = await open({ directory: true, title: "Choose the archive folder" });
+    const picked = await open({ directory: true, title });
     return typeof picked === "string" ? picked : null;
   },
 };

@@ -13,7 +13,9 @@ pub mod storage;
 
 pub use end_countdown as countdown;
 pub use scheduler::{Event, Scheduler, Trigger};
-pub use settings::{CaptureScope, KeyboardMode, Settings};
+pub use settings::{
+    CaptureScope, KeyboardMode, Settings, Size, WatchRule, WindowMethod, WindowSize,
+};
 pub use storage::{Archive, DaySummary, NewShot, Shot, Stats};
 
 /// Local wall-clock time for log lines.

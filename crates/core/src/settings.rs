@@ -24,11 +24,83 @@ pub enum KeyboardMode {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureScope {
-    /// The monitor that shows the foreground window.
+    /// The foreground window alone, taken as [`WindowMethod`] says.
     #[default]
+    ActiveWindow,
+    /// The monitor that shows the foreground window.
     ActiveMonitor,
     /// The whole virtual desktop.
     AllMonitors,
+}
+
+/// How the picture of a window is made.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowMethod {
+    /// The window draws itself, with its menus and dialogs laid over it: whatever covers it is not in the
+    /// picture. Cut out of the screen when the program draws nothing and the window is in front.
+    #[default]
+    Window,
+    /// Cut out of the screen, with whatever lies over the window.
+    Screen,
+    /// Both pictures are stored.
+    Both,
+}
+
+/// A size of a picture in pixels.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Size {
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Size {
+    fn clamped(self) -> Self {
+        Self {
+            width: self.width.clamp(200, 16_000),
+            height: self.height.clamp(150, 16_000),
+        }
+    }
+}
+
+/// A window size the user can give a window with one click.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct WindowSize {
+    pub name: String,
+    #[serde(flatten)]
+    pub size: Size,
+}
+
+/// Windows that get screenshots of their own whenever they change, also without focus.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct WatchRule {
+    /// Executable name in lower case.
+    pub app: String,
+    /// Only windows whose title contains this, upper and lower case alike; empty means all.
+    pub title: String,
+    pub on: bool,
+    /// Given once to a window of this rule when it is first seen.
+    pub size: Option<Size>,
+}
+
+impl Default for WatchRule {
+    fn default() -> Self {
+        Self {
+            app: String::new(),
+            title: String::new(),
+            on: true,
+            size: None,
+        }
+    }
+}
+
+impl WatchRule {
+    pub fn matches(&self, app: &str, title: &str) -> bool {
+        self.on
+            && self.app == app.to_lowercase()
+            && title.to_lowercase().contains(&self.title.to_lowercase())
+    }
 }
 
 /// Only the person at the viewer's window changes these, also by undo: what is recorded about
@@ -87,6 +159,12 @@ pub struct Settings {
     /// Capture without input every this many seconds while the user is present; 0 disables.
     pub periodic_interval_s: u32,
     pub capture_scope: CaptureScope,
+    pub window_method: WindowMethod,
+    pub watched_windows: Vec<WatchRule>,
+    /// How often each watched window is looked at.
+    pub watch_interval_s: u32,
+    /// What the viewer offers as window sizes.
+    pub window_sizes: Vec<WindowSize>,
     /// WebP quality, 1 to 100.
     pub quality: u8,
     /// Sharper edges on coloured text at roughly three times the encoding time.
@@ -174,7 +252,21 @@ impl Default for Settings {
             scroll_settle_ms: 400,
             max_coalesce_ms: 1000,
             periodic_interval_s: 60,
-            capture_scope: CaptureScope::ActiveMonitor,
+            capture_scope: CaptureScope::ActiveWindow,
+            window_method: WindowMethod::Window,
+            watched_windows: Vec::new(),
+            watch_interval_s: 5,
+            window_sizes: [
+                ("Full HD", 1920, 1080),
+                ("HD", 1280, 720),
+                ("QHD", 2560, 1440),
+                ("Vertical", 1080, 1920),
+            ]
+            .map(|(name, width, height)| WindowSize {
+                name: name.into(),
+                size: Size { width, height },
+            })
+            .into(),
             quality: 80,
             sharp_text: false,
             retention_days: 0,
@@ -219,6 +311,20 @@ impl Settings {
             self.periodic_interval_s = self.periodic_interval_s.clamp(5, 3_600);
         }
         self.quality = self.quality.clamp(1, 100);
+        self.watch_interval_s = self.watch_interval_s.clamp(1, 3_600);
+        for rule in &mut self.watched_windows {
+            rule.app = rule.app.trim().to_lowercase();
+            rule.title = rule.title.trim().to_string();
+            rule.size = rule.size.map(Size::clamped);
+        }
+        self.watched_windows.retain(|r| !r.app.is_empty());
+        let mut seen = std::collections::HashSet::new();
+        self.watched_windows
+            .retain(|r| seen.insert((r.app.clone(), r.title.to_lowercase())));
+        for size in &mut self.window_sizes {
+            size.name = size.name.trim().chars().take(40).collect();
+            size.size = size.size.clamped();
+        }
         self.retention_days = self.retention_days.min(36_500);
         self.idle_after_s = self.idle_after_s.clamp(30, 3_600);
         self.activity_retention_days = self.activity_retention_days.min(36_500);
@@ -284,6 +390,11 @@ impl Settings {
         self.ai_window_titles == Some(true)
     }
 
+    /// The first rule that watches this window.
+    pub fn watch_rule(&self, app: &str, title: &str) -> Option<&WatchRule> {
+        self.watched_windows.iter().find(|r| r.matches(app, title))
+    }
+
     pub fn is_excluded(&self, exe: &str) -> bool {
         !self.excluded_apps.is_empty()
             && self
@@ -296,6 +407,32 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn watched_windows_and_sizes_are_cleaned_and_matched() {
+        let json = r#"{"watch_interval_s": 0, "window_sizes": [{"name": " A ", "width": 5, "height": 99999}],
+            "watched_windows": [{"app": " Code.exe ", "title": "Endroll"}, {"app": "code.exe", "title": "endroll"},
+            {"app": "", "title": "x"}, {"app": "b.exe", "on": false, "size": {"width": 1920, "height": 1080}}]}"#;
+        let s: Settings = serde_json::from_str(json).unwrap();
+        let s = s.normalized();
+        assert_eq!(s.watch_interval_s, 1);
+        assert_eq!(
+            (s.window_sizes[0].name.as_str(), s.window_sizes[0].size),
+            (
+                "A",
+                Size {
+                    width: 200,
+                    height: 16_000
+                }
+            )
+        );
+        assert_eq!(s.watched_windows.len(), 2);
+        assert!(s.watch_rule("CODE.EXE", "main.rs - endroll").is_some());
+        assert!(s.watch_rule("code.exe", "other").is_none());
+        assert!(s.watch_rule("b.exe", "").is_none(), "off");
+        let again: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(again, s);
+    }
 
     #[test]
     fn defaults_are_already_normalized() {

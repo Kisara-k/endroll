@@ -15,6 +15,7 @@ pub mod pipeline;
 pub mod presence;
 pub mod prompt;
 pub mod shared;
+pub mod sizing;
 pub mod timer;
 pub mod touchpad;
 pub mod tracker;

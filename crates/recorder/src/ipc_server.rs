@@ -3,8 +3,8 @@
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-use end_core::ipc::{Request, Response};
-use end_core::{Settings, paths};
+use end_core::ipc::{CaptureTarget, Request, Response};
+use end_core::{Settings, Size, paths};
 use end_time::Actor;
 use end_time::history::Origin;
 use windows_sys::Win32::Foundation::{
@@ -19,7 +19,7 @@ use windows_sys::Win32::System::Pipes::{
 };
 
 use crate::log::log;
-use crate::shared::Shared;
+use crate::shared::{Msg, Shared};
 use crate::win::wide;
 
 /// Largest request line. A countdown name is cut to 40 characters later, so a longer one is
@@ -77,9 +77,49 @@ pub fn handle_with(
                 return Response::Error { message };
             }
         }
+        Request::Windows => {
+            return Response::Windows {
+                windows: crate::sizing::list(&shared.settings()),
+            };
+        }
+        Request::SizeWindow {
+            hwnd,
+            width,
+            height,
+        } => return sized(crate::sizing::apply(hwnd as isize, Size { width, height })),
+        Request::RestoreWindow { hwnd } => return sized(crate::sizing::restore(hwnd as isize)),
+        Request::Capture { target } => {
+            if let CaptureTarget::Window { hwnd } = target
+                && let Err(message) = capturable(hwnd, shared)
+            {
+                return Response::Error { message };
+            }
+            shared.send(Msg::Capture(target));
+        }
     }
     Response::Ok {
         status: shared.status(),
+    }
+}
+
+fn sized(result: Result<Size, String>) -> Response {
+    match result {
+        Ok(Size { width, height }) => Response::Sized { width, height },
+        Err(message) => Response::Error { message },
+    }
+}
+
+fn capturable(hwnd: i64, shared: &Shared) -> Result<(), String> {
+    let window = crate::sizing::list(&shared.settings())
+        .into_iter()
+        .find(|w| w.hwnd == hwnd)
+        .ok_or("That window is not open any more.")?;
+    if window.excluded {
+        Err("This application is never captured. Settings has the list.".into())
+    } else if window.minimized {
+        Err("A minimized window has no picture. Open it first.".into())
+    } else {
+        Ok(())
     }
 }
 
@@ -189,6 +229,7 @@ mod tests {
         match handle(request, shared) {
             Response::Ok { status } => status,
             Response::Error { message } => panic!("{message}"),
+            other => panic!("{other:?}"),
         }
     }
 

@@ -48,6 +48,7 @@ fn reply(result: io::Result<Response>) -> Result<Status> {
         Ok(Response::Ok { status }) => Ok(status),
         Ok(Response::Error { message }) if message == "unknown request" => Err(OLD_RECORDER.into()),
         Ok(Response::Error { message }) => Err(message),
+        Ok(_) => Err("The recorder gave an unexpected answer.".into()),
         Err(e) if ipc::is_not_running(&e) => Err(NOT_RUNNING.into()),
         Err(e) => Err(format!("The recorder did not answer: {e}")),
     }

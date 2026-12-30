@@ -26,6 +26,9 @@ function shot(id: number, hour: number, minute: number, app = "code.exe", title 
     width: 2560,
     height: 1600,
     bytes: 1,
+    source: "window",
+    window: 1,
+    kept: false,
   };
 }
 

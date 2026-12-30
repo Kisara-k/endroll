@@ -24,6 +24,7 @@ fn call(request: Request) -> Result<Status, String> {
     match ipc::send(request) {
         Ok(Response::Ok { status }) => Ok(status),
         Ok(Response::Error { message }) => Err(format!("the recorder answered: {message}")),
+        Ok(_) => Err("the recorder gave an unexpected answer".into()),
         Err(e) if ipc::is_not_running(&e) => Err("no recorder is running".into()),
         Err(e) => Err(format!("the pipe failed: {e}")),
     }

@@ -23,6 +23,7 @@ go in [plans/](plans/README.md); finished ones move to `plans/archive/`. Complet
 | M8 | Browser extension: websites in the time record and blocked | R70-R74, N12, AC43-AC45 | done (AC45 open) | [plans/archive/m8-browser.md](plans/archive/m8-browser.md) |
 | M9 | Videos and calls count as present; breaks and check-ins | S16, R75-R79, AC46, AC47 | done (AC46 has manual steps open) | [plans/archive/m9-presence-breaks.md](plans/archive/m9-presence-breaks.md) |
 | M10 | To-dos, time goals and limits, figures and day review | S17, S18, R80-R84, AC48-AC50 | done | [plans/archive/m10-todos-goals-review.md](plans/archive/m10-todos-goals-review.md) |
+| M11 | Screenshots of windows, watched windows, window sizes, footage | S19, R85-R89, N13, AC51-AC55 | active | [plans/m11-window-capture.md](plans/m11-window-capture.md) |
 
 Status: `planned`, `active`, `done`. Each milestone leaves the repository working and demonstrable.
 

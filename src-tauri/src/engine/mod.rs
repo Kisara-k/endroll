@@ -8,6 +8,7 @@ mod archive;
 mod browsers;
 mod countdowns;
 mod focus;
+pub mod footage;
 mod goals;
 mod guard;
 mod history;

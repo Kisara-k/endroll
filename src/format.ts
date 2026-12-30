@@ -87,6 +87,8 @@ const TRIGGER_LABELS: Record<string, string> = {
   window: "Window change",
   periodic: "Periodic",
   resume: "Recording resumed",
+  manual: "Taken by hand",
+  watch: "Watched window",
 };
 
 export const triggerLabel = (trigger: string) => TRIGGER_LABELS[trigger] ?? trigger;

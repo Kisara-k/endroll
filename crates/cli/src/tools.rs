@@ -235,6 +235,7 @@ impl Ctx {
         match ipc::send_to(&self.pipe, request) {
             Ok(ipc::Response::Ok { status }) => Recorder::Up(Box::new(status)),
             Ok(ipc::Response::Error { message }) => Recorder::Refused(message),
+            Ok(_) => Recorder::Failed("the recorder gave an unexpected answer".into()),
             Err(e) if ipc::is_not_running(&e) => Recorder::Down,
             Err(e) => Recorder::Failed(format!("the recorder could not be asked: {e}")),
         }

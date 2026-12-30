@@ -4,6 +4,7 @@
 pub mod archive;
 pub mod countdowns;
 pub mod focus;
+pub mod footage;
 pub mod history;
 pub mod link;
 pub mod models;

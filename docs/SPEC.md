@@ -130,6 +130,11 @@ going.
 The user notes to-dos in Endroll, ticks them off, and starts a timer or a session from one. An agent
 reads and changes the list and matches it with its own.
 
+### S19 (P1): Collect footage of windows
+The user makes a video about their work. They give the windows a standard size, watch two or three of them, turn
+screenshots on and work. Each window gets its own pictures, clean even when covered. Afterwards they pick
+the good ones, keep them and export them for the video editor.
+
 ### S18 (P2): Look back at a day
 The user opens a day and sees time per project, sessions with their goals, breaks and figures, and how
 they stand against goals such as "at least 3 hours on Hearthvale".
@@ -148,17 +153,17 @@ they stand against goals such as "at least 3 hours on Hearthvale".
 | R9 | P1 | Screenshots are stored at native display resolution as compressed files, with metadata: capture time, application and window title of the foreground window at capture, image location, trigger. | S1 |
 | R10 | P1 | An archive entry exists only for a completely written image; entries whose file is gone are not shown as valid. | S1, S2 |
 | R11 | P1 | Image processing never blocks input monitoring; buffering is bounded; a capture dropped because the pipeline is saturated is counted and visible, never recorded as stored. | S1 |
-| R12 | P2 | Screens identical to the previous stored capture are not stored again; screens that differ, even in a small region, are stored. | S1 |
+| R12 | P2 | Screens identical to the previous stored capture (of the same window, R85) are not stored again; screens that differ, even in a small region, are stored. | S1 |
 | R13 | P1 | The viewer browses screenshots by day and time, shows one at full resolution, steps between screenshots, filters by application and time of day, and shows application and window information. | S2 |
 | R14 | P2 | The viewer starts, pauses and resumes recording and shows the recorder state. | S3 |
-| R15 | P2 | Settings cover capture timing, keyboard strategy, quality, monitor scope, excluded applications, archive location, retention age and storage size limit, and for time tracking: on or off, the idle threshold, how long activity periods are kept, whether agents may read window titles, and whether Endroll's AI may read window titles (default off, R54); changes apply without restarting the recorder. Models are chosen on the Models page (R51). | S3 |
+| R15 | P2 | Settings cover capture timing, keyboard strategy, quality, what is captured (window or monitors, R85), watched windows and window sizes (R86, R87), excluded applications, archive location, retention age and storage size limit, and for time tracking: on or off, the idle threshold, how long activity periods are kept, whether agents may read window titles, and whether Endroll's AI may read window titles (default off, R54); changes apply without restarting the recorder. Models are chosen on the Models page (R51). | S3 |
 | R16 | P2 | The viewer shows screenshot count, recording duration and storage use. | S3 |
-| R17 | P2 | Retention removes the oldest entries beyond the age or size limit, images and metadata together. | S3 |
+| R17 | P2 | Retention removes the oldest entries beyond the age or size limit, images and metadata together, except kept ones (R88). | S3 |
 | R18 | P2 | Recording pauses itself while the session is locked or the machine sleeps and continues afterwards; display changes do not break capture. | S1 |
 | R19 | P3 | Optional periodic capture while the user is present but not giving input (default 60 s, can be turned off), stopping after 5 minutes without input. | S1 |
 | R20 | P1 | While time tracking is on and the user is present, the recorder records activity periods: which application and window title was in front, from when to when. A period ends when the window or its title changes (a title change inside one window is noticed at the next input), when the user goes idle (no input for the idle threshold, default 3 minutes; the period ends at the last input), on lock, sleep, pause and exit. Time away is never counted. | S4 |
 | R21 | P1 | While an excluded application is in front, its time is recorded as an unnamed "Excluded" period: neither its name nor its window title is stored. | S4 |
-| R22 | P1 | Screenshots are optional: off at every start of the recorder, turned on and off by the user in the tray menu or the viewer, and on only until then or until the recorder ends. Time tracking runs without them. Each can be switched on its own; Pause stops both, and Resume brings screenshots back only when that pause stopped them. R3 to R12 and R19 apply while screenshots are on. | S3, S4 |
+| R22 | P1 | Screenshots are optional: off at every start of the recorder, turned on and off by the user in the tray menu or the viewer, and on only until then or until the recorder ends. Time tracking runs without them. Each can be switched on its own; Pause stops both, and Resume brings screenshots back only when that pause stopped them. R3 to R12, R19 and R86 apply while screenshots are on; one screenshot can be taken by hand at any time (R89). | S3, S4 |
 | R23 | P1 | The time record (periods, entries, projects, rules, assignments) is kept apart from the screenshot archive: screenshot retention, deleting screenshots and changing the archive location never remove or hide it. Its format carries a version and is upgraded in place. The history of changes (R48) is a separate file beside it and is equally untouched by screenshot retention. | S4, S5 |
 | R24 | P1 | Projects can be created, renamed, given a color, archived and deleted; deleting a project keeps its entries without a project. | S5 |
 | R25 | P1 | Time entries have a start, an end (none while running), an optional project and description, an owner (the user, or a named agent for the agent's own work) and the name of who created them. A timer is a running entry: starting one stops the same owner's running entry; it keeps running with every window closed and across restarts. Entries can be added for a past period, edited and deleted. An entry never ends before it starts. | S5 |
@@ -229,6 +234,16 @@ things to get done in it; a **time goal** is an amount of time per day or week.
 | R83 | P2 | Figures for a day or range: longest stretch on one project, switches between applications per hour, sessions completed and ended early, planned against actual time, and focus time by hour of the day. They come from the counting functions (R45). No score, no streaks. | S18 | M10 |
 | R84 | P2 | Day review: one page for a day with time per project, sessions with goals and check-ins, breaks, the figures, time goals, missed planned sessions, open suggestions (R28) and unsorted activity (R47), each leading to where it is changed. It states facts and judges nothing. Agents read the same. | S18 | M10 |
 
+M11, screenshots of windows and footage. A **watched window** gets screenshots of its own whenever it changes.
+
+| Id | Priority | Requirement | Scenario | Milestone |
+|---|---|---|---|---|
+| R85 | P1 | A screenshot shows the active window alone by default, also where other windows cover it, with its own open menus and dialogs. The user chooses instead a cut-out of the screen, or both, or the whole monitor, or all monitors. Every screenshot says what it shows. A window of an excluded application is never in a picture of another window. | S19 | M11 |
+| R86 | P1 | The user picks windows to watch from the open ones, by application and optionally a text in the title; the choice outlives restarts. While screenshots are on, each watched window is looked at every 5 seconds (configurable) and gets a screenshot of its own when it changed, whether or not it is in front or covered; a blinking caret is no change. Minimized windows are left out. | S19 | M11 |
+| R87 | P1 | The viewer lists the open windows and gives one a size with one click: Full HD, HD, QHD, vertical or the user's own sizes. The size is that of the picture. The window stays on a monitor where it fits; if it fits on none or refuses the size, the user is told. Size and place from before can be put back. A watched window can get its size by itself when it is first seen. | S19 | M11 |
+| R88 | P1 | Screenshots can be marked as kept, one or many: the limits of R17 neither remove nor count them. Chosen or filtered screenshots are exported into a folder as numbered images (PNG, or WebP as stored) in time order, with a table of times, applications, titles and sizes. | S19 | M11 |
+| R89 | P2 | One click in the tray menu or the viewer takes a screenshot of the whole screen, or of one listed window, at once, also while screenshots are off. | S19 | M11 |
+
 R48 applies to schedules, lists, to-dos, time goals and later changes to finished sessions; what happens
 while a session runs is a dated record of its own, like activity periods. R15 grows with the settings
 named above.
@@ -247,6 +262,7 @@ named above.
 | N9 | The recorder stays lean | The recorder links no async runtime, HTTP or MCP code; recording a change costs it one small file write only when the tray changes an entry; N1 holds unchanged |
 | N10 (M6) | Sessions, breaks and schedules do not poll | The recorder wakes only at the next moment something is due and when the icon would change (N8); a session without an end is looked at once every 15 minutes; with no session, break rule or schedule there is no added wake-up. While presence without input lasts (R75) it asks once a minute; while the user is away it asks nothing |
 | N11 (M7) | A block is quick and cheap | The close or minimize request leaves within 300 ms of the window coming to the front; without a running list the added work per window change is one flag check |
+| N13 (M11) | Watching is cheap and in nobody's way | No timer while no window is watched or screenshots are off; input is followed as before while windows are watched; a program that hangs holds up its own picture only |
 | N12 (M8) | The browser part is small | The extension reads no page content and asks for no access to sites; the helper uses under 10 MB and ends with the browser; nothing it sends leaves the computer |
 
 ## Constraints
@@ -324,6 +340,11 @@ named above.
 - [x] AC48 (R80, R81): To-dos through the viewer's engine and both agent interfaces, changes by number, deletion readable, time per to-do. Check: `cargo test -p end-time todo_`, `cargo test -p endroll-viewer connect_todo`.
 - [x] AC49 (R82, R83): Time goals and figures on fixed data give the expected numbers over days, weeks and clock changes; a reached limit is announced once and blocks until its period ends. Check: `cargo test -p end-time goals_`, `cargo test -p end-recorder limit_`.
 - [x] AC50 (R84; UI): On the built viewer with seeded data the day review agrees with Reports, and every link leads to its place. Check: runtime walk.
+- [ ] AC51 (R85): A window's picture equals the screen where nothing covers it, stays whole when covered, shows its open menu, and has the size of the visible frame; an excluded application's window over it is in no picture. Check: `cargo run -p end-recorder --example window_trial`, `cargo test -p end-recorder pipeline`.
+- [ ] AC52 (R86, N13): Given fake windows, each watched one is stored when it changed and not otherwise, a caret does not count, exclusion holds, minimized and hung ones are passed over, and captures after input keep their places in the queue. Check: `cargo test -p end-recorder watcher`.
+- [ ] AC53 (R87): On test windows the picture has exactly the size asked for, on a second monitor with another scale too, and restore puts size and place back. Check: `scripts/window-check.ps1`.
+- [ ] AC54 (R88): Kept entries survive both limits; an export has the images in time order and a table that agrees with the archive. Check: `cargo test -p end-core kept_`, `cargo test -p endroll-viewer export_`.
+- [ ] AC55 (R86 to R89; UI): In the built viewer: watch a window, give it a size, find its screenshots, keep some and export them. Check: `scripts/window-check.ps1` and a runtime walk.
 
 ## Open questions
 - R47 runs for finished days at the next start of the viewer program, not at midnight.
