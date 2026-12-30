@@ -8,6 +8,7 @@ use end_countdown::settings::Hotkey;
 use serde::{Deserialize, Serialize};
 
 use crate::paths;
+use crate::recording::VideoSettings;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
@@ -116,8 +117,9 @@ fn watch_interval(ms: u32) -> u32 {
 
 /// Only the person at the viewer's window changes these, also by undo: what is recorded about
 /// private things, and what agents and the AI get to see.
-pub const OWNER_ONLY: [&str; 6] = [
+pub const OWNER_ONLY: [&str; 7] = [
     "watched_windows",
+    "video",
     "excluded_apps",
     "excluded_sites",
     "excluded_titles",
@@ -177,6 +179,9 @@ pub struct Settings {
     pub watch_interval_ms: u32,
     /// What the viewer offers as window sizes.
     pub window_sizes: Vec<WindowSize>,
+    /// Recordings of windows, which the user starts and stops.
+    #[serde(deserialize_with = "or_default")]
+    pub video: VideoSettings,
     /// WebP quality, 1 to 100.
     pub quality: u8,
     /// Sharper edges on coloured text at roughly three times the encoding time.
@@ -279,6 +284,7 @@ impl Default for Settings {
                 size: Size { width, height },
             })
             .into(),
+            video: VideoSettings::default(),
             quality: 80,
             sharp_text: false,
             retention_days: 0,
@@ -323,6 +329,7 @@ impl Settings {
             self.periodic_interval_s = self.periodic_interval_s.clamp(5, 3_600);
         }
         self.quality = self.quality.clamp(1, 100);
+        self.video = self.video.normalized();
         self.watch_interval_ms = watch_interval(self.watch_interval_ms);
         for rule in &mut self.watched_windows {
             rule.interval_ms = rule.interval_ms.map(watch_interval);

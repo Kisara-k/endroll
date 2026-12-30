@@ -43,6 +43,9 @@ fn description(key: &str) -> &str {
         "watch_interval_ms" => {
             "Milliseconds between two looks at a watched window that has no time of its own."
         }
+        "video" => {
+            "Videos of windows: fps (30 or 60), quality (standard or high), sound, cursor, fewer_screenshots."
+        }
         "window_sizes" => "Window sizes offered in the viewer: name, width, height.",
         "quality" => "Image quality, 1 to 100.",
         "retention_days" => "Screenshots older than this many days are deleted; 0 keeps them.",

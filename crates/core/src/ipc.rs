@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::focus::{FocusAction, FocusStatus};
 use crate::paths;
+use crate::recording::Recording;
 
 /// A change to the countdown timers, which the recorder owns.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -105,6 +106,15 @@ pub enum Request {
         #[serde(flatten)]
         target: CaptureTarget,
     },
+    /// Start a video of a window. The reply comes once it runs or has failed.
+    StartVideo {
+        hwnd: i64,
+    },
+    /// Finish the video of a window, or all; the files are complete a moment later.
+    StopVideo {
+        #[serde(default)]
+        hwnd: Option<i64>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +147,9 @@ pub struct WindowInfo {
     pub watched: bool,
     /// `RestoreWindow` has something to put back.
     pub restorable: bool,
+    /// The video being recorded of it.
+    #[serde(default)]
+    pub video: Option<Recording>,
 }
 
 /// Activity counters since the recorder started. Counts only; no content.

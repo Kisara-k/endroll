@@ -1,7 +1,7 @@
 // Pure parts of screenshots of windows: selection, window and rule matching, size presets,
 // filters by window and the sentences shown.
 import type { Exported, Settings, Shot, Size, WatchRule, WindowInfo, WindowSize } from "../api";
-import { formatCount } from "../format";
+import { dateToDay, formatCount, formatDayShort } from "../format";
 
 export const sizeText = (s: Size) => `${s.width} x ${s.height}`;
 
@@ -142,5 +142,21 @@ export function windowChoices(shots: Shot[], app: string): WindowChoice[] {
  * from the settings as they are now.
  */
 export function keepWindowSettings(draft: Settings, now: Settings): Settings {
-  return { ...draft, watched_windows: now.watched_windows, watch_interval_ms: now.watch_interval_ms, window_sizes: now.window_sizes };
+  return { ...draft, watched_windows: now.watched_windows, watch_interval_ms: now.watch_interval_ms, window_sizes: now.window_sizes, video: now.video };
+}
+
+/** The application and the time in the file name of a video, "2026-12-30 14-05-09 App.mp4". */
+export function videoName(name: string): { app: string; when: string } {
+  const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d)-(\d\d)-\d\d (.+)\.mp4$/.exec(name);
+  if (!m) return { app: name, when: "" };
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return { app: m[6], when: `${formatDayShort(dateToDay(date))}, ${m[4]}:${m[5]}` };
+}
+
+/** "0:05", "12:40" or "1:02:05". */
+export function clockText(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const two = (n: number) => String(n).padStart(2, "0");
+  const minutes = Math.floor(s / 60) % 60;
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${two(minutes)}:${two(s % 60)}` : `${minutes}:${two(s % 60)}`;
 }

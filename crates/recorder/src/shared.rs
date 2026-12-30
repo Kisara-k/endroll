@@ -157,6 +157,8 @@ pub struct Shared {
     pub hook_events: AtomicU64,
     /// The picture stored last of each window, for the threads that queue and store.
     pub ledger: Ledger,
+    /// Videos being recorded.
+    pub videos: crate::video::Videos,
     watch_tx: Mutex<Option<Sender<WatchMsg>>>,
     /// Window of the main thread (tray), as an integer handle.
     pub main_hwnd: AtomicIsize,
@@ -214,6 +216,7 @@ impl Shared {
             started_ts: end_core::now_ms(),
             hook_events: AtomicU64::new(0),
             ledger: Ledger::default(),
+            videos: Default::default(),
             watch_tx: Mutex::new(None),
             main_hwnd: AtomicIsize::new(0),
             hook_thread: AtomicU32::new(0),
@@ -530,6 +533,7 @@ impl Shared {
             settings.track_activity || settings.away_prompt,
             Ordering::Relaxed,
         );
+        self.videos.stop(|r| settings.is_excluded(&r.app));
         *self.settings.write().unwrap() = settings;
         self.settings_gen.fetch_add(1, Ordering::Relaxed);
         self.send(Msg::Reload);

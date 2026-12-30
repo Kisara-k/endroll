@@ -10,6 +10,8 @@ pub const HOME_ENV: &str = "ENDROLL_HOME";
 pub const RECORDER_EXE: &str = "endroll.exe";
 pub const VIEWER_EXE: &str = "endroll-viewer.exe";
 pub const CLI_EXE: &str = "endroll-cli.exe";
+/// Records one window; started by the recorder for each recording.
+pub const VIDEO_EXE: &str = "endroll-video.exe";
 pub const BROWSER_EXE: &str = "endroll-browser.exe";
 
 fn home_override() -> Option<PathBuf> {

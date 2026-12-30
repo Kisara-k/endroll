@@ -6,8 +6,8 @@ change) and notes which application and window was in front for how long. Its tr
 as a countdown indicator: a ring (or pie, bar or tile) drains as a countdown runs. The viewer
 shows the day, runs timers against projects with tags, reports totals, carries out instructions
 with its own AI and can undo every change. A command-line program lets agents you trust read and
-manage the time record and the countdowns, and other apps can connect to the viewer. It
-is not a video recorder and not a keylogger: the characters you type are never stored. Nothing
+manage the time record and the countdowns, and other apps can connect to the viewer. On request
+it also records one window as a video. It is not a keylogger: the characters you type are never stored. Nothing
 leaves the computer unless you use an AI task with a model that runs elsewhere (see "AI, history
 and connected agents").
 
@@ -72,6 +72,10 @@ The first start shows a tray icon and opens the viewer. Development run with hot
 - **Windows** (in Screenshots) lists what is open. Watch a window and it gets screenshots of its own
   whenever it changes; how often Endroll looks is set for all and for each window. Give it a size such as Full HD with one click, so that its screenshots fit a
   video, and put it back later. Capture now takes one at once, also while screenshots are off.
+- **Video** (in Windows): Record video records one window, also while something covers it, until you choose Stop video there or in the
+  tray menu, or the window closes. Screenshots go on as before. The Videos panel sets 30 or 60 frames a second, quality, the sound
+  of that application (off at first) and the pointer, and lists the files (MP4, in the folder `videos` of the archive). The storage
+  limits never delete them, and a recording goes on while the screen is locked.
 - **Footage**: select screenshots, keep them (the storage limits then leave them alone) and export them
   as numbered images with a table of times, applications and titles: the WebP files as stored, or PNG
   copies (larger, not better) for programs that cannot open WebP.
@@ -157,7 +161,7 @@ settings.
   application's reaction by a few tens of milliseconds.
 - Changing the archive location starts a new archive there; existing files are not moved.
 - Packaged (Store) applications may appear under a host name such as Application Frame Host.
-- No installer. Copy the four executables and the folder `extension` from `target\release` together if you move them.
+- No installer. Copy the five executables and the folder `extension` from `target\release` together if you move them.
 - No live synchronization with online time trackers: entries move as CSV files. No clients,
   billable rates or invoices.
 - A timer left running across a shutdown is not offered as time away.

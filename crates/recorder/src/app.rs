@@ -17,7 +17,7 @@ use crate::pipeline::{self, GdiScreen, QUEUE_CAPACITY, Queue};
 use crate::shared::{Msg, Shared, TrackMsg};
 use crate::watcher::{self, WatchMsg};
 use crate::win::wide;
-use crate::{browser, input, ipc_server, touchpad, tracking, tray};
+use crate::{browser, input, ipc_server, touchpad, tracking, tray, video};
 
 /// Run the recorder until Exit. `background` (autostart) suppresses opening the viewer.
 pub fn run(background: bool) {
@@ -103,12 +103,18 @@ pub fn run(background: bool) {
         move || ipc_server::run(shared)
     });
 
+    spawn("video recovery", {
+        let settings = shared.settings();
+        move || video::recover(&settings)
+    });
+
     if !background && let Err(message) = tray::open_viewer() {
         log(&message);
     }
     tray::run(shared.clone());
 
     // Exit: stop taking input, finish what is queued, then leave.
+    shared.videos.shut_down();
     input::request_stop(&shared);
     touchpad::request_stop();
     // The tracker closes the open period at this moment.

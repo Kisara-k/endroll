@@ -22,6 +22,7 @@ use end_core::countdown::settings::{ClickAction, Hotkey, Preset};
 use end_core::countdown::timer::TimerCommand;
 use end_core::focus::{FocusStatus, Session};
 use end_core::ipc::{Away, CountdownAction, CountdownPhase, CountdownView};
+use end_core::recording::Recording;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, SYSTEMTIME, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -285,12 +286,17 @@ fn state_text(screenshots_paused: bool, tracking_paused: bool, suspended: u32) -
     }
 }
 
-fn state_line(shared: &Shared) -> &'static str {
-    state_text(
+fn state_line(shared: &Shared) -> String {
+    let state = state_text(
         shared.is_screenshots_paused(),
         shared.is_tracking_paused(),
         shared.suspended(),
-    )
+    );
+    match shared.videos.list().len() {
+        0 => state.into(),
+        1 => format!("{state}, recording a video"),
+        n => format!("{state}, recording {n} videos"),
+    }
 }
 
 /// The countdown part of the tooltip and the status line.
@@ -423,6 +429,8 @@ enum MenuAction {
     ToggleScreenshots,
     /// One screenshot of the monitor in use, now.
     CaptureScreen,
+    /// Finish the videos being recorded.
+    StopVideos,
     Exit,
     Countdown(TimerCommand),
     Preset(usize),
@@ -450,6 +458,7 @@ impl MenuAction {
             MenuAction::TimerToggle => 4,
             MenuAction::ToggleScreenshots => 5,
             MenuAction::CaptureScreen => 6,
+            MenuAction::StopVideos => 7,
             MenuAction::Continue(i) => CONTINUE_BASE + i,
             MenuAction::Focus(choice) => choice.id(),
             MenuAction::Countdown(TimerCommand::Start) => 10,
@@ -478,6 +487,7 @@ impl MenuAction {
             4 => MenuAction::TimerToggle,
             5 => MenuAction::ToggleScreenshots,
             6 => MenuAction::CaptureScreen,
+            7 => MenuAction::StopVideos,
             i if (CONTINUE_BASE..CONTINUE_BASE + crate::timer::RECENT_LIMIT).contains(&i) => {
                 MenuAction::Continue(i - CONTINUE_BASE)
             }
@@ -539,6 +549,8 @@ struct MenuInput<'a> {
     paused: bool,
     /// Screenshots are turned on.
     screenshots: bool,
+    /// Videos being recorded.
+    videos: &'a [Recording],
     /// The user's time-entry timer; `None` when the time record could not be read.
     timer: Option<&'a TimerInfo>,
     now_ts: i64,
@@ -549,6 +561,24 @@ fn menu_model(input: &MenuInput) -> Vec<Item> {
         Item::Info(menu_status_line(input.state, input.shown)),
         Item::Separator,
     ];
+    match input.videos {
+        [] => {}
+        [one] => {
+            let name = menu_escape(&fit_units(&one.app_name, 48));
+            m.push(Item::action(
+                format!("Stop recording {name}"),
+                MenuAction::StopVideos,
+            ));
+            m.push(Item::Separator);
+        }
+        more => {
+            m.push(Item::action(
+                format!("Stop recording {} windows", more.len()),
+                MenuAction::StopVideos,
+            ));
+            m.push(Item::Separator);
+        }
+    }
     if let Some(shown) = input.shown {
         let command = |label: &str, command| Item::action(label, MenuAction::Countdown(command));
         match shown.phase {
@@ -746,7 +776,8 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         .as_ref()
         .and_then(|prompts| prompts.current());
     let mut model = menu_model(&MenuInput {
-        state: state_line(shared),
+        state: &state_line(shared),
+        videos: &shared.videos.list(),
         shown: shown.as_ref(),
         views: &views,
         presets: &settings.countdown.presets,
@@ -799,6 +830,10 @@ fn show_menu(hwnd: HWND, tray: &Tray) {
         MenuAction::CaptureScreen => shared.send(crate::shared::Msg::Capture(
             end_core::ipc::CaptureTarget::AllMonitors,
         )),
+        MenuAction::StopVideos => {
+            shared.videos.stop(|_| true);
+            shared.notify();
+        }
         MenuAction::Exit => {
             // SAFETY: destroying our own window ends the message loop and the recorder.
             unsafe { DestroyWindow(hwnd) };
@@ -957,11 +992,11 @@ fn desired_icon(tray: &Tray, settings: &Settings) -> (IconKind, String) {
     let now = end_core::now_ms();
     let tip = match session {
         Some(session) => session_tooltip(
-            state_line(shared),
+            &state_line(shared),
             &focus::session_text(session, now),
             shown.as_ref(),
         ),
-        None => tooltip_text(state_line(shared), shown.as_ref()),
+        None => tooltip_text(&state_line(shared), shown.as_ref()),
     };
     if let Some(session) = session {
         let size = small_icon_size();
@@ -977,7 +1012,7 @@ fn desired_icon(tray: &Tray, settings: &Settings) -> (IconKind, String) {
                 pixels: indicator::render(style, &input, size, &tray.fonts),
             }
         }
-        _ if shared.is_recording() => IconKind::Recording,
+        _ if shared.is_recording() || !shared.videos.list().is_empty() => IconKind::Recording,
         _ => IconKind::Paused,
     };
     (kind, tip)
@@ -1077,6 +1112,9 @@ fn flush_notices(hwnd: HWND, tray: &Tray, settings: &Settings) {
     {
         let (title, text) = away_text(&away);
         balloon(hwnd, &title, &text, true);
+    }
+    for notice in shared.videos.take_notices() {
+        balloon(hwnd, notice.title, &fit_units(&notice.text, 255), true);
     }
     let status = shared.focus_status();
     let told = tray.state().told;
@@ -1774,6 +1812,7 @@ mod tests {
             presets: &presets,
             paused,
             screenshots: false,
+            videos: &[],
             timer: None,
             now_ts: 0,
         })
@@ -1798,6 +1837,7 @@ mod tests {
             presets: &[],
             paused: false,
             screenshots: false,
+            videos: &[],
             timer: Some(&timer),
             now_ts: 2_520_000,
         });
@@ -1814,6 +1854,7 @@ mod tests {
             presets: &[],
             paused: false,
             screenshots: false,
+            videos: &[],
             timer: Some(&idle),
             now_ts: 0,
         });
@@ -1900,6 +1941,7 @@ mod tests {
             presets: &[],
             paused: false,
             screenshots: false,
+            videos: &[],
             timer: None,
             now_ts: 0,
         });
@@ -2002,6 +2044,7 @@ mod tests {
                 presets: &[],
                 paused: false,
                 screenshots,
+                videos: &[],
                 timer: None,
                 now_ts: 0,
             });
@@ -2012,6 +2055,36 @@ mod tests {
             }));
         }
         let action = MenuAction::ToggleScreenshots;
+        assert_eq!(MenuAction::from_id(action.id()), Some(action));
+    }
+
+    #[test]
+    fn tray_menu_offers_to_stop_a_video_first() {
+        let video = |name: &str| Recording {
+            hwnd: 1,
+            app: "a.exe".into(),
+            app_name: name.into(),
+            started_ts: 0,
+            stopping: false,
+        };
+        let first = |videos: &[Recording]| {
+            labels(&menu_model(&MenuInput {
+                state: "Endroll: recording",
+                shown: None,
+                views: &[],
+                presets: &[],
+                paused: false,
+                screenshots: false,
+                videos,
+                timer: None,
+                now_ts: 0,
+            }))
+            .remove(2)
+        };
+        assert_eq!(first(&[video("R&D")]), "Stop recording R&&D");
+        assert_eq!(first(&[video("A"), video("B")]), "Stop recording 2 windows");
+        assert_eq!(first(&[]), "Quick start >");
+        let action = MenuAction::StopVideos;
         assert_eq!(MenuAction::from_id(action.id()), Some(action));
     }
 }

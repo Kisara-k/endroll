@@ -6,7 +6,9 @@ import {
   changeRule,
   exportText,
   intervalText,
+  clockText,
   keepWindowSettings,
+  videoName,
   presetValue,
   refusal,
   ruleKey,
@@ -84,6 +86,18 @@ describe("sizes and messages", () => {
     const draft = { quality: 50, watch_interval_ms: 5000, watched_windows: [], window_sizes: [] } as unknown as Settings;
     const now = { quality: 80, watch_interval_ms: 9000, watched_windows: [rule("a.exe")], window_sizes: [] } as unknown as Settings;
     expect(keepWindowSettings(draft, now)).toMatchObject({ quality: 50, watch_interval_ms: 9000, watched_windows: [rule("a.exe")] });
+  });
+});
+
+describe("videos", () => {
+  it("reads the file name", () => {
+    expect(videoName("2020-03-04 14-05-09 Node.js 2.mp4").app).toBe("Node.js 2");
+    expect(videoName("2020-03-04 14-05-09 Edge.mp4").when).toContain("14:05");
+    expect(videoName("holiday.mp4")).toEqual({ app: "holiday.mp4", when: "" });
+  });
+
+  it("shows how long it runs", () => {
+    expect([-5, 5_900, 760_000, 3_725_000].map(clockText)).toEqual(["0:00", "0:05", "12:40", "1:02:05"]);
   });
 });
 

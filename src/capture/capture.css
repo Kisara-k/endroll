@@ -36,6 +36,16 @@
 .watch-rule-fields .input { width: 100%; }
 .watch-rule-fields .combobox { width: 100%; }
 
+.video-options { display: grid; justify-items: start; gap: var(--ui-space-sm); }
+.video-option { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-2xs) var(--ui-space-lg); width: 100%; }
+.video-list { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: var(--ui-space-md); border-top: var(--ui-line); }
+.video-row { display: flex; align-items: center; gap: var(--ui-space-2xs); padding: var(--ui-space-sm) 0; }
+.video-row + .video-row { border-top: var(--ui-line); }
+.video-name { display: grid; flex: 1; gap: var(--ui-space-3xs); min-width: 0; overflow-wrap: anywhere; }
+.video-name .window-note { display: flex; flex-wrap: wrap; gap: 0 var(--ui-space-md); }
+.video-more { justify-self: start; }
+.window-recording { font-variant-numeric: tabular-nums; }
+
 .size-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-sm); }
 .size-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2xs) var(--ui-space-sm); }
 .size-name { flex: 1 1 10ch; min-width: 0; }

@@ -133,7 +133,8 @@ reads and changes the list and matches it with its own.
 ### S19 (P1): Collect footage of windows
 The user makes a video about their work. They give the windows a standard size, watch two or three of them, turn
 screenshots on and work. Each window gets its own pictures, clean even when covered. Afterwards they pick
-the good ones, keep them and export them for the video editor.
+the good ones, keep them and export them for the video editor. Where movement matters they record that window as a
+video, while the screenshots go on.
 
 ### S18 (P2): Look back at a day
 The user opens a day and sees time per project, sessions with their goals, breaks and figures, and how
@@ -243,6 +244,8 @@ M11, screenshots of windows and footage. A **watched window** gets screenshots o
 | R87 | P1 | The viewer lists the open windows and gives one a size with one click: Full HD, HD, QHD, vertical or the user's own sizes. The size is that of the picture. The window stays on a monitor where it fits; if it fits on none or refuses the size, the user is told. Size and place from before can be put back. A watched window can get its size by itself when it is first seen. | S19 | M11 |
 | R88 | P1 | Screenshots can be marked as kept, one or many: the limits of R17 neither remove nor count them. Chosen or filtered screenshots are exported into a folder as images (WebP as stored, or a PNG copy for programs that cannot open WebP, offered as such) numbered in time order so that a video editor can read them as a sequence, with a table of times, applications, titles and sizes. | S19 | M11 |
 | R89 | P2 | One click in the tray menu or the viewer takes a screenshot of the whole screen, or of one listed window, at once, also while screenshots are off. | S19 | M11 |
+| R90 | P2 | One listed window is recorded as a video (MP4, H.264) from the user's click until their next one in the viewer or the tray menu, or until the window closes; several at once. Screenshots stay the default and go on unchanged, in any combination with it, unless the user chose fewer screenshots of a recorded window. Also when covered; 30 or 60 frames a second, evenly spaced; the window's size at the start, other sizes fitted in; with the pointer, and with the sound of that application only if the user turned that on. Nothing of an excluded application is recorded. | S19 | M12 |
+| R91 | P2 | A recording survives: when Endroll, its video program or the computer stops in the middle, what was recorded up to a few seconds before is a playable video, at the latest after the next start. Videos lie in the folder `videos` of the archive, are listed in the viewer, and are never deleted by the limits of R17. | S19 | M12 |
 
 R48 applies to schedules, lists, to-dos, time goals and later changes to finished sessions; what happens
 while a session runs is a dated record of its own, like activity periods. R15 grows with the settings
@@ -253,7 +256,7 @@ named above.
 |---|---|---|
 | N1 | Idle recorder cost is negligible | No timers or polling while no input arrives, periodic capture is off and no countdown is running or blinking; idle CPU about 0%; working set under 30 MB when idle |
 | N2 | No WebView while the viewer is closed | No `msedgewebview2.exe` child of the application after the viewer window closes |
-| N3 | The dedicated GPU is not used for recording | The recorder creates no Direct3D device |
+| N3 | The dedicated GPU is not used for recording the day | The recorder creates no Direct3D device; a video (R90) uses a program of its own that runs only meanwhile and starts with the chip that draws the desktop |
 | N4 | The viewer stays responsive with large archives | A day with 5,000 entries scrolls smoothly: rows are virtualized and thumbnails are used in lists |
 | N5 | Input is never delayed by the recorder | Hook callbacks only classify and enqueue; no I/O, capture or locks held across I/O on the hook thread |
 | N6 | Time tracking does not poll | Tracking adds no repeating timer: one wake-up at the idle threshold after the last input, none while the user stays idle |
@@ -345,6 +348,8 @@ named above.
 - [ ] AC53 (R87): On test windows the picture has exactly the size asked for, on a second monitor with another scale too, and restore puts size and place back. Check: `scripts/window-check.mjs`.
 - [x] AC54 (R88): Kept entries survive both limits; an export has the images in time order and a table that agrees with the archive. Check: `cargo test -p end-core kept_`, `cargo test -p endroll-viewer export_`.
 - [x] AC55 (R86 to R89; UI): In the built viewer: watch a window, give it a size, find its screenshots, keep some and export them. Check: `scripts/window-check.mjs` and a runtime walk.
+- [ ] AC56 (R90): On a test window: screenshots go on during a video, frames are evenly spaced and move, colours are within 10 of 255, sound is within 100 ms of the picture, another window size does not break it, an excluded application is refused. Check: `scripts/video-check.mjs`, `cargo test -p end-video`.
+- [x] AC57 (R91): With the video program, the recorder, or both killed in the middle, a playable video remains and no unfinished file. Check: `scripts/video-check.mjs`.
 
 ## Open questions
 - R47 runs for finished days at the next start of the viewer program, not at midnight.

@@ -22,6 +22,7 @@ pub mod touchpad;
 pub mod tracker;
 pub mod tracking;
 pub mod tray;
+pub mod video;
 pub mod watcher;
 pub mod win;
 pub mod window_capture;

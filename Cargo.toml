@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/countdown", "crates/agent-kit", "crates/time", "crates/recorder", "crates/cli", "crates/browser", "crates/theme-kit", "src-tauri"]
+members = ["crates/core", "crates/countdown", "crates/agent-kit", "crates/time", "crates/recorder", "crates/cli", "crates/browser", "crates/theme-kit", "crates/video", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

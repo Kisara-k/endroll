@@ -5,6 +5,7 @@ import { toast } from "../theme-kit/ui/toast";
 import { refusal, sortWindows, watchWindow, watchingRule, changeRule, ruleKey } from "./logic";
 import { SizesPanel } from "./SizesPanel";
 import { useSettingsChange } from "./useSettingsChange";
+import { VideosPanel } from "./VideosPanel";
 import { WatchedPanel } from "./WatchedPanel";
 import { type RowMessage, WindowRow } from "./WindowRow";
 import "./capture.css";
@@ -105,6 +106,12 @@ export function WindowsPart(p: Props) {
       return null;
     });
 
+  const record = (w: WindowInfo) =>
+    act(w, async () => {
+      await (w.video ? api.stopVideo(w.hwnd) : api.startVideo(w.hwnd));
+      return null;
+    });
+
   const captureScreen = async () => {
     try {
       await api.captureNow({ target: "all_monitors" });
@@ -179,6 +186,7 @@ export function WindowsPart(p: Props) {
                       onSize={(size) => setSize(w, size)}
                       onRestore={() => act(w, async () => (await api.restoreWindow(w.hwnd), null))}
                       onCapture={() => capture(w)}
+                      onRecord={() => record(w)}
                     />
                   );
                 })}
@@ -188,6 +196,7 @@ export function WindowsPart(p: Props) {
           {settings && (
             <div className="windows-side">
               <WatchedPanel settings={settings} windows={windows} onChange={change} />
+              <VideosPanel settings={settings} running={windows?.filter((w) => w.video).length ?? 0} onChange={change} onError={p.onError} />
               <SizesPanel settings={settings} onChange={change} />
             </div>
           )}

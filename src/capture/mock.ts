@@ -1,9 +1,9 @@
 // Sample windows for the interface in a plain browser. Notepad refuses large sizes; `?missing` in
 // the address makes an export miss an image.
-import type { CaptureTarget, Exported, Settings, Shot, Size, WindowInfo } from "../api";
+import type { CaptureTarget, Exported, Recording, Settings, Shot, Size, Video, WindowInfo } from "../api";
 import { coversWindow } from "./logic";
 
-type Sample = Omit<WindowInfo, "watched" | "restorable">;
+type Sample = Omit<WindowInfo, "watched" | "restorable" | "video">;
 
 const sample = (hwnd: number, app: string, app_name: string, title: string, width: number, height: number, over: Partial<Sample> = {}): Sample => ({
   hwnd,
@@ -28,6 +28,19 @@ const windows: Sample[] = [
   sample(107, "keepass.exe", "KeePass", "Passwords.kdbx - KeePass", 800, 560, { excluded: true }),
 ];
 const before = new Map<number, Size>();
+const recordings = new Map<number, Recording>();
+const videos: Video[] = [
+  { name: "2026-12-30 11-20-41 Google Chrome.mp4", bytes: 48_300_000 },
+  { name: "2026-12-29 16-02-10 Visual Studio Code.mp4", bytes: 6_120_000 },
+  { name: "2026-12-29 09-44-57 Microsoft Windows Subsystem for Android Settings Preview.mp4", bytes: 1_912_000_000 },
+];
+
+export const mockVideos = (): Video[] => (new URLSearchParams(location.search).has("empty") ? [] : [...videos]);
+
+const stamp = () => {
+  const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString();
+  return `${d.slice(0, 10)} ${d.slice(11, 19).replaceAll(":", "-")}`;
+};
 
 function find(hwnd: number): Sample {
   const found = windows.find((w) => w.hwnd === hwnd);
@@ -43,7 +56,20 @@ export function mockCapture(command: string, args: Record<string, unknown>, sett
         ...w,
         watched: settings.watched_windows.some((r) => r.on && coversWindow(r, w)),
         restorable: before.has(w.hwnd),
+        video: recordings.get(w.hwnd) ?? null,
       }));
+    case "video_start":
+      recordings.set(find(args.hwnd as number).hwnd, { started_ts: Date.now(), stopping: false });
+      return null;
+    case "video_stop": {
+      const w = find(args.hwnd as number);
+      recordings.set(w.hwnd, { started_ts: 0, stopping: true });
+      setTimeout(() => {
+        recordings.delete(w.hwnd);
+        videos.unshift({ name: `${stamp()} ${w.app_name}.mp4`, bytes: 3_400_000 });
+      }, 500);
+      return null;
+    }
     case "window_size": {
       const w = find(args.hwnd as number);
       if (!before.has(w.hwnd)) before.set(w.hwnd, { width: w.width, height: w.height });

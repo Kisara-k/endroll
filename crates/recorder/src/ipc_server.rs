@@ -26,7 +26,7 @@ use crate::win::wide;
 /// still a request, not garbage.
 const MAX_REQUEST: usize = 64 * 1024;
 
-pub fn handle(request: Request, shared: &Shared) -> Response {
+pub fn handle(request: Request, shared: &Arc<Shared>) -> Response {
     handle_with(request, shared, crate::timer::open)
 }
 
@@ -34,7 +34,7 @@ pub fn handle(request: Request, shared: &Shared) -> Response {
 /// they never touch real data.
 pub fn handle_with(
     request: Request,
-    shared: &Shared,
+    shared: &Arc<Shared>,
     open_time: impl Fn() -> Result<end_time::TimeDb, String>,
 ) -> Response {
     match request {
@@ -79,7 +79,7 @@ pub fn handle_with(
         }
         Request::Windows => {
             return Response::Windows {
-                windows: crate::sizing::list(&shared.settings()),
+                windows: crate::sizing::list(&shared.settings(), &shared.videos),
             };
         }
         Request::SizeWindow {
@@ -96,6 +96,21 @@ pub fn handle_with(
             }
             shared.send(Msg::Capture(target));
         }
+        Request::StartVideo { hwnd } => {
+            if let Err(message) =
+                capturable(hwnd, shared).and_then(|()| crate::video::start(shared, hwnd))
+            {
+                return Response::Error { message };
+            }
+        }
+        Request::StopVideo { hwnd } => {
+            if !shared.videos.stop(|r| hwnd.is_none_or(|h| h == r.hwnd)) {
+                return Response::Error {
+                    message: "This window is not being recorded.".into(),
+                };
+            }
+            shared.notify();
+        }
     }
     Response::Ok {
         status: shared.status(),
@@ -110,7 +125,7 @@ fn sized(result: Result<Size, String>) -> Response {
 }
 
 fn capturable(hwnd: i64, shared: &Shared) -> Result<(), String> {
-    let window = crate::sizing::list(&shared.settings())
+    let window = crate::sizing::list(&shared.settings(), &shared.videos)
         .into_iter()
         .find(|w| w.hwnd == hwnd)
         .ok_or("That window is not open any more.")?;
@@ -127,7 +142,7 @@ fn capturable(hwnd: i64, shared: &Shared) -> Result<(), String> {
 /// return, but only for the absence that is still pending. On an error the absence stays
 /// pending, so the user can still keep the time or try again.
 fn discard_away(
-    shared: &Shared,
+    shared: &Arc<Shared>,
     from_ts: i64,
     open_time: &impl Fn() -> Result<end_time::TimeDb, String>,
 ) -> Result<(), String> {
@@ -225,7 +240,7 @@ mod tests {
     use super::*;
     use crate::shared::testutil;
 
-    fn status(request: Request, shared: &Shared) -> end_core::ipc::Status {
+    fn status(request: Request, shared: &Arc<Shared>) -> end_core::ipc::Status {
         match handle(request, shared) {
             Response::Ok { status } => status,
             Response::Error { message } => panic!("{message}"),
@@ -266,7 +281,7 @@ mod tests {
         assert!(!st.tracking_paused && st.tracking);
     }
 
-    fn countdown(action: end_core::ipc::CountdownAction, shared: &Shared) -> Response {
+    fn countdown(action: end_core::ipc::CountdownAction, shared: &Arc<Shared>) -> Response {
         handle(Request::Countdown { action }, shared)
     }
 

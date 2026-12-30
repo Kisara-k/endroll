@@ -124,6 +124,9 @@ fn every(window: &Open, settings: &Settings) -> Option<Duration> {
     })
 }
 
+/// Shortest time between two looks at a window that is also recorded, if the user wants fewer then.
+const RECORDED_EVERY: Duration = Duration::from_secs(5);
+
 fn interval(rule: &WatchRule, settings: &Settings) -> Duration {
     Duration::from_millis(u64::from(
         rule.interval_ms.unwrap_or(settings.watch_interval_ms),
@@ -166,6 +169,15 @@ impl<D: Desktop> Watcher<D> {
         self.looked.clear();
     }
 
+    /// [`every`], and what a video of the window changes about it.
+    fn every(&self, window: &Open, settings: &Settings) -> Option<Duration> {
+        let every = every(window, settings)?;
+        let fewer = settings.video.fewer_screenshots
+            && every < RECORDED_EVERY
+            && self.shared.videos.records(window.hwnd as i64);
+        Some(if fewer { RECORDED_EVERY } else { every })
+    }
+
     /// How often the open windows are listed: as often as the most frequent look, but not more
     /// than once a second.
     fn list_every(settings: &Settings) -> Duration {
@@ -187,7 +199,7 @@ impl<D: Desktop> Watcher<D> {
         self.open
             .iter()
             .filter_map(|w| {
-                let every = every(w, settings)?;
+                let every = self.every(w, settings)?;
                 let looked = self.looked.get(&w.hwnd);
                 Some(looked.map_or(Duration::ZERO, |at| left(*at, every)))
             })
@@ -214,7 +226,10 @@ impl<D: Desktop> Watcher<D> {
             let settings = shared.settings();
             let hwnd = self.open[i].hwnd;
             let looked = self.looked.get(&hwnd).copied();
-            if !every(&self.open[i], &settings).is_some_and(|every| due(looked, every)) {
+            if !self
+                .every(&self.open[i], &settings)
+                .is_some_and(|every| due(looked, every))
+            {
                 continue;
             }
             self.looked.insert(hwnd, now);
@@ -599,6 +614,23 @@ mod tests {
         assert_eq!(drawn(&mut watcher, 960), [] as [isize; 0]);
         assert_eq!(watcher.wait(&settings, at(2_000)), Duration::ZERO);
         assert_eq!(drawn(&mut watcher, 5_000), [1, 2]);
+    }
+
+    #[test]
+    fn watcher_looks_less_often_at_a_window_being_recorded_only_when_asked_to() {
+        let mut settings = watched("code.exe");
+        settings.watch_interval_ms = 100;
+        let (_, watcher) = setup(settings.clone(), vec![]);
+        watcher.shared.videos.pretend(1);
+        let every = |settings: &Settings, hwnd| {
+            let every = watcher.every(&open(hwnd, "code.exe"), settings);
+            every.unwrap().as_millis()
+        };
+        assert_eq!(every(&settings, 1), 100);
+        settings.video.fewer_screenshots = true;
+        assert_eq!((every(&settings, 1), every(&settings, 2)), (5_000, 100));
+        settings.watch_interval_ms = 60_000;
+        assert_eq!(every(&settings, 1), 60_000);
     }
 
     #[test]

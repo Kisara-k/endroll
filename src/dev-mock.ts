@@ -11,7 +11,7 @@ import { mockHistory, mockNote } from "./history/mock";
 import { mockRequests } from "./assistant/mock";
 import { mockSort } from "./review/mock";
 import { mockBrowser } from "./browser/mock";
-import { mockCapture, mockExport, mockKeep } from "./capture/mock";
+import { mockCapture, mockExport, mockKeep, mockVideos } from "./capture/mock";
 import { mockDay } from "./day/mock";
 import { mockLists } from "./focus/lists/mock";
 import { mockFocus, mockFocusStatus } from "./focus/mock";
@@ -95,6 +95,7 @@ let settings: Settings = {
     { name: "QHD", width: 2560, height: 1440 },
     { name: "Vertical", width: 1080, height: 1920 },
   ],
+  video: { fps: 30, quality: "standard", sound: false, cursor: true, fewer_screenshots: false },
   quality: 80,
   sharp_text: false,
   retention_days: 0,
@@ -232,6 +233,12 @@ export function mockInvoke(command: string, args?: Record<string, unknown>): unk
   if (command === "theme") return mockTheme(args as { op: string; args?: Record<string, unknown> });
   const all = [...data.values()].flat();
   switch (command) {
+    case "videos_list":
+      return mockVideos();
+    case "video_open":
+      return null;
+    case "video_start":
+    case "video_stop":
     case "windows_list":
     case "window_size":
     case "window_restore":

@@ -1,7 +1,7 @@
 ---
 updated: 2026-12-30
 branch: main
-history: [2026-12-30-window-screenshots, 2026-12-27-closing-stays-the-default, 2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
+history: [2026-12-30-window-video-recording, 2026-12-30-window-screenshots, 2026-12-27-closing-stays-the-default, 2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
 plan: docs/PLAN.md
 ---
 
@@ -15,6 +15,10 @@ go to `docs/history/`, not here.
 Deliver what [SPEC.md](SPEC.md) specifies. M5 (instruction box with Endroll's own AI, history with
 undo, models as settings, interface for Franziska) is built and checked on the release build; two
 criteria wait for a real day of use and for Franziska herself.
+
+## State (video of windows, 2026-12-30)
+M12 is built ([record](history/records/2026-12-30-window-video-recording.md)); `scripts/video-check.mjs` covers it on the release build.
+- [not tested] HDR screens, Store applications, sleep in the middle, recordings of hours, other computers, the tray menu by hand.
 
 ## State (window screenshots, 2026-12-30)
 M11 is built ([plan and outcome](plans/archive/m11-window-capture.md)). `scripts/window-check.mjs` covers it on the release

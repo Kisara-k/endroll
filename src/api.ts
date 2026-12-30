@@ -87,6 +87,29 @@ export interface WindowInfo extends Size {
   watched: boolean;
   /** It can go back to its size and place from before. */
   restorable: boolean;
+  /** The video being recorded of it. Absent from a recorder without videos. */
+  video?: Recording | null;
+}
+
+export interface Recording {
+  started_ts: number;
+  /** Being finished. */
+  stopping: boolean;
+}
+
+export interface VideoSettings {
+  fps: number;
+  quality: "standard" | "high";
+  sound: boolean;
+  cursor: boolean;
+  /** A watched window that is recorded is looked at every five seconds at most. */
+  fewer_screenshots: boolean;
+}
+
+/** A finished video: its file name and size. */
+export interface Video {
+  name: string;
+  bytes: number;
 }
 
 export type CaptureTarget = { target: "monitor" } | { target: "all_monitors" } | { target: "window"; hwnd: number };
@@ -115,6 +138,7 @@ export interface Settings {
   /** Milliseconds between two looks at a watched window without an interval of its own. */
   watch_interval_ms: number;
   window_sizes: WindowSize[];
+  video: VideoSettings;
   quality: number;
   sharp_text: boolean;
   retention_days: number;
@@ -273,6 +297,12 @@ export const api = {
   sizeWindow: (hwnd: number, size: Size) => call<Size>("window_size", { hwnd, width: size.width, height: size.height }),
   restoreWindow: (hwnd: number) => call<Size>("window_restore", { hwnd }),
   captureNow: (target: CaptureTarget) => call<void>("capture_now", { target }),
+  /** Resolves once the first frame is recorded. */
+  startVideo: (hwnd: number) => call<void>("video_start", { hwnd }),
+  stopVideo: (hwnd: number) => call<void>("video_stop", { hwnd }),
+  videos: () => call<Video[]>("videos_list"),
+  /** Play it in the user's player, or show it in its folder. */
+  openVideo: (name: string, folder: boolean) => call<void>("video_open", { name, folder }),
   keepShots: (ids: number[], kept: boolean) => call<number>("shots_keep", { ids, kept }),
   exportShots: (ids: number[], folder: string, format: "png" | "webp") =>
     call<Exported>("shots_export", { ids, folder, format }),

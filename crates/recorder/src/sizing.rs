@@ -22,6 +22,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     ShowWindowAsync, WINDOWPLACEMENT, WPF_ASYNCWINDOWPLACEMENT,
 };
 
+use crate::video::Videos;
 use crate::windows::{self, AppWindow};
 
 /// How long a program gets to take on a size.
@@ -43,7 +44,7 @@ fn before() -> std::sync::MutexGuard<'static, HashMap<isize, Before>> {
 }
 
 /// The windows the taskbar shows, front to back, without those of Windows itself and Endroll.
-pub fn list(settings: &Settings) -> Vec<WindowInfo> {
+pub fn list(settings: &Settings, videos: &Videos) -> Vec<WindowInfo> {
     let open = windows::open_windows();
     before().retain(|hwnd, b| open.iter().any(|w| w.hwnd == *hwnd && w.pid == b.pid));
     open.into_iter()
@@ -61,6 +62,7 @@ pub fn list(settings: &Settings) -> Vec<WindowInfo> {
                 excluded: settings.is_excluded(&w.exe),
                 watched: settings.watch_rule(&w.exe, &title).is_some(),
                 restorable: before().contains_key(&w.hwnd),
+                video: videos.of(w.hwnd as i64),
                 app: w.exe,
                 app_name: w.name,
                 title,

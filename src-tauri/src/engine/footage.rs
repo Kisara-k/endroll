@@ -1,9 +1,10 @@
-//! Windows for screenshots, and screenshots as footage: keep and export.
+//! Windows for screenshots and videos, and screenshots as footage: keep and export.
 
 use std::path::{Path, PathBuf};
 
 use end_core::Size;
 use end_core::ipc::{CaptureTarget, Request, Response, WindowInfo};
+use end_core::recording;
 use serde::{Deserialize, Serialize};
 
 use super::{Data, Engine, Result};
@@ -25,6 +26,35 @@ pub struct Exported {
     /// Entries whose image could not be read.
     pub missing: u64,
     pub folder: String,
+}
+
+/// A finished video of a window.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct Video {
+    /// File name in the folder of the videos: the time, then the application.
+    pub name: String,
+    pub bytes: u64,
+}
+
+/// The newest first; their names start with the time.
+fn videos_in(folder: &Path) -> Vec<Video> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut all: Vec<Video> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let video = name.ends_with(".mp4") && !name.ends_with(recording::PARTIAL);
+            video.then_some(())?;
+            Some(Video {
+                name,
+                bytes: e.metadata().ok()?.len(),
+            })
+        })
+        .collect();
+    all.sort_by(|a, b| b.name.cmp(&a.name));
+    all
 }
 
 impl Engine {
@@ -69,6 +99,39 @@ impl Engine {
     pub fn capture_now(&self, target: CaptureTarget) -> Result<()> {
         self.ask_for_windows(Request::Capture { target })
             .map(|_| ())
+    }
+
+    pub fn start_video(&self, hwnd: i64) -> Result<()> {
+        self.ask_for_windows(Request::StartVideo { hwnd })
+            .map(|_| ())
+    }
+
+    pub fn stop_video(&self, hwnd: i64) -> Result<()> {
+        self.ask_for_windows(Request::StopVideo { hwnd: Some(hwnd) })
+            .map(|_| ())
+    }
+
+    pub fn videos(&self) -> Result<Vec<Video>> {
+        Ok(videos_in(&recording::folder(
+            &self.settings()?.archive_path(),
+        )))
+    }
+
+    /// Play a video in the user's player, or show it in its folder.
+    pub fn open_video(&self, name: &str, folder: bool) -> Result<()> {
+        use std::os::windows::process::CommandExt;
+        let dir = recording::folder(&self.settings()?.archive_path());
+        // Only what the list offers: the page cannot open other files.
+        if !videos_in(&dir).iter().any(|v| v.name == name) {
+            return Err("That video is not there any more.".into());
+        }
+        let path = dir.join(name);
+        let select = if folder { "/select," } else { "" };
+        std::process::Command::new("explorer")
+            .raw_arg(format!("{select}\"{}\"", path.display()))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 
     pub fn keep_shots(&self, ids: &[i64], kept: bool) -> Result<u64> {
@@ -249,6 +312,26 @@ mod tests {
                 })
             })
             .unwrap()
+    }
+
+    #[test]
+    fn videos_are_listed_newest_first_without_unfinished_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(videos_in(&dir.path().join("none")).is_empty());
+        for name in [
+            "2026-12-29 10-00-00 A.mp4",
+            "2026-12-30 09-00-00 B.mp4",
+            "2026-12-30 10-00-00 C.partial.mp4",
+            "notes.txt",
+        ] {
+            std::fs::write(dir.path().join(name), b"123").unwrap();
+        }
+        let all = videos_in(dir.path());
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].name, "2026-12-30 09-00-00 B.mp4");
+        assert_eq!(all[0].bytes, 3);
+        let t = engine();
+        assert!(t.engine.open_video("..\\settings.json", false).is_err());
     }
 
     #[test]

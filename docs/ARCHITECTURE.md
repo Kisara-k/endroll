@@ -8,13 +8,14 @@ Status: implemented (hardware confirmation of touchpad, lock and sleep is open, 
 [PLAN.md](PLAN.md))
 
 ## Context and scope
-Four executables for one Windows user session, built from one Cargo workspace, and a browser extension:
+Five executables for one Windows user session, built from one Cargo workspace, and a browser extension:
 `endroll.exe` (recorder, always running, no UI toolkit), `endroll-viewer.exe` (Tauri viewer and
 the home of Endroll's AI and of the connection for agents; runs while its window is open, while
 a request is working or while it was started for it) and `endroll-cli.exe` (agent access: an MCP
 server over standard input and output, and one-shot JSON commands; runs only while an agent uses
 it) and `endroll-browser.exe` (started by a browser for the extension; passes messages between it and
-the recorder). Outside: the Windows input, window, session and GDI APIs, the file system, the user, agents
+the recorder), and `endroll-video.exe` (records one window as a video; the recorder starts one for each
+recording). Outside: the Windows input, window, session and GDI APIs, the file system, the user, agents
 that start the command-line program, a connected agent over the local connection, and the model providers
 of the user's presets (the Claude Code program, OpenRouter, Ollama).
 
@@ -213,6 +214,7 @@ through the control pipe and say so when the recorder is not running.
 | Time record `time.db` | `end-time` | recorder (periods), viewer, command-line program | `TimeDb` API in `crates/time/src/lib.rs`; schema version in `PRAGMA user_version` | draft |
 | Countdown state `countdowns.json` | `end-recorder::countdown` | recorder only | a `PersistedEngine` as JSON, written through a temporary file; unreadable files are kept as `.bad` and replaced by the two starter countdowns | draft |
 | Control pipe `\\.\pipe\Endroll.<instance>` | recorder | viewer, command-line program (status, countdowns), second recorder start, CLI flags | one JSON request line, one JSON response line; `Request`/`Response` in `end-core::ipc` | draft |
+| Video program | `end-video` | recorder | command line in `crates/video/src/main.rs`; JSON lines `HelperLine` in `end-core::recording`; closing its standard input ends the recording | draft |
 | Browser pipe `\\.\pipe\Endroll.<instance>.browser` | recorder | `endroll-browser.exe`, and through it the extension | JSON lines, one connection per direction; `end-core::browser`, mirrored in `extension/src/messages.ts` | draft |
 | Recorder command line | `crates/recorder/src/main.rs` | user, scripts, autostart | no flag: start or open the viewer; `--background`: start without the viewer; `--pause`, `--resume`, `--exit`: control the running recorder | draft |
 | Agent tools | `end-cli` | MCP clients, scripts, other applications | tool names, input schemas and result shapes in `crates/cli/src/tools.rs`; `endroll-cli tools` prints them | draft |
@@ -311,9 +313,19 @@ through the control pipe and say so when the recorder is not running.
   start, `open` and the idle exit.
 
 ## Runtime and deployment
-`pnpm build:all` builds the four executables and the extension's folder into `target/release/`. The user starts
+`pnpm build:all` builds the five executables and the extension's folder into `target/release/`. The user starts
 `endroll.exe` (shortcut in the project root, optional autostart entry written by the viewer under
 the user's Run key). Agents are pointed at `endroll-cli.exe mcp`. No installer.
+
+## Videos of windows
+`endroll-video.exe` holds everything that needs a graphics driver, so the recorder stays small and a driver crash
+takes only the video with it. Windows Graphics Capture sends pictures only when the window changes; the newest is
+kept as a texture (`capture.rs`). `pace.rs` says which frames are due on an even grid, and an unchanged picture is
+sent again. `gpu.rs` fits it into the size of the video and converts it to NV12 on the chip; `encoder.rs` gives it to
+Media Foundation's sink writer, by quality where the encoder can, else by bits. Chips are tried in the order Windows lists them, the
+processor last. `sound.rs` records the application's processes and fills silence, so that both tracks advance together.
+While recording the file is a fragmented MP4 (`.partial.mp4`), playable up to the last fragment; at the end its
+contents are copied into an ordinary MP4. `recorder::video` starts and stops the programs, and at each start finishes files left behind.
 
 ## Significant design decisions
 Current outcome only; reasoning, alternatives and superseded decisions are in the linked records.
@@ -334,6 +346,7 @@ Current outcome only; reasoning, alternatives and superseded decisions are in th
 | D13 | Appearance and controls come from theme-kit | accepted | 2026-12-24-appearance-from-theme-kit |
 
 | D15 | A window's own print is the default screenshot; watched windows get their own; sizes are those of the picture | accepted | 2026-12-30-window-screenshots |
+| D16 | Videos of windows by a helper program with Media Foundation; screenshots stay the default | accepted | 2026-12-30-window-video-recording |
 | D14 | Focus sessions belong to the recorder and are recorded in `time.db`; Endroll keeps its own to-dos and synchronizes nothing | accepted | 2026-12-27-focus-suite-scope |
 
 ## Risks and open questions

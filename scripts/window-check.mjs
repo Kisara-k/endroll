@@ -117,6 +117,13 @@ async function walk() {
   await click(row.getByRole("switch", { name: /Watch/ }));
   const saved = await until(() => JSON.parse(readFileSync(join(home, "settings.json"), "utf8")).watched_windows.length === 3);
   check("viewer: watching a window is saved", saved === true);
+  await click(row.getByRole("button", { name: /^Record video/ }));
+  await row.locator(".window-recording").waitFor();
+  await sleep(1500);
+  await click(row.getByRole("button", { name: /^Stop recording/ }));
+  await page.locator(".video-row").waitFor();
+  const line = await page.locator(".video-row").textContent();
+  check("viewer: a window is recorded and listed", (await page.locator(".video-row").count()) === 1 && line.includes("Today"), line);
   await click(page.getByRole("button", { name: "Turn on screenshots" }));
   const got = await until(() => shots("title LIKE '%stubborn' AND trigger = 'watch'").length > 0);
   check("viewer: it then gets a screenshot", got === true);

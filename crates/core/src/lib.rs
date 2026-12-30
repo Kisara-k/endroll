@@ -7,6 +7,7 @@ pub mod focus;
 pub mod ipc;
 pub mod paths;
 pub mod plan;
+pub mod recording;
 pub mod scheduler;
 pub mod settings;
 pub mod storage;

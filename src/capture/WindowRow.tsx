@@ -1,12 +1,12 @@
 // One open window: watch it, give it a size, take a screenshot of it.
-import { Camera, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { Camera, Square, Undo2, Video } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { Size, WatchRule, WindowInfo, WindowSize } from "../api";
 import { NumberField } from "../theme-kit/ui/NumberField";
 import { Select } from "../theme-kit/ui/Combobox";
 import { Switch } from "../ui";
 import { CommitText } from "./fields";
-import { presetLabel, presetValue, sizeText } from "./logic";
+import { clockText, presetLabel, presetValue, sizeText } from "./logic";
 
 export interface RowMessage {
   text: string;
@@ -27,6 +27,18 @@ interface Props {
   onSize: (size: Size) => void;
   onRestore: () => void;
   onCapture: () => void;
+  /** Start a video of it, or finish the one that runs. */
+  onRecord: () => void;
+}
+
+/** The time a video has been running, by the second. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <>{clockText(now - since)}</>;
 }
 
 const CUSTOM = "custom";
@@ -50,6 +62,11 @@ export function WindowRow(p: Props) {
           <strong>{name}</strong>
           <span className="window-pixels">{sizeText(w)}</span>
           {w.minimized && <span className="badge mini">Minimized</span>}
+          {w.video && (
+            <span className="badge mini danger window-recording">
+              {w.video.stopping ? "Saving video" : <>Recording <Elapsed since={w.video.started_ts} /></>}
+            </span>
+          )}
           {w.excluded && <span className="badge mini warn">Never captured</span>}
         </div>
         <div className="window-title" title={w.title || undefined}>
@@ -81,6 +98,18 @@ export function WindowRow(p: Props) {
             <button type="button" className="btn ghost small" disabled={p.busy} onClick={p.onRestore} aria-label={`Put back ${what}`} title="The size and place from before">
               <Undo2 size={14} />
               <span>Put back</span>
+            </button>
+          )}
+          {!w.excluded && (
+            <button
+              type="button"
+              className={w.video ? "btn small" : "btn ghost small"}
+              disabled={p.busy || w.video?.stopping || (w.minimized && !w.video)}
+              onClick={p.onRecord}
+              aria-label={w.video ? `Stop recording ${what}` : `Record video of ${what}`}
+            >
+              {w.video ? <Square size={14} /> : <Video size={14} />}
+              <span>{w.video ? "Stop video" : "Record video"}</span>
             </button>
           )}
           {!w.excluded && (

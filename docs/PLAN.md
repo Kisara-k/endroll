@@ -24,6 +24,7 @@ go in [plans/](plans/README.md); finished ones move to `plans/archive/`. Complet
 | M9 | Videos and calls count as present; breaks and check-ins | S16, R75-R79, AC46, AC47 | done (AC46 has manual steps open) | [plans/archive/m9-presence-breaks.md](plans/archive/m9-presence-breaks.md) |
 | M10 | To-dos, time goals and limits, figures and day review | S17, S18, R80-R84, AC48-AC50 | done | [plans/archive/m10-todos-goals-review.md](plans/archive/m10-todos-goals-review.md) |
 | M11 | Screenshots of windows, watched windows, window sizes, footage | S19, R85-R89, N13, AC51-AC55 | done (AC53 has a manual step open) | [plans/archive/m11-window-capture.md](plans/archive/m11-window-capture.md) |
+| M12 | Video of a window beside its screenshots | R90, R91, AC56, AC57 | done | none ([record](history/records/2026-12-30-window-video-recording.md)) |
 
 Status: `planned`, `active`, `done`. Each milestone leaves the repository working and demonstrable.
 
