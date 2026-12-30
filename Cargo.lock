@@ -1107,6 +1107,8 @@ dependencies = [
  "end-core",
  "end-countdown",
  "end-time",
+ "libwebp-sys",
+ "png",
  "rusqlite",
  "serde",
  "serde_json",

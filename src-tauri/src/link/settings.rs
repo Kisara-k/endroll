@@ -33,7 +33,15 @@ fn description(key: &str) -> &str {
     match key {
         "archive_dir" => "Folder of the screenshots; empty means the default.",
         "keyboard_mode" => "typing_pause, every_key or action_keys.",
-        "capture_scope" => "active_monitor or all_monitors.",
+        "capture_scope" => "active_window, active_monitor or all_monitors.",
+        "window_method" => {
+            "Picture of a window: window (drawn by itself), screen (cut out of the screen) or both."
+        }
+        "watched_windows" => {
+            "Windows with screenshots of their own when they change: app (executable), title (text it contains, empty for all), on, size (width and height, or null)."
+        }
+        "watch_interval_s" => "Seconds between two looks at a watched window.",
+        "window_sizes" => "Window sizes offered in the viewer: name, width, height.",
         "quality" => "Image quality, 1 to 100.",
         "retention_days" => "Screenshots older than this many days are deleted; 0 keeps them.",
         "max_storage_mb" => "Most space the screenshots take, in MB; 0 means no limit.",

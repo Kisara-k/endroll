@@ -30,6 +30,9 @@ rusqlite.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
+# Exported screenshots: read the stored WebP, write PNG. Both are in the build already.
+libwebp-sys = "0.14"
+png = "0.18"
 serde.workspace = true
 serde_json.workspace = true
 theme-kit.workspace = true
