@@ -18,9 +18,9 @@ export function SortNotice({ onReview }: { onReview: () => void }) {
 
   if (count === 0) return null;
   return (
-    <div className="notice notice-compact" role="status">
-      <Shuffle size={15} className="notice-icon" aria-hidden="true" />
-      <p className="notice-text">
+    <div className="notice warn" role="status">
+      <Shuffle aria-hidden="true" />
+      <p>
         {count === 1 ? "1 group of activity needs a project." : `${count} groups of activity need a project.`}
       </p>
       <button type="button" className="btn small" onClick={onReview}>

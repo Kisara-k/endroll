@@ -27,18 +27,16 @@
 .goal-row { display: grid; gap: var(--ui-space-2xs); min-width: 0; }
 .goal-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-2xs) var(--ui-space-md); }
 .goal-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ui-space-sm); min-width: 0; flex: 1 1 20ch; }
-.goal-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ui-weight-semibold); }
+.goal-name { max-width: 100%; font-weight: var(--ui-weight-semibold); }
 .goal-rule, .goal-numbers { color: var(--t-text-2); font-size: var(--ui-text-sm); }
 .goal-actions { display: flex; align-items: center; gap: var(--ui-space-2xs); }
-.goal-track { display: block; }
-.goal-fill { background: var(--t-accent); min-width: 0; }
 .goal-row[data-enabled='false'] :is(.goal-name, .goal-rule) { color: var(--t-text-2); }
-.goal-row[data-enabled='false'] .goal-fill { background: var(--t-text-3); }
+.goal-row[data-enabled='false'] .goal-track > span { background: var(--t-text-3); }
 .goal-numbers { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--ui-space-md); font-variant-numeric: tabular-nums; }
 
 .review-list { display: grid; gap: var(--ui-space-xs); }
 .review-line { display: flex; align-items: center; gap: var(--ui-space-sm); min-width: 0; }
-.review-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-name { flex: 1; }
 .review-sub { margin: var(--ui-space-2xs) 0 0; padding-top: var(--ui-space-md); border-top: var(--ui-line); color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-semibold); }
 .session-row { display: grid; gap: var(--ui-space-2xs); user-select: text; overflow-wrap: anywhere; }
 .session-row + .session-row { padding-top: var(--ui-space-md); border-top: var(--ui-line); }
@@ -46,13 +44,12 @@
 .session-head .num { font-variant-numeric: tabular-nums; }
 .session-facts { display: flex; flex-wrap: wrap; gap: 0 var(--ui-space-lg); color: var(--t-text-2); font-size: var(--ui-text-sm); }
 .session-goals, .session-checkins { display: grid; gap: var(--ui-space-3xs); font-size: var(--ui-text-md); }
-.session-goals li { display: flex; align-items: flex-start; gap: var(--ui-space-sm); }
-.session-goals svg { flex: none; margin-top: 0.2em; color: var(--t-text-2); }
+.session-goals svg { color: var(--t-text-2); }
 .session-checkins li { display: flex; flex-wrap: wrap; gap: 0 var(--ui-space-sm); color: var(--t-text-2); font-size: var(--ui-text-sm); }
 
 .goal-choice { justify-self: start; }
 /* A switch with its name and one line on what it does. */
-.switch-line { display: flex; align-items: flex-start; gap: var(--ui-space-md); cursor: pointer; }
+.switch-line { gap: var(--ui-space-md); cursor: pointer; }
 .switch-line > span { display: flex; flex-direction: column; gap: var(--ui-space-3xs); }
 .switch-line .muted { font-size: var(--ui-text-sm); }
 .report-goals { display: grid; }

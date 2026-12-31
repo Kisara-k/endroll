@@ -1,10 +1,10 @@
 // The instruction box and the requests, newest first under it.
-import { CornerDownRight, SendHorizontal, Sparkles, X } from "lucide-react";
+import { AlertTriangle, CornerDownRight, SendHorizontal, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { modelsApi } from "../models/api";
 import type { ModelsData } from "../agent-kit/models/types";
 import { errorText, useRefresh } from "../time/parts";
-import { Choice, IconButton } from "../ui";
+import { Choice, ErrorNotice, IconButton } from "../ui";
 import { type Ready, type RequestView, onRequestsChanged, requestsApi } from "./api";
 import { RequestCard } from "./RequestCard";
 import "./assistant.css";
@@ -88,16 +88,14 @@ export function AssistantView({ onOpenModels }: Props) {
       <div className="view-scroll">
         <div className="assistant-column">
           {error && (
-            <div className="banner" role="alert">
-              <span>{error}</span>
-              <button type="button" className="btn ghost small" onClick={() => setError("")}>
-                Dismiss
-              </button>
-            </div>
+            <ErrorNotice onAction={() => setError("")}>
+              {error}
+            </ErrorNotice>
           )}
           {ready && !ready.ready && (
-            <div className="assistant-nomodel" role="status">
-              <span>{ready.kind === "no_model" ? "No model is chosen for the Assistant." : ready.problem}</span>
+            <div className="notice warn" role="status">
+              <AlertTriangle aria-hidden="true" />
+              <p>{ready.kind === "no_model" ? "No model is chosen for the Assistant." : ready.problem}</p>
               <button type="button" className="btn small" onClick={onOpenModels}>
                 Choose a model
               </button>
@@ -114,7 +112,7 @@ export function AssistantView({ onOpenModels }: Props) {
             {follows && (
               <p className="assistant-follows">
                 <CornerDownRight size={14} aria-hidden="true" />
-                <span>Following up on: {follows.text}</span>
+                <span className="truncate">Following up on: {follows.text}</span>
                 <IconButton className="small" label="Stop following up" onClick={() => setFollows(null)}>
                   <X size={14} />
                 </IconButton>
@@ -160,10 +158,8 @@ export function AssistantView({ onOpenModels }: Props) {
             <div className="empty" aria-busy="true" />
           ) : requests.length === 0 ? (
             <div className="empty">
-              <span className="empty-icon" aria-hidden="true">
-                <Sparkles size={22} />
-              </span>
-              <h2>Nothing asked yet</h2>
+              <Sparkles aria-hidden="true" />
+              <h2 className="empty-title">Nothing asked yet</h2>
               <p>The Assistant works with your entries, projects, rules and totals, and shows each change it makes.</p>
             </div>
           ) : (

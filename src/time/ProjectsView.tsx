@@ -5,7 +5,7 @@ import { Select } from "../theme-kit/ui/Combobox";
 import { NumberField } from "../theme-kit/ui/NumberField";
 import { TimeGoalsPanel } from "../day/TimeGoalsPanel";
 import { hostName } from "../browser/logic";
-import { IconButton, Switch } from "../ui";
+import { ErrorNotice, IconButton, Switch } from "../ui";
 import { type Project, type ProjectTime, type Rule, type RuleField, timeApi } from "./api";
 import { PALETTE, formatLength, presetRange } from "./logic";
 import { ConfirmDialog, Dot, type ViewProps, errorText, useRefresh } from "./parts";
@@ -216,7 +216,7 @@ export function ProjectsView(_props: ViewProps) {
                     onClick={() => setSelectedId(p.id)}
                   >
                     <Dot color={p.color} />
-                    <span className="day-name">{p.name}</span>
+                    <span className="day-name truncate">{p.name}</span>
                     {p.is_break && <span className="badge">Break</span>}
                     {p.archived && <span className="badge">Archived</span>}
                     <span className="day-count">{tracked(p.id) > 0 ? formatLength(tracked(p.id)) : ""}</span>
@@ -232,18 +232,15 @@ export function ProjectsView(_props: ViewProps) {
 
       <main className="main card flush">
         {error && (
-          <div className="banner banner-inset" role="alert">
-            <span>{error}</span>
-            <button type="button" className="btn ghost small" onClick={() => setError("")}>
-              Dismiss
-            </button>
-          </div>
+          <ErrorNotice inset onAction={() => setError("")}>
+            {error}
+          </ErrorNotice>
         )}
         {!data ? (
           !error && <div className="empty" aria-busy="true" />
         ) : !selected ? (
           <div className="empty">
-            <h2>No projects yet</h2>
+            <h2 className="empty-title">No projects yet</h2>
             <p>Name a project in the list to track time against it. Rules can then assign activity to it.</p>
           </div>
         ) : (
@@ -252,7 +249,7 @@ export function ProjectsView(_props: ViewProps) {
               <div className="day-title project-title">
                 <h2>
                   <Dot color={selected.color} />
-                  <span>{selected.name}</span>
+                  <span className="truncate">{selected.name}</span>
                 </h2>
                 <p>
                   <span>
@@ -322,7 +319,7 @@ export function ProjectsView(_props: ViewProps) {
                     onKeyDown={(e) => e.key === "Enter" && saveWhy()}
                   />
                 </label>
-                <label className="switch-line">
+                <label className="with-mark switch-line">
                   <Switch
                     label="Counts as a break"
                     checked={selected.is_break}

@@ -21,8 +21,8 @@ const MIN = 60_000;
 export function GoalMeter({ progress: p, when }: { progress: GoalProgress; when: string }) {
   return (
     <>
-      <span className="bar-track goal-track" aria-hidden="true">
-        <span className="bar-fill goal-fill" style={{ width: `${goalShare(p.used_ms, p.goal.ms)}%` }} />
+      <span className="progress-bar goal-track" aria-hidden="true">
+        <span style={{ width: `${goalShare(p.used_ms, p.goal.ms)}%` }} />
       </span>
       <span className="goal-numbers">
         <span>
@@ -114,7 +114,7 @@ export function TimeGoalsPanel({ projectId }: { projectId?: number }) {
                 <div className="goal-head">
                   <div className="goal-title">
                     {projectId === undefined && (
-                      <span className="goal-name" title={name}>
+                      <span className="goal-name truncate" title={name}>
                         {name}
                       </span>
                     )}
@@ -307,7 +307,7 @@ function GoalEditor({ goal, name, projectId, projects, apps, onSaved, onClose }:
         <ToggleBar aria-label="Period" value={per} options={PERIODS} onChange={setPer} />
       </div>
       {canBlock && (
-        <label className="switch-line">
+        <label className="with-mark switch-line">
           <Switch label="Keep it away when it is used up" checked={block} onChange={setBlock} />
           <span>
             <span>Keep it away when it is used up</span>

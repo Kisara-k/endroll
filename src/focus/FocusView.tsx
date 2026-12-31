@@ -1,7 +1,7 @@
 // The Focus view: start a session or see the current one, planned sessions, to-dos, lists and past
 // sessions. The recorder owns the session and reports it in `status.focus`; the record is read
 // from the database, also while the recorder is not running.
-import { Coffee, Play, RotateCcw } from "lucide-react";
+import { AlertTriangle, Check, Clock, Coffee, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Status, api } from "../api";
 import { onBackend } from "../history/api";
@@ -9,6 +9,7 @@ import { dateToDay, formatClock } from "../format";
 import { type Project, timeApi } from "../time/api";
 import { dayRange, formatLength, shiftDay } from "../time/logic";
 import { errorText, useRefresh } from "../time/parts";
+import { ErrorNotice } from "../ui";
 import {
   type BlockList,
   type FocusAction,
@@ -166,23 +167,20 @@ export function FocusView({ status, onStatus }: { status: Status | null; onStatu
 
       <div className="view-scroll">
         {(error || loadError) && (
-          <div className="banner" role="alert">
-            <span>{error || `The focus record could not be read. ${loadError}`}</span>
-            <button
-              type="button"
-              className="btn ghost small"
-              onClick={() => {
-                setError("");
-                if (loadError) load();
-              }}
-            >
-              {error ? "Dismiss" : "Try again"}
-            </button>
-          </div>
+          <ErrorNotice
+            action={error ? "Dismiss" : "Try again"}
+            onAction={() => {
+              setError("");
+              if (loadError) load();
+            }}
+          >
+            {error || `The focus record could not be read. ${loadError}`}
+          </ErrorNotice>
         )}
         {stopped && (
-          <div className="notice" data-state="recorder-stopped">
-            <span className="focus-grow">The recorder is not running. Sessions need it; plans and past sessions can still be read.</span>
+          <div className="notice warn" role="status" data-state="recorder-stopped">
+            <AlertTriangle aria-hidden="true" />
+            <p>The recorder is not running. Sessions need it; plans and past sessions can still be read.</p>
             <button type="button" className="btn small" disabled={starting} onClick={startRecorder}>
               Start recorder
             </button>
@@ -195,10 +193,11 @@ export function FocusView({ status, onStatus }: { status: Status | null; onStatu
           <div className="focus-grid">
             <div className="focus-now" ref={form}>
               {focus?.missed.map((m) => (
-                <div key={`${m.schedule_id}/${m.day}`} className="focus-notice" data-kind="missed">
-                  <span className="focus-grow">
-                    <strong className="focus-name">{m.name}</strong> was planned for {formatClock(m.start_ts)} and did not start.
-                  </span>
+                <div key={`${m.schedule_id}/${m.day}`} className="notice warn" data-kind="missed">
+                  <Clock aria-hidden="true" />
+                  <p>
+                    <strong>{m.name}</strong> was planned for {formatClock(m.start_ts)} and did not start.
+                  </p>
                   <button type="button" className="btn small" disabled={stopped || !!current} title={current ? "End the running session first" : undefined} onClick={() => act({ action: "start_missed", schedule_id: m.schedule_id, day: m.day })}>
                     <Play size={14} />
                     <span>Start now</span>
@@ -206,22 +205,25 @@ export function FocusView({ status, onStatus }: { status: Status | null; onStatu
                 </div>
               ))}
               {finished && (
-                <div className="focus-notice" data-kind="finished">
-                  <span className="focus-grow">
-                    <strong className="focus-name">{finished.intention || "Your session"}</strong>{" "}
+                <div className="notice good" data-kind="finished">
+                  <Check aria-hidden="true" />
+                  <p>
+                    <strong>{finished.intention || "Your session"}</strong>{" "}
                     {finished.status === "completed" ? "is complete" : "ended"} after {formatLength(finished.focused_ms)}
                     {finished.goals.length > 0 &&
                       `, with ${finished.goals.filter((g) => g.done_ts !== null).length} of ${finished.goals.length} goals done`}
                     .
-                  </span>
-                  <button type="button" className="btn small" onClick={() => act({ action: "continue" })}>
-                    <RotateCcw size={14} />
-                    <span>Continue</span>
-                  </button>
-                  <button type="button" className="btn small" onClick={() => act({ action: "take_break", ms: null })}>
-                    <Coffee size={14} />
-                    <span>Take a break</span>
-                  </button>
+                  </p>
+                  <div className="notice-actions">
+<button type="button" className="btn small" onClick={() => act({ action: "continue" })}>
+                      <RotateCcw size={14} />
+                      <span>Continue</span>
+                    </button>
+                    <button type="button" className="btn small" onClick={() => act({ action: "take_break", ms: null })}>
+                      <Coffee size={14} />
+                      <span>Take a break</span>
+                    </button>
+                  </div>
                 </div>
               )}
               {current ? (

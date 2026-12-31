@@ -10,7 +10,7 @@
 .focus-grow { flex: 1 1 24ch; min-width: 0; }
 .focus-sub { color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-normal); }
 .focus-facts { display: flex; flex-wrap: wrap; gap: 0 var(--ui-space-lg); min-width: 0; color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-normal); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.focus-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ui-weight-semibold); }
+.focus-name { font-weight: var(--ui-weight-semibold); }
 .focus-form { gap: var(--ui-space-lg); padding: var(--ui-space-xl); }
 .focus-form .project-select, .focus-current .project-select { align-self: flex-start; }
 .focus-form .field > .combobox, .dialog .field > .combobox { align-self: flex-start; max-width: 100%; }
@@ -19,21 +19,15 @@
 .focus-own { width: calc(14ch * var(--ui-text-room)); }
 .focus-number { width: calc(104px * var(--ui-text-room)); }
 
-.focus-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-sm); padding: var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-lg); border-radius: var(--app-inner-radius); background: var(--app-selected); box-shadow: inset 0 0 0 var(--ui-border-width) var(--app-selected-line); }
-.focus-notice > .focus-grow { overflow-wrap: anywhere; }
-.focus-notice strong { white-space: normal; }
-
 /* The current session */
 .focus-current { gap: var(--ui-space-lg); padding: var(--ui-space-xl); }
 .focus-state { font-weight: var(--ui-weight-semibold); color: var(--t-accent-text); }
 .focus-state[data-status='paused'] { color: var(--ui-warning); }
-.focus-list { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.focus-list { max-width: 100%; }
 .focus-time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ui-space-lg); }
 .focus-clock { font-size: calc(1.6 * var(--app-text-clock)); font-weight: var(--ui-weight-semibold); line-height: var(--ui-line-height-tight); }
 .focus-current[data-status='paused'] .focus-clock { color: var(--t-text-2); }
-.focus-progress { display: block; flex: none; height: 4px; overflow: hidden; border-radius: var(--app-bar-radius); background: var(--app-bar-track); }
-.focus-progress span { display: block; height: 100%; background: var(--t-accent); }
-.focus-current[data-status='paused'] .focus-progress span { background: var(--ui-warning); }
+.focus-current[data-status='paused'] .progress-bar > span { background: var(--ui-warning); }
 .focus-end { margin-left: auto; }
 .focus-why { min-width: 0; color: var(--t-text-2); font-size: var(--ui-text-sm); overflow-wrap: anywhere; }
 
@@ -70,7 +64,6 @@
 .focus-session-what { display: flex; flex: 1; align-items: center; gap: var(--ui-space-md); min-width: 0; }
 .focus-session-what > .focus-name { font-weight: var(--ui-weight-normal); }
 .focus-session-project { display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--ui-space-xs); max-width: 40%; color: var(--t-text-2); font-size: var(--ui-text-sm); white-space: nowrap; }
-.focus-session-project > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .focus-session-goals { flex: none; color: var(--t-text-2); font-size: var(--ui-text-sm); white-space: nowrap; }
 .focus-session-length { flex: none; min-width: 8ch; text-align: right; white-space: nowrap; }
 .focus-detail { display: flex; flex-direction: column; gap: var(--ui-space-md); padding: var(--ui-space-md) var(--ui-space-sm) var(--ui-space-lg) calc(var(--ui-space-2xl) + var(--ui-space-2xs)); }

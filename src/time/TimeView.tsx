@@ -4,7 +4,7 @@ import type { Status } from "../api";
 import type { Away } from "../countdown/api";
 import { dateToDay, formatClock, formatDayLong, formatDayShort, formatMonth } from "../format";
 import { DateField } from "../theme-kit/ui/DateField";
-import { IconButton } from "../ui";
+import { ErrorNotice, IconButton } from "../ui";
 import {
   type ActivityTotal,
   type DayTotal,
@@ -251,7 +251,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                         aria-current={t.day === day ? "date" : undefined}
                         onClick={() => goTo(t.day)}
                       >
-                        <span className="day-name">{formatDayShort(t.day)}</span>
+                        <span className="day-name truncate">{formatDayShort(t.day)}</span>
                         <span className="day-tracked">{t.user_ms > 0 ? formatLength(t.user_ms) : "Nothing tracked"}</span>
                         <span className="day-count">
                           {t.active_ms > 0 ? `of ${formatLength(t.active_ms)} active` : "No activity"}
@@ -307,19 +307,15 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
 
         <div className="view-scroll">
           {(error || loadError) && (
-            <div className="banner" role="alert">
-              <span>{error || `The time record could not be read. ${loadError}`}</span>
-              <button
-                type="button"
-                className="btn ghost small"
-                onClick={() => {
-                  setError("");
-                  if (loadError) load();
-                }}
-              >
-                {error ? "Dismiss" : "Try again"}
-              </button>
-            </div>
+            <ErrorNotice
+              action={error ? "Dismiss" : "Try again"}
+              onAction={() => {
+                setError("");
+                if (loadError) load();
+              }}
+            >
+              {error || `The time record could not be read. ${loadError}`}
+            </ErrorNotice>
           )}
 
           {away && (
@@ -456,13 +452,13 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                                 <td>
                                   <span className="entry-project">
                                     <Dot color={info.color} />
-                                    <span>{info.name}</span>
+                                    <span className="truncate">{info.name}</span>
                                   </span>
                                 </td>
                                 <td className="entry-description">
                                   <span className="entry-description-text">
                                     {e.owner !== USER && <span className="badge own">{e.owner}</span>}
-                                    <span className={e.description ? "entry-text" : "entry-text muted"}>{e.description || "No description"}</span>
+                                    <span className={e.description ? "entry-text truncate" : "entry-text truncate muted"}>{e.description || "No description"}</span>
                                   </span>
                                   <TagChips tags={e.tags} />
                                 </td>
@@ -509,12 +505,12 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                             <li key={suggestionKey(s)} className="suggestion-row" data-project-id={s.project_id}>
                               <span className="entry-project">
                                 <Dot color={info.color} />
-                                <span>{info.name}</span>
+                                <span className="truncate">{info.name}</span>
                               </span>
                               <span className="num">
                                 {formatClock(s.start_ts)} to {formatClock(s.end_ts)}
                               </span>
-                              <span className="suggestion-detail">
+                              <span className="suggestion-detail truncate">
                                 {formatLength(s.active_ms)} active in {s.apps.map((a) => view.names.get(a) ?? a).join(", ")}
                               </span>
                               <span className="suggestion-actions">

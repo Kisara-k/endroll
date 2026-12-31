@@ -199,8 +199,8 @@ export function Bars({ bars, stacked, label }: BarsProps) {
       {bars.map((b) => (
         <li key={b.key} className="bar-row" data-key={b.key} data-ms={b.ms}>
           <span className="bar-label">
-            <span className="bar-name">{b.label}</span>
-            {b.detail && <span className="bar-detail">{b.detail}</span>}
+            <span className="bar-name truncate">{b.label}</span>
+            {b.detail && <span className="bar-detail truncate">{b.detail}</span>}
           </span>
           <span className="bar-track" aria-hidden="true">
             <span className="bar-fill" style={{ width: `${barShare(b.ms, max)}%`, background: b.color }} />

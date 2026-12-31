@@ -74,7 +74,7 @@ const Thumb = memo(function Thumb({
         </span>
         <span className="thumb-caption">
           <span className="thumb-time">{time}</span>
-          <span className="thumb-app">{appLabel(shot)}</span>
+          <span className="thumb-app truncate">{appLabel(shot)}</span>
           {Source && (
             <span className="thumb-source" title={SOURCE_LABELS[shot.source]}>
               <Source size={13} aria-hidden="true" />

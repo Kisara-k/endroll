@@ -1,4 +1,5 @@
 // The Windows part of the Screenshots view: open windows, watched ones and the sizes on offer.
+import { Info } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type RecorderCommand, type Settings, type Size, type Status, type WindowInfo, api } from "../api";
 import { toast } from "../theme-kit/ui/toast";
@@ -125,9 +126,10 @@ export function WindowsPart(p: Props) {
     <main className="main card flush" data-screen="windows">
       <div className="view-scroll capture-scroll">
         {p.status?.screenshots_paused && (
-          <div className="notice notice-compact">
-            <span className="notice-text">Screenshots are off. Watching starts once they are turned on.</span>
-            <button type="button" className="btn primary" disabled={p.busy} onClick={() => p.onRecorderCommand("resume_screenshots")}>
+          <div className="notice warn" role="status">
+            <Info aria-hidden="true" />
+            <p>Screenshots are off. Watching starts once they are turned on.</p>
+            <button type="button" className="btn primary small" disabled={p.busy} onClick={() => p.onRecorderCommand("resume_screenshots")}>
               Turn on screenshots
             </button>
           </div>

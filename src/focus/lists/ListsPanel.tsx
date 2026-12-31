@@ -81,7 +81,7 @@ export function ListsPanel() {
                   <span className="list-name">{list.name}</span>
                   <span className="badge">{modeLabel(list.mode)}</span>
                 </span>
-                <span className="list-glance">{glance(list.items, apps) || "Nothing listed, so nothing is restricted."}</span>
+                <span className="list-glance truncate">{glance(list.items, apps) || "Nothing listed, so nothing is restricted."}</span>
               </button>
               <IconButton className="small" label={`Edit ${list.name}`} onClick={() => setEditing(list)}>
                 <Pencil size={15} />

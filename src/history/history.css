@@ -1,4 +1,4 @@
-/* The History view and the Undo notice. */
+/* The History view. */
 @layer app {
 .history .day-head p { color: var(--t-text-2); }
 .history-selection { display: flex; align-items: center; gap: var(--ui-space-sm); font-variant-numeric: tabular-nums; }
@@ -14,7 +14,7 @@
 .history-toggle svg { transition: transform var(--ui-duration) ease-out; }
 .history-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
 .history-time { color: var(--t-text-2); font-size: var(--ui-text-sm); font-variant-numeric: tabular-nums; }
-.history-who { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.history-who { justify-self: start; max-width: 100%; }
 .history-who[data-who='app_ai'], .history-who[data-who='agent'] { color: var(--t-accent-text); }
 .history-text { min-width: 0; overflow-wrap: anywhere; user-select: text; }
 .history-count { margin-left: var(--ui-space-sm); color: var(--t-text-2); font-size: var(--ui-text-sm); }
@@ -27,13 +27,6 @@
 .history-sides thead th { border-top: 0; color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-semibold); }
 .history-sides tbody th { width: 30%; color: var(--t-text-2); font-weight: 400; }
 .history-choices { flex-wrap: wrap; justify-content: flex-end; }
-
-/* The Undo notice is a toast in a stack of its own, as the kit's toasts take no button. Two lines of
-   text at most, which --app-notice-room counts on; an error is shown whole and stays until dismissed. */
-.undo-notice:not(:empty) { anchor-name: --undo-notice; padding-top: var(--ui-space-sm); }
-.undo-notice [data-kind='success'] .toast-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-/* The kit's own toasts stand above it. */
-.toasts[popover] { bottom: anchor(--undo-notice top, var(--ui-space-xl)); }
 
 @media (max-width: 759px) {
   .history-row { grid-template-columns: 30px 5ch minmax(0, 1fr) auto; grid-template-areas: "lead time who state" ". text text text" ". actions actions actions"; }

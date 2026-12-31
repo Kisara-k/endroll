@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Download, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DayPage } from "../day/DayPage";
 import { FigureList, HourChart } from "../day/Figures";
@@ -37,7 +37,7 @@ import {
   shiftDay,
 } from "./logic";
 import { requestDay } from "./goto";
-import { IconButton } from "../ui";
+import { ErrorNotice, IconButton } from "../ui";
 import { pickImportPath, pickSavePath } from "./files";
 import { type Bar, Bars, type ViewProps, errorText, projectInfo, useRefresh } from "./parts";
 import { exportFileName, exportSummary, importSummary } from "./tags";
@@ -344,16 +344,15 @@ export function ReportsView({ onShowScreenshots, onView }: Props) {
           </section>
 
           {notice && (
-            <div className="notice" data-notice={notice.kind} role={notice.kind === "error" ? "alert" : "status"}>
-              <div className="notice-body">
+            <div className={`notice ${notice.kind === "error" ? "danger" : "good"}`} data-notice={notice.kind} role={notice.kind === "error" ? "alert" : "status"}>
+              {notice.kind === "error" ? <AlertTriangle aria-hidden="true" /> : <Check aria-hidden="true" />}
+              <div>
                 {notice.lines.map((l) => (
-                  <p key={l} className={notice.kind === "error" ? "field-problem" : "notice-text"}>
-                    {l}
-                  </p>
+                  <p key={l}>{l}</p>
                 ))}
                 {notice.errors.length > 0 && (
                   <>
-                    <p className="notice-text">
+                    <p>
                       {notice.errors.length === 1 ? "1 row could not be read and was skipped:" : `${notice.errors.length} rows could not be read and were skipped:`}
                     </p>
                     <ul className="notice-errors">
@@ -371,17 +370,14 @@ export function ReportsView({ onShowScreenshots, onView }: Props) {
           )}
 
           {error && (
-            <div className="banner" role="alert">
-              <span>The report could not be read. {error}</span>
-              <button type="button" className="btn ghost small" onClick={load}>
-                Try again
-              </button>
-            </div>
+            <ErrorNotice action="Try again" onAction={load}>
+              The report could not be read. {error}
+            </ErrorNotice>
           )}
 
           {choice.kind === "custom" && !custom ? (
             <div className="empty">
-              <h2>Pick a range</h2>
+              <h2 className="empty-title">Pick a range</h2>
               <p>Choose a first and a last day. The last day cannot be before the first.</p>
             </div>
           ) : !report || !current ? (
@@ -392,7 +388,7 @@ export function ReportsView({ onShowScreenshots, onView }: Props) {
             )
           ) : nothing ? (
             <div className="empty" data-report="empty">
-              <h2>Nothing in this range</h2>
+              <h2 className="empty-title">Nothing in this range</h2>
               <p>
                 {tagFilter !== ""
                   ? `No time tagged ${tagFilter} was entered from ${formatRange(current.range)}.`

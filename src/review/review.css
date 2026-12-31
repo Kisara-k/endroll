@@ -6,7 +6,6 @@
 .sort-last { color: var(--t-text-2); user-select: text; overflow-wrap: anywhere; }
 .sort-last strong { color: var(--t-text); font-weight: var(--ui-weight-semibold); }
 .sort-last[data-state='failed'] { color: var(--ui-danger); }
-.sort-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-sm) var(--ui-space-lg); padding: var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-sm) var(--ui-space-lg); border-radius: var(--app-inner-radius); background: var(--t-accent-subtle); overflow-wrap: anywhere; }
 .sort-review { display: grid; gap: var(--ui-space-2xs); padding: var(--ui-space-md) var(--ui-space-lg); border-radius: var(--app-inner-radius); background: var(--t-raised); }
 .sort-review > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-sm); min-height: var(--ui-control-height); }
 .sort-review h3 { display: flex; align-items: center; gap: var(--ui-space-sm); margin: 0; font: var(--ui-title-card); }

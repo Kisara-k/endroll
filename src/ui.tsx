@@ -1,4 +1,5 @@
 // Small controls on top of theme-kit's, for the whole app.
+import { AlertTriangle } from "lucide-react";
 import { type ButtonHTMLAttributes, type ReactNode, useSyncExternalStore } from "react";
 import { Combobox, type ComboboxOption, Select } from "./theme-kit/ui/Combobox";
 
@@ -21,6 +22,28 @@ export function IconButton({ label, hint, children, className, ...rest }: IconBu
     >
       {children}
     </button>
+  );
+}
+
+interface ErrorNoticeProps {
+  children: ReactNode;
+  /** What the button does. */
+  action?: string;
+  onAction: () => void;
+  /** With the page's own margin, where nothing around it has one. */
+  inset?: boolean;
+}
+
+/** What went wrong, in the page until it is dismissed or tried again. */
+export function ErrorNotice({ children, action = "Dismiss", onAction, inset }: ErrorNoticeProps) {
+  return (
+    <div className={inset ? "notice danger notice-inset" : "notice danger"} role="alert">
+      <AlertTriangle aria-hidden="true" />
+      <p>{children}</p>
+      <button type="button" className="btn ghost small" onClick={onAction}>
+        {action}
+      </button>
+    </div>
   );
 }
 
@@ -67,6 +90,6 @@ const onResize = (listener: () => void) => {
 /** Screen pixels in one CSS pixel. It changes with the zoom, which also resizes the page. */
 export const useDevicePixelRatio = () => useSyncExternalStore(onResize, () => window.devicePixelRatio);
 
-/** Escape for this dialog, and not for a list or a picker that is open over it. */
+/** Escape for this dialog, and not for a list or a picker that is open over it. Notifications are popovers too, but do not take Escape. */
 export const closesDialog = (e: KeyboardEvent) =>
-  e.key === "Escape" && !e.defaultPrevented && !document.querySelector(":popover-open");
+  e.key === "Escape" && !e.defaultPrevented && !document.querySelector(":popover-open:not(.toasts)");

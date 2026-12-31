@@ -1,7 +1,7 @@
 ---
-updated: 2026-12-30
+updated: 2027-01-01
 branch: main
-history: [2026-12-30-window-video-recording, 2026-12-30-window-screenshots, 2026-12-27-closing-stays-the-default, 2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
+history: [2027-01-01-kit-elements-replace-own, 2026-12-30-window-video-recording, 2026-12-30-window-screenshots, 2026-12-27-closing-stays-the-default, 2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
 plan: docs/PLAN.md
 ---
 
@@ -15,6 +15,12 @@ go to `docs/history/`, not here.
 Deliver what [SPEC.md](SPEC.md) specifies. M5 (instruction box with Endroll's own AI, history with
 undo, models as settings, interface for Franziska) is built and checked on the release build; two
 criteria wait for a real day of use and for Franziska herself.
+
+## State (theme-kit 5.13.0, 2027-01-01)
+- The viewer uses the kit's own notices, navigation, search field and Undo notifications
+  ([record](history/records/2027-01-01-kit-elements-replace-own.md)).
+- [verified, sample data in a headless browser] Layout at nine appearance settings, 1500 and 1000 px wide; Undo, conflict, search.
+- [not run] The release build and the scripts that walk it (`viewer-check.ps1`, `window-check.mjs`), whose selector changed.
 
 ## State (video of windows, 2026-12-30)
 M12 is built ([record](history/records/2026-12-30-window-video-recording.md)); `scripts/video-check.mjs` covers it on the release build.
@@ -63,14 +69,13 @@ M6 to M10 are built. [PLAN.md](PLAN.md) lists what waits for a person (T15 to T1
 ## State (export by tag, Undo notice, 2026-12-25)
 - [verified, release viewer, temporary home] Export CSV writes the entries of the tag the report shows;
   the last row of a page can be scrolled clear of the Undo notice, which now is a toast bottom right.
-- [open] When theme-kit's `toast()` takes an action, use it and remove the notice's own stack.
 
 ## State (screenshots optional, 2026-12-23)
 - Screenshots are off at every start of the recorder and turned on in the tray menu or the top bar
   (R22, [record](history/records/2026-12-23-screenshots-off-by-default.md)). Results are in the record.
 
 ## State (appearance, 2026-12-24)
-- The viewer uses `theme-kit` 5.2.0 for its look and every control, with an Appearance part in
+- The viewer uses `theme-kit` 5.13.0 for its look and every control, with an Appearance part in
   Settings (R57, AC34, [record](history/records/2026-12-24-appearance-from-theme-kit.md)).
 - Error, warning and recording colors follow the kit's `--ui-danger-color` and `--ui-warning-color`;
   the tray icon and the program icon do not
@@ -79,7 +84,6 @@ M6 to M10 are built. [PLAN.md](PLAN.md) lists what waits for a person (T15 to T1
   kit's controls ([record](history/records/2026-12-24-library-values-everywhere.md)).
 - Density, font, text size and zoom are settings, and the app's spacing, titles and row heights follow
   them ([record](history/records/2026-12-27-density-text-size-font-and-zoom.md)).
-- [open] At text size 130% the kit's time field cuts off its "HH:MM" hint; the fix belongs in the kit.
 - `src/dev-theme.css` is written by a test: after a change of `theme-kit.json` or an update of the
   kit, run `cargo test -p endroll-viewer theme` with `ENDROLL_WRITE_SAMPLE=1`.
 

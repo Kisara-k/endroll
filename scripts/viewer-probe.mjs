@@ -44,7 +44,7 @@ const result = await evaluate(`(async () => {
   await sleep(6000);
   out.screenshotsTurnedOn = shots()?.dataset.state ?? null;
   // The viewer opens on Time: read that screen first, then switch to Screenshots.
-  const view = (name) => document.querySelector('.views button[data-view="' + name + '"]');
+  const view = (name) => document.querySelector('.nav-tabs button[data-view="' + name + '"]');
   view("time")?.click();
   await sleep(1500);
   out.time = {

@@ -60,7 +60,7 @@ export function PlannedPanel({ planned, choices, disabled, act, run }: Props) {
             return (
               <li key={schedule.id} className="focus-planned" data-off={schedule.enabled ? undefined : "true"}>
                 <div className="focus-planned-text">
-                  <span className="focus-name" title={name}>
+                  <span className="focus-name truncate" title={name}>
                     {name}
                   </span>
                   <span className="focus-facts">

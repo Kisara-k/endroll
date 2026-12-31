@@ -50,7 +50,7 @@ export function CurrentPanel({ current, choices, report, disabled, act }: Props)
         <span className="focus-state" data-status={s.status} role="status">
           {stateText(s, now)}
         </span>
-        {current.list && <span className="badge focus-list">{listText(current.list)}</span>}
+        {current.list && <span className="badge focus-list truncate">{listText(current.list)}</span>}
       </div>
 
       <div className="focus-time">
@@ -64,7 +64,7 @@ export function CurrentPanel({ current, choices, report, disabled, act }: Props)
         </span>
       </div>
       {share !== null && (
-        <span className="focus-progress" aria-hidden="true">
+        <span className="progress-bar" aria-hidden="true">
           <span style={{ width: `${share * 100}%` }} />
         </span>
       )}

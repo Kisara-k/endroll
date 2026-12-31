@@ -45,6 +45,9 @@ function recorderState(status: Status | null, known: boolean) {
   };
 }
 
+/** The color of a state's dot, by the kit's words. */
+const STATE_DOT: Record<string, string> = { on: "danger", paused: "warn", off: "" };
+
 interface Part {
   id: "screenshots" | "tracking";
   name: string;
@@ -90,7 +93,7 @@ export function TopBar(p: Props) {
         <h1>Endroll</h1>
       </div>
 
-      <nav className="views glide" aria-label="Views">
+      <nav className="nav-tabs glide" aria-label="Views">
         {VIEWS.map((v) => (
           <button
             key={v.id}
@@ -106,9 +109,9 @@ export function TopBar(p: Props) {
 
       <section className="recorder" aria-label="Recorder">
         <div className="recorder-state" role="status">
-          <span className={`state-dot state-${state.kind}`} aria-hidden="true" />
+          <span className={`dot ${STATE_DOT[state.kind]}`} aria-hidden="true" />
           <span className="recorder-text">{state.text}</span>
-          {state.detail && <span className="recorder-detail">{state.detail}</span>}
+          {state.detail && <span className="recorder-detail truncate">{state.detail}</span>}
         </div>
         {p.status && (
           <div className="recorder-parts" role="group" aria-label="Screenshots and time tracking">
@@ -126,7 +129,7 @@ export function TopBar(p: Props) {
                   disabled={p.busy}
                   onClick={() => p.onRecorderCommand(`${part.paused ? "resume" : "pause"}_${part.id}`)}
                 >
-                  <span className={`state-dot state-${part.kind}`} aria-hidden="true" />
+                  <span className={`dot ${STATE_DOT[part.kind]}`} aria-hidden="true" />
                   {part.id === "screenshots" ? <Camera size={14} aria-hidden="true" /> : <Clock size={14} aria-hidden="true" />}
                   <span className="part-name">{part.name}</span>
                 </button>

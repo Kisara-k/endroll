@@ -3,7 +3,7 @@
 import { ChevronRight, Eraser, History, Redo2, Undo2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog, errorText, useRefresh } from "../time/parts";
-import { IconButton } from "../ui";
+import { ErrorNotice, IconButton } from "../ui";
 import { takeBack } from "./actions";
 import {
   type ChangeView,
@@ -135,7 +135,7 @@ export function HistoryView() {
       <time className="history-time" dateTime={row.at}>
         {clock(row.at)}
       </time>
-      <span className="badge history-who" data-who={row.who.kind}>
+      <span className="badge history-who truncate" data-who={row.who.kind}>
         {whoLabel(row.who)}
       </span>
       <span className="history-text">{row.text}</span>
@@ -182,7 +182,7 @@ export function HistoryView() {
           <time className="history-time" dateTime={item.at}>
             {clock(item.at)}
           </time>
-          <span className="badge history-who" data-who={item.who.kind}>
+          <span className="badge history-who truncate" data-who={item.who.kind}>
             {whoLabel(item.who)}
           </span>
           <span className="history-text">
@@ -268,21 +268,16 @@ export function HistoryView() {
 
       <div className="view-scroll">
         {error && (
-          <div className="banner" role="alert">
-            <span>{error}</span>
-            <button type="button" className="btn ghost small" onClick={() => setError("")}>
-              Dismiss
-            </button>
-          </div>
+          <ErrorNotice onAction={() => setError("")}>
+            {error}
+          </ErrorNotice>
         )}
         {page === null ? (
           <div className="empty" aria-busy="true" />
         ) : page.items.length === 0 ? (
           <div className="empty">
-            <span className="empty-icon" aria-hidden="true">
-              <History size={22} />
-            </span>
-            <h2>Nothing has changed yet</h2>
+            <History aria-hidden="true" />
+            <h2 className="empty-title">Nothing has changed yet</h2>
             <p>Timers, entries, projects, rules and settings appear here, each with Undo.</p>
           </div>
         ) : (

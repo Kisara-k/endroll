@@ -47,7 +47,7 @@ export function Sidebar(p: Props) {
                       aria-current={d.day === p.selectedDay ? "date" : undefined}
                       onClick={() => p.onSelectDay(d.day)}
                     >
-                      <span className="day-name">{formatDayShort(d.day)}</span>
+                      <span className="day-name truncate">{formatDayShort(d.day)}</span>
                       <span className="day-count">{formatCount(d.count)}</span>
                     </button>
                   </li>
@@ -73,7 +73,7 @@ export function Sidebar(p: Props) {
             </p>
             {limit > 0 && (
               <div
-                className="meter"
+                className="progress-bar"
                 role="progressbar"
                 aria-label="Storage used"
                 aria-valuemin={0}

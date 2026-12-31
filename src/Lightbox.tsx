@@ -110,7 +110,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onKeep, onM
           <span className="badge">{appLabel(shot)}</span>
           <span className="badge">{triggerLabel(shot.trigger)}</span>
           <span className="badge lightbox-source">{SOURCE_LABELS[shot.source]}</span>
-          <span className="lightbox-title" title={shot.title || "No window title"}>
+          <span className="lightbox-title truncate" title={shot.title || "No window title"}>
             {shot.title || "No window title"}
           </span>
         </div>
@@ -185,7 +185,7 @@ export function Lightbox({ shots, index, onIndex, onClose, onDelete, onKeep, onM
       >
         {failed ? (
           <div className="empty">
-            <h2>This screenshot cannot be shown</h2>
+            <h2 className="empty-title">This screenshot cannot be shown</h2>
             <p>Its image file is missing or damaged.</p>
           </div>
         ) : (

@@ -14,10 +14,10 @@
 .todo-handle:hover { color: var(--t-text); }
 .todo-handle:active { cursor: grabbing; }
 .todo-row > input { grid-column: 2; margin: calc((var(--ui-control-height-sm) - 16px) / 2) 0 0; }
-.todo-text { display: grid; grid-column: 3; gap: var(--ui-space-3xs); align-content: center; min-width: 0; min-height: var(--ui-control-height-sm); }
+.todo-text { display: grid; grid-column: 3; gap: var(--ui-space-3xs); min-width: 0; padding-block: calc((var(--ui-control-height-sm) - 1lh) / 2); }
 .todo-title { overflow-wrap: anywhere; }
 .todo-row[data-done] .todo-title { color: var(--t-text-2); text-decoration: line-through; }
-.todo-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.todo-note { color: var(--t-text-2); font-size: var(--ui-text-sm); }
 .todo-meta { display: flex; flex-wrap: wrap; gap: 0 var(--ui-space-md); color: var(--t-text-2); font-size: var(--ui-text-xs); font-variant-numeric: tabular-nums; }
 .todo-project { display: inline-flex; align-items: center; gap: var(--ui-space-2xs); min-width: 0; overflow-wrap: anywhere; }
 .todo-actions { display: flex; grid-column: 4; }

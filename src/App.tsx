@@ -1,4 +1,4 @@
-import { Bookmark, Search, X } from "lucide-react";
+import { Bookmark, Check, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type ArchiveInfo,
@@ -30,9 +30,11 @@ import { Lightbox } from "./Lightbox";
 import { SettingsDialog } from "./SettingsDialog";
 import { Sidebar } from "./Sidebar";
 import { Select } from "./theme-kit/ui/Combobox";
+import { SearchField } from "./theme-kit/ui/SearchField";
 import { TimeField } from "./theme-kit/ui/TimeField";
 import { Timeline } from "./Timeline";
 import { TopBar, VIEWS, type View } from "./TopBar";
+import { ErrorNotice } from "./ui";
 import { ProjectsView } from "./time/ProjectsView";
 import { ReportsView } from "./time/ReportsView";
 import { TimeView } from "./time/TimeView";
@@ -363,12 +365,9 @@ export default function App() {
       />
 
       {error && (
-        <div className="banner" role="alert">
-          <span>{error}</span>
-          <button type="button" className="btn ghost small" onClick={() => setError("")}>
-            Dismiss
-          </button>
-        </div>
+        <ErrorNotice onAction={() => setError("")}>
+          {error}
+        </ErrorNotice>
       )}
 
       {status?.away && view !== "time" && <AwayNotice away={status.away} onReview={() => changeView("time")} />}
@@ -415,8 +414,9 @@ export default function App() {
       )}
 
       {view === "screenshots" && part === "archive" && footage.report && (
-        <div className="notice notice-compact" data-notice="export" role="status">
-          <span className="notice-text">{footage.report}</span>
+        <div className="notice good" data-notice="export" role="status">
+          <Check aria-hidden="true" />
+          <p>{footage.report}</p>
           <button type="button" className="btn ghost small" onClick={footage.dismissReport}>
             Dismiss
           </button>
@@ -467,17 +467,12 @@ export default function App() {
                     </p>
                   </div>
                   <div className="filters">
-                    <label className="search">
-                      <Search size={14} aria-hidden="true" />
-                      <input
-                        type="text"
-                        className="input"
-                        placeholder="Window title or app"
-                        aria-label="Filter by window title or application"
-                        value={filters.query}
-                        onChange={(e) => setFilters({ ...filters, query: e.target.value })}
-                      />
-                    </label>
+                    <SearchField
+                      label="Filter by window title or application"
+                      placeholder="Window title or app"
+                      value={filters.query}
+                      onChange={(query) => setFilters({ ...filters, query })}
+                    />
                     <label className="time-range">
                       <span>From</span>
                       <TimeField aria-label="From time" value={filters.from} onChange={(from) => setFilters({ ...filters, from })} />
@@ -526,7 +521,7 @@ export default function App() {
                         aria-pressed={filters.apps.has(a.app)}
                         onClick={() => toggleApp(a.app)}
                       >
-                        <span className="chip-label">{a.label}</span>
+                        <span className="chip-label truncate">{a.label}</span>
                         <span className="chip-count">{formatCount(a.count)}</span>
                       </button>
                     ))}
@@ -537,7 +532,7 @@ export default function App() {
                   <div className="empty" aria-busy="true" />
                 ) : visible.length === 0 ? (
                   <div className="empty">
-                    <h2>No screenshots match these filters</h2>
+                    <h2 className="empty-title">No screenshots match these filters</h2>
                     <p>Try another application or a wider time range.</p>
                     <button type="button" className="btn" onClick={() => setFilters(NO_FILTERS)}>
                       Clear filters
@@ -559,7 +554,7 @@ export default function App() {
               </>
             ) : (
               <div className="empty">
-                <h2>Nothing recorded yet</h2>
+                <h2 className="empty-title">Nothing recorded yet</h2>
                 <p>
                   {status?.screenshots_paused
                     ? "Screenshots are off. Turn them on in the top bar or the tray menu when you want a visual record; they stay on until you turn them off or Endroll restarts."

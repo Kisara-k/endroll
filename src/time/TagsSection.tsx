@@ -129,7 +129,7 @@ export function useTagManagement(): { section: ReactNode; dialogs: ReactNode } {
         <ul className="tag-manage" aria-label="Tags">
           {(tags ?? []).map((t) => (
             <li key={t.id} className="tag-manage-row" data-tag-id={t.id}>
-              <span className="tag-manage-name" title={t.name}>
+              <span className="tag-manage-name truncate" title={t.name}>
                 {t.name}
               </span>
               <span className="tag-manage-count">{t.entries}</span>

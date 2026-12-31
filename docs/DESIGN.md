@@ -42,14 +42,18 @@ image pixel on one screen pixel at every zoom.
 
 ## Components
 - From the kit: buttons (`.btn`, one `.primary` per view), fields, dropdowns, number, date and time
-  fields, sliders, switches, toggle bars, chips, badges, dialogs, color pickers and tooltips. No
+  fields, sliders, switches, toggle bars, chips, badges, dialogs, color pickers, tooltips, the search
+  field, the view buttons (`.nav-tabs`), messages in the page (`.notice`), notifications with Undo
+  (`toast`), empty states, dots, progress bars and shortened text (`.truncate`). No
   control is drawn by the browser. The Models page is `agent-kit`'s and uses the same controls; the
   app only places it (`src/models/panel.css`).
-- `src/ui.tsx` holds the thin wrappers: `IconButton`, `Switch`, and `Choice` (a dropdown that gets a
+- `src/ui.tsx` holds the thin wrappers: `IconButton`, `Switch`, `ErrorNotice` (what went wrong, with
+  Dismiss or Try again), and `Choice` (a dropdown that gets a
   search field when the list is long).
-- The app's own, on tokens: the tag field, the time axis (`.axis-seg`), the view switch (the look
-  of a toggle bar, with `aria-current`), presets in two parts, and the Undo notice (a toast of the
-  kit, bottom right, in a stack of its own because the kit's toasts take no button).
+- The app's own, on tokens: the tag field, the time axis (`.axis-seg`), and
+  presets in two parts. Charts keep their own bars (`.bar-track`).
+- A change made in the viewer shows a notification with Undo. The next one takes its place, as older
+  changes are in History.
 - Lists: rows on a transparent ground, `--t-raised` on hover.
 
 ## Layout
@@ -87,7 +91,7 @@ image pixel on one screen pixel at every zoom.
   grouped panels on the right; Save and Revert sit in the header and act on the whole tab.
 - **Tags**: small chips, in the timer bar, the entry dialog and under an entry's
   description; one tag field everywhere (a comma or Enter ends a tag, suggestions below).
-- **Time away**: a banner above the timer bar with the two choices, keep or discard; it never
+- **Time away**: a notice above the timer bar with the two choices, keep or discard; it never
   opens a dialog on its own.
 - **Day** (in Reports): one line of totals, then panels in a grid; each panel that shows something editable
   elsewhere has a quiet button to that place. Breaks stand under work, never added to it.

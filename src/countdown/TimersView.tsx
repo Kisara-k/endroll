@@ -6,7 +6,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { type Settings, type Status, api } from "../api";
 import { NumberField } from "../theme-kit/ui/NumberField";
 import { ToggleBar } from "../theme-kit/ui/ToggleBar";
-import { IconButton, Switch } from "../ui";
+import { ErrorNotice, IconButton, Switch } from "../ui";
 import { ConfirmDialog, errorText, useRefresh } from "../time/parts";
 import { type CountdownAction, type CountdownView, MAX_NAME, MAX_PRESETS, type Preset, countdownApi } from "./api";
 import {
@@ -78,7 +78,7 @@ function Row(p: {
     <li className="countdown-row" data-countdown-id={c.id} data-phase={c.phase} data-selected={p.selected ? "true" : undefined}>
       <button type="button" className="row-main" aria-current={p.selected ? "true" : undefined} onClick={p.onSelect}>
         <span className="row-title">
-          <span className="row-name">{c.name}</span>
+          <span className="row-name truncate">{c.name}</span>
           {c.shown && (
             <span className="badge row-tray">
               <Bell size={11} aria-hidden="true" />
@@ -102,7 +102,7 @@ function Row(p: {
       <IconButton label={`Delete ${c.name}`} data-action="row-delete" onClick={p.onDelete}>
         <Trash2 size={16} />
       </IconButton>
-      <span className="row-progress" aria-hidden="true">
+      <span className="progress-bar row-progress" aria-hidden="true">
         <span style={{ width: `${Math.round(share * 1000) / 10}%` }} />
       </span>
     </li>
@@ -398,10 +398,8 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
   } else if (!status) {
     body = (
       <div className="empty" data-state="recorder-stopped">
-        <span className="empty-icon" aria-hidden="true">
-          <Timer size={22} />
-        </span>
-        <h2>The recorder is not running</h2>
+        <Timer aria-hidden="true" />
+        <h2 className="empty-title">The recorder is not running</h2>
         <p>Countdowns run inside the recorder, so they keep going with this window closed. Start it to create and run timers.</p>
         <button type="button" className="btn primary" onClick={onStartRecorder} disabled={busy}>
           Start recording
@@ -436,7 +434,7 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
                 {presets.map((p) => (
                   <span key={`${p.name}|${p.duration_ms}`} className="preset" data-preset={p.name}>
                     <button type="button" className="preset-start" onClick={() => startPreset(p)} title={`Start ${p.name}, ${formatSpan(p.duration_ms)}`}>
-                      <span className="preset-name">{p.name}</span>
+                      <span className="preset-name truncate">{p.name}</span>
                       <span className="chip-count">{formatSpan(p.duration_ms)}</span>
                     </button>
                     <button
@@ -515,12 +513,9 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
         </header>
 
         {error && tab === "timers" && (
-          <div className="banner banner-inset" role="alert">
-            <span>{error}</span>
-            <button type="button" className="btn ghost small" onClick={() => setError("")}>
-              Dismiss
-            </button>
-          </div>
+          <ErrorNotice inset onAction={() => setError("")}>
+            {error}
+          </ErrorNotice>
         )}
 
         {tab === "timers" && body}

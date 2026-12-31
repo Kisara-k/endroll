@@ -1,14 +1,16 @@
 // Sort activity: start a run, and decide the groups the model was not sure about. What it was sure
 // about is already assigned; the Assistant and History views list it with Undo.
-import { Check, Shuffle, Undo2, X } from "lucide-react";
+import { Check, Shuffle, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { onRequestsChanged } from "../assistant/api";
 import { takeBack } from "../history/actions";
 import { historyApi, onBackend } from "../history/api";
 import { Select } from "../theme-kit/ui/Combobox";
+import { toast } from "../theme-kit/ui/toast";
 import { type Project, timeApi } from "../time/api";
 import { dateInputValue, formatLength, presetRange } from "../time/logic";
 import { ProjectSelect, errorText, projectInfo, useRefresh } from "../time/parts";
+import { ErrorNotice } from "../ui";
 import { type Decision, type PendingReview, type ReviewGroup, type SortStatus, sortApi } from "./api";
 import { dayLabel } from "./text";
 import "./review.css";
@@ -22,11 +24,6 @@ const SPANS = [
   { value: "yesterday", label: "Yesterday" },
   { value: "last_7_days", label: "Last 7 days" },
 ] satisfies { value: SpanId; label: string }[];
-
-interface Done {
-  text: string;
-  changes: number[];
-}
 
 interface RowProps {
   group: ReviewGroup;
@@ -82,7 +79,6 @@ export function SortView() {
   const [span, setSpan] = useState<SpanId>("yesterday");
   /** Picks that differ from the model's guess, by "request/group". */
   const [picks, setPicks] = useState<Record<string, number | null>>({});
-  const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -115,7 +111,6 @@ export function SortView() {
   const run = () =>
     act(async () => {
       const { from, to } = presetRange(span);
-      setDone(null);
       // The range ends at the start of the day after its last one.
       await sortApi.run(dateInputValue(from), dateInputValue(to - 1));
     });
@@ -129,19 +124,21 @@ export function SortView() {
 
   const decide = (review: PendingReview, decisions: Decision[], text: string) =>
     act(async () => {
-      setDone(null);
       const { changes } = await sortApi.decide(review.request, decisions);
-      setDone({ text, changes });
+      toast(text, "success", { undo: changes.length ? () => undo(changes) : null });
     });
 
-  const undo = (changes: number[]) =>
-    act(async () => {
+  const undo = async (changes: number[]) => {
+    try {
       const result = await takeBack(() => historyApi.undo(changes));
-      setDone({
-        text: result.conflicts.length ? "Some of it was changed since. Settle it in History." : "Undone.",
-        changes: [],
-      });
-    });
+      if (result.conflicts.length) toast("Some of it was changed since. Settle it in History.", "info");
+      else toast("Undone.");
+    } catch (e) {
+      throw new Error(errorText(e), { cause: e });
+    } finally {
+      await load();
+    }
+  };
 
   const last = status?.last ?? null;
   const running = last?.state === "waiting" || last?.state === "working";
@@ -172,12 +169,9 @@ export function SortView() {
       <div className="view-scroll">
         <div className="sort-column">
           {error && (
-            <div className="banner" role="alert">
-              <span>{error}</span>
-              <button type="button" className="btn ghost small" onClick={() => setError("")}>
-                Dismiss
-              </button>
-            </div>
+            <ErrorNotice onAction={() => setError("")}>
+              {error}
+            </ErrorNotice>
           )}
           {last && (
             <p className="sort-last" role="status" data-state={last.state}>
@@ -194,26 +188,13 @@ export function SortView() {
                       : last.answer}
             </p>
           )}
-          {done && (
-            <div className="sort-done" role="status">
-              <span>{done.text}</span>
-              {done.changes.length > 0 && (
-                <button type="button" className="btn small" disabled={busy} onClick={() => undo(done.changes)}>
-                  <Undo2 size={14} aria-hidden="true" />
-                  <span>Undo</span>
-                </button>
-              )}
-            </div>
-          )}
 
           {status === null ? (
             <div className="empty" aria-busy="true" />
           ) : reviews.length === 0 ? (
             <div className="empty">
-              <span className="empty-icon" aria-hidden="true">
-                <Shuffle size={22} />
-              </span>
-              <h2>Nothing waits for you</h2>
+              <Shuffle aria-hidden="true" />
+              <h2 className="empty-title">Nothing waits for you</h2>
               <p>Finished days are sorted when Endroll starts, while its AI may read window titles.</p>
             </div>
           ) : (

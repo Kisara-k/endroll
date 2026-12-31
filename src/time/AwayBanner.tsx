@@ -32,10 +32,10 @@ export function AwayBanner({ away, onResolved }: Props) {
   };
 
   return (
-    <section className="notice away" role="status" aria-label="Time away" data-away={away.from_ts}>
-      <Clock size={17} className="notice-icon" aria-hidden="true" />
-      <div className="notice-body">
-        <p className="notice-text">{awayText(away)}</p>
+    <section className="notice warn" role="status" aria-label="Time away" data-away={away.from_ts}>
+      <Clock aria-hidden="true" />
+      <div>
+        <p>{awayText(away)}</p>
         {error && (
           <p className="field-problem" role="alert">
             {error}
@@ -57,9 +57,9 @@ export function AwayBanner({ away, onResolved }: Props) {
 /** One line on the other views, with a way to the Time view where it is answered. */
 export function AwayNotice({ away, onReview }: { away: Away; onReview: () => void }) {
   return (
-    <div className="notice notice-compact" role="status" data-away-compact={away.from_ts}>
-      <Clock size={15} className="notice-icon" aria-hidden="true" />
-      <p className="notice-text">{awayText(away)}</p>
+    <div className="notice warn" role="status" data-away-compact={away.from_ts}>
+      <Clock aria-hidden="true" />
+      <p>{awayText(away)}</p>
       <button type="button" className="btn small" onClick={onReview}>
         Review in Time
       </button>

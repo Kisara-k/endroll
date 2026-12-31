@@ -67,7 +67,7 @@ export function TagInput({ tags, all, onChange, label, disabled }: InputProps) {
       <div className="tag-box" onMouseDown={(e) => e.target === e.currentTarget && (e.preventDefault(), input.current?.focus())}>
         {tags.map((t) => (
           <span key={t} className="tag-chip">
-            <span className="tag-name">{t}</span>
+            <span className="tag-name truncate">{t}</span>
             <button
               type="button"
               className="tag-remove"
@@ -139,7 +139,7 @@ export function TagInput({ tags, all, onChange, label, disabled }: InputProps) {
               }}
               onMouseEnter={() => setActive(i)}
             >
-              <span className="tag-option-name">{o.label}</span>
+              <span className="tag-option-name truncate">{o.label}</span>
               {o.count >= 0 && <span className="tag-option-count">{o.count}</span>}
             </li>
           ))}
@@ -162,7 +162,7 @@ export function TagChips({ tags, max = 3 }: { tags: string[]; max?: number }) {
     <span className="entry-tags" aria-label={`Tags: ${tags.join(", ")}`}>
       {tags.slice(0, max).map((t) => (
         <span key={t} className="tag-chip tag-chip-static" title={t}>
-          <span className="tag-name">{t}</span>
+          <span className="tag-name truncate">{t}</span>
         </span>
       ))}
       {rest > 0 && (

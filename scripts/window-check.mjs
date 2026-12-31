@@ -105,7 +105,7 @@ async function walk() {
   page.setDefaultTimeout(8000);
   // Clicks are sent to the elements: nothing of the window is on a screen.
   const click = (locator) => locator.first().dispatchEvent("click");
-  await click(page.locator('.views button[data-view="screenshots"]'));
+  await click(page.locator('.nav-tabs button[data-view="screenshots"]'));
   await click(page.getByRole("button", { name: "Windows", exact: true }));
   const row = page.locator(".window-row", { hasText: `${TITLE} stubborn` });
   await row.waitFor();

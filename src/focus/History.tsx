@@ -115,11 +115,11 @@ function Row({ report, choices, open, onToggle, onDelete, run }: RowProps) {
           {formatClock(s.started_ts)} to {formatClock(s.ended_ts ?? s.started_ts)}
         </span>
         <span className="focus-session-what">
-          <span className={s.intention ? "focus-name" : "focus-name muted"}>{s.intention || "No intention"}</span>
+          <span className={s.intention ? "focus-name truncate" : "focus-name truncate muted"}>{s.intention || "No intention"}</span>
           {s.project_id !== null && (
             <span className="focus-session-project">
               <Dot color={project.color} />
-              <span>{project.name}</span>
+              <span className="truncate">{project.name}</span>
             </span>
           )}
         </span>

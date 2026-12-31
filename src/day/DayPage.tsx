@@ -8,6 +8,7 @@ import type { View } from "../TopBar";
 import { type Project, type Span, type Suggestion, timeApi } from "../time/api";
 import { appColor, formatLength, suggestionKey } from "../time/logic";
 import { Bars, Dot, errorText, projectInfo, useRefresh } from "../time/parts";
+import { ErrorNotice } from "../ui";
 import { FigureList, HourChart } from "./Figures";
 import { SESSION_STATUS, checkins, goalRule, sessionBreaks } from "./logic";
 import { GoalMeter } from "./TimeGoalsPanel";
@@ -53,12 +54,9 @@ export function DayPage({ day, onShowScreenshots, onOpen, onGoals }: Props) {
   useRefresh(load, REFRESH_MS);
 
   const banner = error && (
-    <div className="banner" role="alert">
-      <span>The day could not be read. {error}</span>
-      <button type="button" className="btn ghost small" onClick={load}>
-        Try again
-      </button>
-    </div>
+    <ErrorNotice action="Try again" onAction={load}>
+      The day could not be read. {error}
+    </ErrorNotice>
   );
   if (!data) {
     return (
@@ -79,7 +77,7 @@ export function DayPage({ day, onShowScreenshots, onOpen, onGoals }: Props) {
       <>
         {banner}
         <div className="empty" data-day-review="empty">
-          <h2>Nothing on this day</h2>
+          <h2 className="empty-title">Nothing on this day</h2>
           <p>No activity was recorded, no time was entered and no session ran.</p>
         </div>
       </>
@@ -110,7 +108,7 @@ export function DayPage({ day, onShowScreenshots, onOpen, onGoals }: Props) {
       <th scope="row">
         <span className="entry-project" title={p.name}>
           <Dot color={projectInfo(projects, p.project_id).color} />
-          <span>{p.project_id === null ? "Unsorted" : p.name}</span>
+          <span className="truncate">{p.project_id === null ? "Unsorted" : p.name}</span>
         </span>
       </th>
       <td className="num">{p.activity_ms > 0 ? formatLength(p.activity_ms) : <span className="muted">None</span>}</td>
@@ -206,7 +204,7 @@ export function DayPage({ day, onShowScreenshots, onOpen, onGoals }: Props) {
               {review.goals.map((g) => (
                 <li key={g.goal.id} className="goal-row" data-goal-id={g.goal.id}>
                   <div className="goal-title">
-                    <span className="goal-name" title={g.name}>
+                    <span className="goal-name truncate" title={g.name}>
                       {g.name}
                     </span>
                     <span className="goal-rule">{goalRule(g.goal)}</span>
@@ -241,7 +239,7 @@ export function DayPage({ day, onShowScreenshots, onOpen, onGoals }: Props) {
               {suggestions.map((s) => (
                 <li key={suggestionKey(s)} className="review-line">
                   <Dot color={projectInfo(projects, s.project_id).color} />
-                  <span className="review-name">{projectInfo(projects, s.project_id).name}</span>
+                  <span className="review-name truncate">{projectInfo(projects, s.project_id).name}</span>
                   <span className="num muted">
                     {formatClock(s.start_ts)} to {formatClock(s.end_ts)}
                   </span>
@@ -257,7 +255,7 @@ export function DayPage({ day, onShowScreenshots, onOpen, onGoals }: Props) {
               {review.todos_done.map((t) => (
                 <li key={t.id} className="review-line">
                   <Check size={14} aria-hidden="true" />
-                  <span className="review-name">{t.title}</span>
+                  <span className="review-name truncate">{t.title}</span>
                   {t.done_ts !== null && <span className="num muted">{formatClock(t.done_ts)}</span>}
                 </li>
               ))}
@@ -314,7 +312,7 @@ function Session({ report, projects }: { report: SessionReport; projects: Projec
         {project && (
           <span className="entry-project">
             <Dot color={project.color} />
-            <span>{project.name}</span>
+            <span className="truncate">{project.name}</span>
           </span>
         )}
         <span className="badge">{SESSION_STATUS[s.status]}</span>
@@ -327,7 +325,7 @@ function Session({ report, projects }: { report: SessionReport; projects: Projec
       {s.goals.length > 0 && (
         <ul className="session-goals" aria-label="Goals">
           {s.goals.map((g) => (
-            <li key={g.id}>
+            <li key={g.id} className="with-mark">
               {g.done_ts ? <Check size={14} aria-label="Done" /> : <Circle size={14} aria-label="Not done" />}
               <span>{g.text}</span>
             </li>

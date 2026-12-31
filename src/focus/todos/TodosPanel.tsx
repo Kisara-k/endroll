@@ -167,7 +167,7 @@ export function TodosPanel({ onStart }: { onStart: (todo: Todo) => void }) {
         <input type="checkbox" checked={isDone} aria-label={isDone ? `Reopen ${todo.title}` : `Mark ${todo.title} as done`} onChange={() => tick(todo)} />
         <div className="todo-text">
           <span className="todo-title">{todo.title}</span>
-          {todo.note && <span className="todo-note">{todo.note}</span>}
+          {todo.note && <span className="todo-note truncate">{todo.note}</span>}
           {(project || todo.tracked_ms > 0) && (
             <span className="todo-meta">
               {project && (

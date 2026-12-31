@@ -2,6 +2,7 @@
 import { Dialog } from "../time/parts";
 import type { ConflictView, Keep } from "./api";
 import { fieldName, fieldValue } from "./text";
+import "./history.css";
 
 interface Props {
   view: ConflictView;
