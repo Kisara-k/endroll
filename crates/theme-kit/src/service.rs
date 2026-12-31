@@ -116,7 +116,8 @@ fn required<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Erro
 }
 
 /// Run one operation and return the new state (for `css`, the stylesheet and its version). `args`
-/// is an object, or null for none.
+/// is an object, or null for none. After a change, `undo` in the answer is its number for the `undo`
+/// operation, or null if nothing changed.
 pub fn handle(store: &Store, op: &str, args: &Value) -> Result<Value, Error> {
     handle_with(store, op, args, system::transparency_enabled())
 }
@@ -128,13 +129,33 @@ pub(crate) fn handle_with(store: &Store, op: &str, args: &Value, transparency: b
         other if !truthy(other) => &none,
         _ => return Err(Error::Invalid("arguments must be an object".into())),
     };
-    let is_on = |key: &str| args.get(key) == Some(&Value::Bool(true));
     match op {
         "state" => {}
         "css" => {
             let Css { css, version } = css_with(store, transparency);
             return Ok(json!({"css": css, "version": version}));
         }
+        "undo" => match args.get("change").and_then(Value::as_u64) {
+            Some(change) => store.undo(change)?, // the number a change was answered with
+            None => return Err(Error::Invalid("change must be a number".into())),
+        },
+        "reveal" => {
+            store.ensure_dirs()?;
+            open_folder(store.presets_dir())?;
+        }
+        _ => {
+            let undo = store.recorded(|| change(store, op, args))?;
+            let mut state = state_with(store, transparency);
+            state["undo"] = json!(undo);
+            return Ok(state);
+        }
+    }
+    Ok(state_with(store, transparency))
+}
+
+fn change(store: &Store, op: &str, args: &Map<String, Value>) -> Result<(), Error> {
+    let is_on = |key: &str| args.get(key) == Some(&Value::Bool(true));
+    match op {
         "patch" => {
             let mut body = Map::new();
             for key in ["settings", "palette_add", "palette_remove"] {
@@ -158,13 +179,9 @@ pub(crate) fn handle_with(store: &Store, op: &str, args: &Value, transparency: b
         "save_preset" => store.save_preset()?,
         "reset_preset" => store.reset_preset(required(args, "preset")?)?,
         "delete_preset" => store.delete_preset(required(args, "preset")?)?,
-        "reveal" => {
-            store.ensure_dirs()?;
-            open_folder(store.presets_dir())?;
-        }
         _ => return Err(Error::Invalid(format!("unknown operation {}", quoted(op)))),
     }
-    Ok(state_with(store, transparency))
+    Ok(())
 }
 
 #[cfg(windows)]

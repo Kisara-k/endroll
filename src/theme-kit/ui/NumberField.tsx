@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useWheel } from './useWheel'
 
 /**
  * Number field with themed step buttons (ui-kit README, "Number field"). Replaces
  * <input type="number">, whose spin buttons the browser draws and CSS cannot restyle.
  * Whole numbers, or with `decimals` that many places. With `optional` it can be empty, which is null.
  * A unit can sit inside the field. Keys: Up/Down one step, PageUp/PageDown ten steps, Home/End to the limits when set.
+ * Scrolling over it changes it one step a notch.
  */
 export function NumberField({ value, onChange, optional, placeholder, min, max, step = 1, decimals = 0, unit, buttons = true, className = '', style, id, disabled, ...aria }: {
   min?: number; max?: number; step?: number; decimals?: number
@@ -38,6 +40,8 @@ export function NumberField({ value, onChange, optional, placeholder, min, max, 
     if (next !== latest.current) { latest.current = next; onChange(next) }
   }
   const nudge = (steps: number) => { setDraft(null); set((latest.current ?? min ?? 0) + (latest.current === null ? 0 : steps * step)) }
+  const field = useRef<HTMLSpanElement>(null)
+  useWheel(field, nudge, disabled)
   const stop = () => window.clearTimeout(timer.current)
   // Press and hold repeats, as native spin buttons do.
   const hold = (steps: number) => {
@@ -55,7 +59,7 @@ export function NumberField({ value, onChange, optional, placeholder, min, max, 
   )
 
   return (
-    <span className={`stepper${buttons ? '' : ' no-buttons'}${unit ? ' has-unit' : ''} ${className}`.trimEnd()}
+    <span ref={field} className={`stepper${buttons ? '' : ' no-buttons'}${unit ? ' has-unit' : ''} ${className}`.trimEnd()}
       style={{ '--stepper-unit': unit ? `${unit === '%' ? 1.6 : unit.length}ch` : undefined, ...style } as CSSProperties}>
       <input {...aria} id={id} className="input" type="text" inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" role="spinbutton"
         disabled={disabled} value={draft ?? (value === null ? '' : String(value))} placeholder={placeholder} aria-valuenow={value ?? undefined} aria-valuemin={min} aria-valuemax={max}

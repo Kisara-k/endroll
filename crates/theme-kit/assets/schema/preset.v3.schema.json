@@ -41,7 +41,7 @@
     "settings": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Settings that have a value. A setting left out is \"none\": a preset leaves the app's own value alone, and an app falls back to the default.",
+      "description": "Settings that have a value. A setting left out has its default value.",
       "properties": {
         "mode": {
           "enum": [
@@ -187,6 +187,20 @@
           ],
           "default": "linked",
           "description": "Button border strength in percent; linked follows fields."
+        },
+        "scrollbar_opacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 55,
+          "description": "Scroll bar opacity in percent."
+        },
+        "scrollbar_highlight": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 100,
+          "description": "Scroll bar opacity in percent while the pointer is on it."
         },
         "light": {
           "$ref": "#/$defs/mode"

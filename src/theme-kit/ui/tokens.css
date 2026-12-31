@@ -149,12 +149,12 @@
     --ui-page-bg: var(--t-bg);
     --ui-page-glow: radial-gradient(ellipse 70% 55% at 12% -8%, var(--t-glow-1), transparent 70%),
       radial-gradient(ellipse 60% 50% at 92% 4%, var(--t-glow-2), transparent 70%);
-    --ui-nav-item-height: calc(32px - 4px * var(--ui-compact));
+    --ui-nav-item-height: max(calc(32px - 4px * var(--ui-compact)), var(--ui-control-height-min));
     --ui-line-color: var(--t-line); /* dividers, gridlines, empty bar tracks */
     --ui-line: var(--ui-border-width) solid var(--ui-line-color);
     --ui-scrollbar-size: 5px;
-    --ui-scrollbar-thumb: color-mix(in srgb, var(--t-accent-text) 55%, transparent);
-    --ui-scrollbar-thumb-hover: var(--t-accent-text);
+    --ui-scrollbar-thumb: color-mix(in srgb, var(--t-accent-text) var(--t-scrollbar-opacity, 55%), transparent); /* the Scrollbars settings */
+    --ui-scrollbar-thumb-hover: color-mix(in srgb, var(--t-accent-text) var(--t-scrollbar-highlight, 100%), transparent);
 
     /* Panels: cards ------------------------------------------------------------------------------------ */
     --ui-panel-bg: var(--t-panel);
@@ -168,8 +168,13 @@
        the Corner rounding settings). The fallbacks are the kit's small radius, so the kit also works
        on a theme-kit that does not send them yet. */
     --ui-label-width: calc(132px * var(--ui-text-room)); /* the label in a label and control row, so controls share a left edge */
-    --ui-control-height: calc(30px - 4px * var(--ui-compact));
-    --ui-control-height-sm: calc(26px - 4px * var(--ui-compact));
+    /* Controls in such a row end at one of two places: where a slider ends, or where the value beside it does. */
+    --ui-slider-width: calc(220px * var(--ui-text-room));
+    --ui-slider-value-width: calc(54px * var(--ui-text-room)); /* three digits and a unit */
+    --ui-control-width: calc(var(--ui-slider-width) + var(--ui-space-md) + var(--ui-slider-value-width));
+    --ui-control-height-min: round(up, calc(1.4 * var(--ui-control-font-size)), 1px); /* the least that holds a line of text; every height that shrinks with the density ends here */
+    --ui-control-height: max(calc(30px - 4px * var(--ui-compact)), var(--ui-control-height-min));
+    --ui-control-height-sm: max(calc(26px - 4px * var(--ui-compact)), var(--ui-control-height-min));
     --ui-control-font-size: var(--ui-text-md); /* one text size for every single-line control */
     --ui-control-radius: var(--t-control-radius, var(--t-radius-sm, 5px));
     --ui-field-radius: var(--t-field-radius, var(--ui-control-radius)); /* inputs, dropdowns, number fields */
@@ -197,6 +202,7 @@
     --ui-chip-bg-selected: color-mix(in srgb, var(--t-accent) 22%, var(--t-raised));
     --ui-badge-height: calc(18px * var(--ui-text-room));
     --ui-badge-height-mini: calc(16px * var(--ui-text-room));
+    --ui-key-size: round(up, calc(1.5 * var(--ui-text-xs)), 1px); /* a keyboard key: <kbd> */
 
 
     /* Check marks (checkbox, radio) and switches. Always edged: without a border an unticked box
@@ -223,7 +229,7 @@
     --ui-popover-radius: var(--t-radius);
     --ui-popover-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
     --ui-popover-blur: var(--t-blur);
-    --ui-menu-item-height: calc(28px - 4px * var(--ui-compact));
+    --ui-menu-item-height: max(calc(28px - 4px * var(--ui-compact)), var(--ui-control-height-min));
     --ui-menu-item-radius: min(var(--ui-box-radius), calc(var(--ui-popover-radius) - 2px));
     --ui-menu-item-bg-hover: var(--t-raised-hover);
     --ui-menu-item-text-selected: var(--t-accent-text);

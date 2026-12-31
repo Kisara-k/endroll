@@ -28,7 +28,7 @@ fn edge(share: i64) -> String {
     }
 }
 
-/// Corners, borders, density, text and motion. A linked value is written as a reference to the one it follows.
+/// Corners, borders, scroll bars, density, text and motion. A linked value is written as a reference to the one it follows.
 /// More contrast (setting or system) always restores the full field border, since that border
 /// carries the 3:1 control boundary.
 fn shape(values: &Values) -> String {
@@ -52,6 +52,11 @@ fn shape(values: &Values) -> String {
         format!("  --t-outline: {};", edge(number(values, "panel_border").unwrap_or_default())),
         format!("  --t-field-border-color: {field_border};"),
         format!("  --t-button-border-color: {};", border("button_border", "--t-field-border-color")),
+        format!(
+            "  --t-scrollbar-opacity: {}%; --t-scrollbar-highlight: {}%;",
+            number(values, "scrollbar_opacity").unwrap_or(55),
+            number(values, "scrollbar_highlight").unwrap_or(100)
+        ),
         format!(
             "  --t-compact: {}; --t-text-scale: {};",
             density(text(values, "density")),
@@ -140,13 +145,7 @@ pub fn render(values: &Values, modes_extra: &Modes, transparency: bool) -> Rende
         "@media (forced-colors: active) {\n  :root { --t-glow-1: transparent; --t-glow-2: transparent; --t-blur: none; }\n}\n"
             .into(),
     );
-    let mut warnings: Vec<String> = variants
-        .iter()
-        .flat_map(|v| {
-            let place = format!("{}/{}/{}", v.mode.name(), v.level.name(), v.material.name());
-            v.warnings.iter().map(move |w| format!("{place}: {w}"))
-        })
-        .collect();
+    let mut warnings: Vec<String> = variants.iter().flat_map(|v| v.warnings.clone()).collect();
     warnings.sort();
     warnings.dedup();
     let accent_moved = variants.iter().map(|v| v.accent_moved).fold(0.0, f64::max);

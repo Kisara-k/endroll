@@ -1,7 +1,11 @@
 import { Check, ChevronDown } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 
-export interface ComboboxOption { value: string; label: string }
+export interface ComboboxOption {
+  value: string; label: string
+  /** Does something instead of being a choice, such as "Save as new preset…". A line sets it apart. */
+  action?: boolean
+}
 
 interface DropdownProps {
   value: string; onChange: (value: string) => void; options: ComboboxOption[]
@@ -116,7 +120,7 @@ function Dropdown({ value, onChange, options, id, className = '', style, disable
         onMouseDown={(event) => event.preventDefault() /* keep focus in the field */}
         onClick={(event) => event.preventDefault() /* a wrapping label must not pass the click on to the field */}>
         {open && shown.map((option, index) => (
-          <div key={option.value} id={`${listId}-${index}`} role="option" className="menu-item" aria-selected={option.value === value}
+          <div key={option.value} id={`${listId}-${index}`} role="option" className={`menu-item${option.action ? ' menu-action' : ''}`} aria-selected={option.value === value}
             data-active={index === current ? '' : undefined} onMouseMove={() => { if (index !== current) setActive(index) }}
             onClick={() => choose(option)}><span>{option.label}</span>{option.value === value && <Check aria-hidden="true" />}</div>
         ))}

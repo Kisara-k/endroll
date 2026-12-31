@@ -7,6 +7,7 @@
   --t-outline: color-mix(in srgb, var(--t-control-border) 30%, transparent);
   --t-field-border-color: var(--t-outline);
   --t-button-border-color: transparent;
+  --t-scrollbar-opacity: 55%; --t-scrollbar-highlight: 100%;
   --t-compact: 0; --t-text-scale: 1;
 }
 @media (prefers-contrast: more), (forced-colors: active) {

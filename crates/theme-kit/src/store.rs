@@ -22,7 +22,7 @@ use crate::model::{
 };
 use crate::render::{Rendered, render};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::OsStr;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, ErrorKind, Write};
@@ -35,6 +35,8 @@ use std::{env, fs, process};
 
 const APPEARANCE: &str = "appearance.toml";
 const DEFAULT_PRESET_ID: &str = "glass-green";
+/// Changes that can still be undone; a notification offers it for seconds only.
+const UNDO_STEPS: usize = 50;
 
 pub(crate) const BUNDLED_PRESETS: [(&str, &str); 3] = [
     ("glass-green", include_str!("../assets/presets/glass-green.toml")),
@@ -56,7 +58,7 @@ pub enum Error {
     /// the change is not allowed (a built-in preset cannot be deleted).
     #[error("{0}")]
     Refused(String),
-    #[error("could not read or write the appearance files: {0}")]
+    #[error("Can't read or save the appearance settings: {0}")]
     Io(#[from] io::Error),
 }
 
@@ -105,7 +107,7 @@ fn decode(raw: &[u8]) -> Result<&str, std::str::Utf8Error> {
 
 /// Temp file in the same folder, fsync, then replace. Retries the replace for about a second when
 /// another process (antivirus, indexer, an editor) holds the target.
-pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     let folder = path.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(folder)?;
@@ -119,7 +121,7 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
             Err(e) => return Err(e),
         }
     };
-    let result = file.write_all(text.as_bytes()).and_then(|()| file.sync_all()).and_then(|()| {
+    let result = file.write_all(text.as_ref()).and_then(|()| file.sync_all()).and_then(|()| {
         drop(file);
         replace(&tmp, path)
     });
@@ -230,7 +232,19 @@ pub(crate) fn is_built_in(id: &str) -> bool {
 }
 
 fn existing(presets: &[Preset], id: &str) -> Result<Preset, Error> {
-    find(presets, id).cloned().ok_or_else(|| Error::Invalid(format!("no preset {}", quoted(id))))
+    find(presets, id).cloned().ok_or_else(|| Error::Invalid(format!("Can't find the preset {}.", quoted(id))))
+}
+
+type Files = BTreeMap<PathBuf, Vec<u8>>;
+
+/// A file a change touched, before and after; None where it did not exist.
+type Touched = (PathBuf, Option<Vec<u8>>, Option<Vec<u8>>);
+
+/// The last changes, each with its number.
+#[derive(Default)]
+struct Changes {
+    last: u64,
+    kept: VecDeque<(u64, Vec<Touched>)>,
 }
 
 /// One app's appearance, and the presets it can use. Share it between threads in an `Arc`.
@@ -246,6 +260,7 @@ pub struct Store {
     last_good: Mutex<HashMap<PathBuf, Values>>,
     /// Held during every change, so that changes from several threads follow each other.
     writing: Mutex<()>,
+    changes: Mutex<Changes>,
 }
 
 impl Store {
@@ -281,6 +296,7 @@ impl Store {
             presets_dir,
             last_good: Mutex::default(),
             writing: Mutex::default(),
+            changes: Mutex::default(),
         }
     }
 
@@ -334,10 +350,10 @@ impl Store {
             let raw = match fs::read(path) {
                 Ok(raw) => raw,
                 Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-                Err(e) => return Err(format!("{}: could not read ({e})", path.display())),
+                Err(e) => return Err(format!("{} can't be read ({e})", path.display())),
             };
             let parsed = decode(&raw).map_err(|e| e.to_string()).and_then(document::read);
-            parsed.map(Some).map_err(|e| format!("{}: not valid TOML ({e})", path.display()))
+            parsed.map(Some).map_err(|e| format!("{} can't be read ({e})", path.display()))
         };
         let result = attempt().or_else(|_| {
             sleep(Duration::from_millis(100));
@@ -354,7 +370,7 @@ impl Store {
                 None
             }
             Err(problem) => {
-                warnings.push(format!("{problem}; using the last good copy"));
+                warnings.push(format!("{problem}. Changes in it are ignored until this is fixed."));
                 Some(last_good.get(path).cloned().unwrap_or_default())
             }
         }
@@ -372,7 +388,7 @@ impl Store {
                     None => found.push(preset),
                 }
             }
-            Err(e) => warnings.push(format!("{e}; skipped")),
+            Err(e) => warnings.push(format!("{e}, so it wasn't loaded.")),
         };
         for (id, text) in BUNDLED_PRESETS {
             add(id, Source::Bundled, &document::read(text).unwrap_or_default(), warnings);
@@ -385,7 +401,9 @@ impl Store {
             let id = path.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
             if !is_preset_id(&id) {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
-                warnings.push(format!("{name}: file name must be lowercase letters, digits and dashes; skipped"));
+                warnings.push(format!(
+                    "{name} wasn't loaded. Preset file names can only have lowercase letters, digits and dashes."
+                ));
             } else if let Some(data) = self.read(&path, warnings) {
                 add(&id, Source::User, &data, warnings);
             }
@@ -396,13 +414,13 @@ impl Store {
     /// The app's own file; None when it does not exist yet.
     fn appearance(&self, warnings: &mut Warnings) -> Option<Appearance> {
         let data = self.read(&self.app_file(), warnings)?;
-        Some(match parse_appearance(&data, &format!("app {APPEARANCE}")) {
+        Some(match parse_appearance(&data, APPEARANCE) {
             Ok((appearance, w)) => {
                 warnings.extend(w);
                 appearance
             }
             Err(e) => {
-                warnings.push(format!("{e}; using defaults (this app will not change that file)"));
+                warnings.push(format!("{e}, so the default settings are used."));
                 Appearance::default()
             }
         })
@@ -476,7 +494,10 @@ impl Store {
     /// when the file is not laid out as expected.
     fn patch_file(&self, path: &Path, kind: FileKind, edit: impl Fn(&mut Document) -> bool) -> Result<(), Error> {
         let broken = |problem: &str| {
-            Error::Refused(format!("{} is not valid TOML ({problem}); fix or delete it first", path.display()))
+            Error::Refused(format!(
+                "{} can't be read ({problem}). Fix or delete the file, then try again.",
+                path.display()
+            ))
         };
         for _ in 0..3 {
             let raw = read_or_empty(path)?;
@@ -488,11 +509,11 @@ impl Store {
             let place = path.file_name().unwrap_or_default().to_string_lossy();
             let mut doc = Document::open(&text, &place).map_err(|e| match e {
                 OpenError::Syntax(problem) => broken(&problem),
-                OpenError::TooNew(e) => Error::Refused(e.to_string()),
+                OpenError::TooNew(e) => Error::Refused(format!("{e}, so it can't be changed.")),
             })?;
             if !edit(&mut doc) {
                 return Err(Error::Refused(format!(
-                    "{}: settings is not a table; fix or delete the file first",
+                    "The settings in {} can't be read. Fix or delete the file, then try again.",
                     path.display()
                 )));
             }
@@ -517,7 +538,7 @@ impl Store {
             }
             return Ok(());
         }
-        Err(Error::Refused(format!("{} kept changing; try again", path.display())))
+        Err(Error::Refused(format!("{} is being changed by another program. Try again.", path.display())))
     }
 
     fn patch_app(&self, edit: impl Fn(&mut Document) -> bool) -> Result<(), Error> {
@@ -544,7 +565,7 @@ impl Store {
 
     fn preset_text(&self, name: &str, description: &str, settings: &Settings) -> Result<String, Error> {
         let Ok(mut doc) = Document::open(&self.head(FileKind::Preset), "preset") else {
-            return Err(Error::Refused("could not write a preset".into()));
+            return Err(Error::Refused("Can't save the preset.".into()));
         };
         doc.set("name", name);
         if !description.is_empty() {
@@ -558,7 +579,7 @@ impl Store {
 
     /// Apply `{settings?: {name: value | null}, palette_add?, palette_remove?}` to the app. Null
     /// removes the app's own value of a setting, so its default applies. While the app keeps a preset
-    /// in sync, a setting the preset has a value for is written to the preset as well.
+    /// in sync, a change is written to the preset as well.
     pub fn patch(&self, body: &Value) -> Result<(), Error> {
         let Some(body) = body.as_object() else { return invalid("expected an object") };
         let mut unknown: Vec<_> = body.keys().map(String::as_str).collect();
@@ -579,7 +600,7 @@ impl Store {
         let st = self.state();
         if let Some(preset) = st.preset.as_ref().filter(|_| st.synced) {
             let mut shared = settings.clone();
-            shared.retain(|k, v| !v.is_null() && preset.settings.values.contains_key(k));
+            shared.retain(|_, v| !v.is_null());
             if !shared.is_empty() {
                 self.patch_preset(preset, |doc| doc.set_values(&shared))?;
             }
@@ -602,8 +623,7 @@ impl Store {
         })
     }
 
-    /// Copy a preset's settings into the app's own, once. Settings the preset leaves out keep the
-    /// app's value. With `sync`, also keep the two in step from now on. None unlinks the app from its
+    /// Copy a preset's settings into the app's own, once. With `sync`, also keep the two in step from now on. None unlinks the app from its
     /// preset and changes no setting.
     pub fn apply(&self, preset_id: Option<&str>, sync: bool) -> Result<(), Error> {
         let _lock = self.lock();
@@ -649,7 +669,7 @@ impl Store {
         if on {
             return match self.state().preset {
                 Some(preset) => self.apply_preset(&preset.id, true),
-                None => invalid("choose a preset before syncing with it"),
+                None => invalid("Select a preset first."),
             };
         }
         self.absorb_preset()?;
@@ -696,9 +716,71 @@ impl Store {
         Ok(true)
     }
 
+    // Undo
+
+    /// Every file a change can write: the app's own and the presets.
+    fn files(&self) -> Files {
+        let presets = fs::read_dir(&self.presets_dir).into_iter().flatten().flatten().map(|e| e.path());
+        let presets = presets.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("toml")));
+        // One that cannot be read is not there, or was not changed here either.
+        presets.chain([self.app_file()]).filter_map(|p| fs::read(&p).ok().map(|raw| (p, raw))).collect()
+    }
+
+    fn changes(&self) -> MutexGuard<'_, Changes> {
+        self.changes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Make a change and return its number for [`Store::undo`]; None if no file changed.
+    pub fn recorded(&self, change: impl FnOnce() -> Result<(), Error>) -> Result<Option<u64>, Error> {
+        let mut changes = self.changes(); // held, so that two changes are not recorded as one
+        let mut before = self.files();
+        change()?;
+        let mut touched = Vec::new();
+        for (path, now) in self.files() {
+            let old = before.remove(&path);
+            if old.as_ref() != Some(&now) {
+                touched.push((path, old, Some(now)));
+            }
+        }
+        touched.extend(before.into_iter().map(|(path, old)| (path, Some(old), None)));
+        if touched.is_empty() {
+            return Ok(None);
+        }
+        changes.last += 1;
+        let number = changes.last;
+        changes.kept.push_back((number, touched));
+        if changes.kept.len() > UNDO_STEPS {
+            changes.kept.pop_front();
+        }
+        Ok(Some(number))
+    }
+
+    /// Put the files of one recorded change back as they were, unless one has changed again since.
+    pub fn undo(&self, change: u64) -> Result<(), Error> {
+        let mut changes = self.changes();
+        let Some(at) = changes.kept.iter().position(|(number, _)| *number == change) else {
+            return Err(Error::Refused("This can't be undone anymore.".into()));
+        };
+        let _lock = self.lock();
+        let now = self.files();
+        let touched = &changes.kept[at].1;
+        if touched.iter().any(|(path, _, after)| now.get(path) != after.as_ref()) {
+            return Err(Error::Refused("The settings have changed since then, so this can't be undone.".into()));
+        }
+        for (path, before, _) in touched {
+            match before {
+                Some(raw) => write_atomic(path, raw)?,
+                None => self.remove_file(path)?,
+            }
+        }
+        changes.kept.remove(at);
+        Ok(())
+    }
+
     // Presets
 
-    /// Write a new preset and return its id. Without `values` it takes every setting the app has now.
+    /// Write a new preset and return its id. Without `values` it takes the settings the app has now;
+    /// one that `values` leaves out has its default.
     /// With `select` the app is linked to it, not synced.
     pub fn create_preset(&self, name: &str, values: Option<&Values>, select: bool) -> Result<String, Error> {
         let _lock = self.lock();
@@ -725,7 +807,7 @@ impl Store {
     pub fn rename_preset(&self, preset_id: &str, name: &str) -> Result<(), Error> {
         let name = name.trim();
         if name.is_empty() {
-            return invalid("a preset needs a name");
+            return invalid("Enter a name for the preset.");
         }
         let _lock = self.lock();
         self.ensure_dirs()?;
@@ -736,18 +818,16 @@ impl Store {
         })
     }
 
-    /// Write the app's look to the preset it has, for every setting the preset has a value for.
+    /// Write the app's settings to the preset it has.
     pub fn save_preset(&self) -> Result<(), Error> {
         let _lock = self.lock();
         self.ensure_dirs()?;
         let st = self.state();
-        let Some(preset) = &st.preset else { return invalid("choose a preset before saving to it") };
+        let Some(preset) = &st.preset else { return invalid("Select a preset first.") };
         if !st.modified {
             return Ok(());
         }
-        let mut values = st.values.clone();
-        values.retain(|key, _| preset.settings.values.contains_key(key));
-        let look = Settings { values, modes: st.look.modes.clone() };
+        let look = Settings { values: st.values.clone(), modes: st.look.modes.clone() };
         self.patch_preset(preset, |doc| doc.set_look(&look))
     }
 
@@ -756,7 +836,10 @@ impl Store {
         let _lock = self.lock();
         let preset = existing(&self.presets(&mut Warnings::new()), preset_id)?;
         if !is_built_in(preset_id) {
-            return Err(Error::Refused(format!("{} is not built in, so it has no original", preset.name)));
+            return Err(Error::Refused(format!(
+                "{} isn't a built-in preset, so it has no default settings.",
+                preset.name
+            )));
         }
         self.remove_preset_file(preset_id)?;
         self.absorb_preset().map(drop)
@@ -767,7 +850,7 @@ impl Store {
         let _lock = self.lock();
         let preset = existing(&self.presets(&mut Warnings::new()), preset_id)?;
         if is_built_in(preset_id) {
-            return Err(Error::Refused(format!("{} is built in and cannot be deleted", preset.name)));
+            return Err(Error::Refused(format!("{} is a built-in preset and can't be deleted.", preset.name)));
         }
         if self.state().preset.is_some_and(|p| p.id == preset_id) {
             self.absorb_preset()?;
@@ -776,16 +859,19 @@ impl Store {
     }
 
     fn remove_preset_file(&self, preset_id: &str) -> Result<(), Error> {
-        let path = self.preset_file(preset_id);
-        match fs::remove_file(&path) {
+        self.remove_file(&self.preset_file(preset_id))
+    }
+
+    fn remove_file(&self, path: &Path) -> Result<(), Error> {
+        match fs::remove_file(path) {
             Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.into()),
             _ => {}
         }
-        self.last_good().remove(&path);
+        self.last_good().remove(path);
         Ok(())
     }
 
-    /// Set a preset's settings; null makes a setting "none" (apps keep their own value). Apps that
+    /// Set a preset's settings; null puts one back to its default. Apps that
     /// sync with the preset pick the change up when they next read it.
     pub fn update_preset(&self, preset_id: &str, values: &Values) -> Result<(), Error> {
         let changes = checked(values, true)?;

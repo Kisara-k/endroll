@@ -162,8 +162,12 @@ fn service_vectors() {
         let dirs = Dirs::with_files(&case);
         let store = dirs.store();
         for (step, expected) in case["ops"].as_array().unwrap().iter().zip(case["expect"].as_array().unwrap()) {
+            let mut undo = Value::Null;
             let error = match service::handle_with(&store, step[0].as_str().unwrap(), &step[1], true) {
-                Ok(_) => None,
+                Ok(answer) => {
+                    undo = answer["undo"].clone();
+                    None
+                }
                 Err(Error::Invalid(_)) => Some("invalid"),
                 Err(Error::Refused(_)) => Some("refused"),
                 Err(e) => panic!("{e}"),
@@ -172,7 +176,7 @@ fn service_vectors() {
             for key in ["version", "paths", "warnings"] {
                 assert!(state.as_object_mut().unwrap().shift_remove(key).is_some());
             }
-            let got = json!({"error": error, "state": state});
+            let got = json!({"error": error, "undo": undo, "state": state});
             assert_eq!(got.to_string(), expected.to_string(), "{}: {step}", case["name"]);
         }
     }
@@ -275,12 +279,12 @@ fn other_layouts_of_the_settings_table_can_be_patched() {
 #[test]
 fn bad_files_load_with_a_warning() {
     for (text, warning) in [
-        ("schema = 2\n[settings]\nmode = \"da", "not valid TOML"),
+        ("schema = 2\n[settings]\nmode = \"da", "can't be read"),
         ("schema = 2\n[settings]\nmode = 3\n", "mode"),
         ("schema = 2\n[settings]\noutline = [1]\nmaterial = 2\nradius = {}\n", "radius"),
-        ("schema = 2\nfoo = 1\n", "unknown key"),
+        ("schema = 2\nfoo = 1\n", "unknown setting"),
         ("schema = 99\n[settings]\nmode = \"dark\"\n", "newer"),
-        ("settings = 4\n", "expected a table"),
+        ("settings = 4\n", "must be a section"),
     ] {
         let dirs = Dirs::new();
         dirs.write("app/appearance.toml", text);
@@ -318,7 +322,7 @@ fn bad_preset_files_are_skipped_or_warned() {
     dirs.write("presets/Bad Name.toml", "schema = 2\n");
     dirs.write("presets/newer.toml", "schema = 9\n");
     let st = dirs.store().state();
-    assert!(st.find("broken").unwrap().settings.values.is_empty() && st.find("newer").is_none());
+    assert!(st.find("broken").unwrap().settings.values == defaults() && st.find("newer").is_none());
     assert!(["Bad Name", "broken", "newer"].iter().all(|n| st.warnings.iter().any(|w| w.contains(n))));
 }
 
@@ -343,14 +347,15 @@ fn schema_2_files_are_upgraded_on_the_first_change() {
     assert!(!text.contains("material") && !text.contains("outline"), "{text}");
     assert_eq!(s.state().values["panel_border"], 0);
     s.update_preset("old", &values(json!({"radius": 1}))).unwrap();
-    let expected = values(json!({"transparency": "off", "radius": 1, "panel_border": 40}));
+    let mut expected = defaults();
+    expected.extend(values(json!({"transparency": "off", "radius": 1, "panel_border": 40})));
     assert_eq!(preset_values(&s, "old"), expected);
 }
 
 // Presets and sync
 
 #[test]
-fn applying_copies_once_and_settings_a_preset_leaves_out_stay() {
+fn applying_copies_every_setting_once() {
     let dirs = Dirs::new();
     let s = dirs.store();
     set(&s, json!({"panel_border": 40, "mode": "light"}));
@@ -359,7 +364,7 @@ fn applying_copies_once_and_settings_a_preset_leaves_out_stay() {
     s.apply(Some("red"), false).unwrap();
     let st = s.state();
     assert!(!st.synced && !st.modified && st.preset.unwrap().id == "red");
-    assert_eq!((&st.values["accent"], &st.values["panel_border"]), (&json!("#ff0000"), &json!(40)));
+    assert_eq!((&st.values["accent"], &st.values["panel_border"]), (&json!("#ff0000"), &json!(22)));
     assert_eq!(light_accent(&s), "#ff0000"); // the old preset's light-mode accent is replaced
     s.update_preset("red", &values(json!({"accent": "#0000ff"}))).unwrap();
     assert!(s.state().values["accent"] == "#ff0000" && s.state().modified);
@@ -376,9 +381,9 @@ fn sync_goes_both_ways_and_stopping_it_or_losing_the_preset_keeps_the_look() {
     let id = a.create_preset("Shared look", Some(&values(json!({"accent": "#ff0000", "radius": 2}))), true).unwrap();
     a.set_sync(true).unwrap();
     b.apply(Some(&id), true).unwrap();
-    set(&a, json!({"accent": "#00ff00", "panel_border": 0})); // the border is not in the preset
-    assert_eq!((&b.state().values["accent"], &b.state().values["panel_border"]), (&json!("#00ff00"), &json!(22)));
-    assert!(!preset_values(&a, &id).contains_key("panel_border"));
+    set(&a, json!({"accent": "#00ff00", "panel_border": 0}));
+    assert_eq!((&b.state().values["accent"], &b.state().values["panel_border"]), (&json!("#00ff00"), &json!(0)));
+    assert_eq!(preset_values(&a, &id), a.state().values);
     a.update_preset(&id, &values(json!({"radius": 5}))).unwrap();
     b.set_sync(false).unwrap(); // b keeps radius 5, then goes its own way
     set(&a, json!({"radius": 11}));
@@ -453,6 +458,7 @@ fn every_setting_goes_into_a_preset_and_reaches_a_synced_app() {
         "mode": "dark", "contrast": "more", "animations": "off", "transparency": "on", "accent": "#ff0000",
         "surface": "#00ff00", "radius": 1, "field_corners": 2, "button_corners": 3, "panel_border": 4,
         "field_border": 5, "button_border": 6, "density": "compact", "font": "Verdana", "text_size": 110, "zoom": 90,
+        "scrollbar_opacity": 30, "scrollbar_highlight": 80,
     });
     assert!(SETTING_KEYS.iter().all(|k| all.get(k).is_some()));
     set(&a, all.clone());

@@ -16,8 +16,8 @@
 .window-head { display: grid; gap: var(--ui-space-3xs); min-width: 0; }
 .window-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2xs) var(--ui-space-sm); min-width: 0; overflow-wrap: anywhere; }
 .window-pixels { color: var(--t-text-2); font-size: var(--ui-text-sm); font-variant-numeric: tabular-nums; }
-.window-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t-text-2); font-size: var(--ui-text-sm); }
-.window-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-sm) var(--ui-space-lg); }
+.window-title { color: var(--t-text-2); font-size: var(--ui-text-sm); }
+.window-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-sm) var(--ui-space-lg); }
 .window-size { min-width: calc(210px * var(--ui-text-scale)); max-width: 100%; }
 .window-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ui-space-2xs); margin-left: auto; }
 .window-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-sm); }

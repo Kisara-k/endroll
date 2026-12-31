@@ -1,6 +1,6 @@
 import { AlertTriangle, Check, Info, X } from 'lucide-react'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
-import { currentToasts, dismissToast, subscribeToasts } from './toast'
+import { currentToasts, dismissToast, holdToasts, subscribeToasts, undoToast } from './toast'
 
 /** The notification stack (ui-kit README, "Toast"); mount once near the root. */
 const ICONS = { success: Check, info: Info, error: AlertTriangle }
@@ -19,13 +19,16 @@ export function Toasts() {
     if (newest !== undefined && !element.matches(':popover-open')) element.showPopover()
   }, [newest])
   return (
-    <div ref={stack} popover="manual" className="toasts" role="region" aria-label="Notifications">
+    <div ref={stack} popover="manual" className="toasts" role="region" aria-label="Notifications"
+      onPointerEnter={() => holdToasts(true)} onPointerLeave={() => holdToasts(false)}
+      onFocus={() => holdToasts(true)} onBlur={() => holdToasts(false)}>
       {shown.map((item) => {
         const Icon = ICONS[item.kind]
         return (
           <div key={item.id} className="toast" data-kind={item.kind} data-leaving={item.leaving || undefined} role={item.kind === 'error' ? 'alert' : 'status'}>
             <Icon className="toast-icon" aria-hidden="true" />
             <span className="toast-text">{item.text}</span>
+            {item.undo && <button type="button" className="btn small" disabled={item.leaving} onClick={() => void undoToast(item)}>Undo</button>}
             <button type="button" className="btn ghost icon small" aria-label="Dismiss" onClick={() => dismissToast(item.id)}><X aria-hidden="true" /></button>
           </div>
         )

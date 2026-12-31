@@ -69,12 +69,12 @@ export function WindowRow(p: Props) {
           )}
           {w.excluded && <span className="badge mini warn">Never captured</span>}
         </div>
-        <div className="window-title" title={w.title || undefined}>
+        <div className="window-title truncate" title={w.title || undefined}>
           {w.title || "No window title"}
         </div>
       </div>
 
-      <div className="window-controls">
+      <div className="window-tools">
         {!w.excluded && (
           <label className="check window-watch">
             <Switch label={`Watch ${what}`} checked={p.rule !== undefined} onChange={p.onWatch} />

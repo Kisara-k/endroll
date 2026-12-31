@@ -38,8 +38,13 @@ export interface AppearanceSettings {
   panel_border: number
   field_border: Linkable
   button_border: Linkable
+  /** 0 to 100 percent, of the accent; highlight is while the pointer is on the bar. */
+  scrollbar_opacity: number
+  scrollbar_highlight: number
 }
 export type NumberSetting = 'radius' | 'field_corners' | 'button_corners' | 'panel_border' | 'field_border' | 'button_border'
+/** What `preview` can show before it is saved. */
+export type PreviewSetting = NumberSetting | 'scrollbar_opacity' | 'scrollbar_highlight'
 
 /** A preset may leave any setting out, so its colors can be missing. */
 export interface PresetSummary {
@@ -69,6 +74,16 @@ export interface AppearanceState {
   warnings: string[]
   version: string
   paths: { settings: string; presets: string }
+}
+
+/** A change that was made. `undo` puts everything it changed back, or rejects with an Error whose
+ *  message can be shown; null if there is nothing to undo. */
+export interface Change { undo: (() => Promise<void>) | null }
+
+/** Several changes as one: undone together, the last one first. */
+export function together(changes: Change[]): Change {
+  const undos = changes.flatMap((change) => change.undo ?? []).reverse()
+  return { undo: undos.length ? async () => { for (const undo of undos) await undo() } : null }
 }
 
 export type Unsubscribe = () => void
@@ -112,8 +127,8 @@ export function edgeColor(share: number) {
   return share >= 100 ? 'var(--t-control-border)' : share <= 0 ? 'transparent' : `color-mix(in srgb, var(--t-control-border) ${share}%, transparent)`
 }
 
-/** The variables one corner or border setting drives. Linked ones follow by themselves. */
-function settingVars(key: NumberSetting, value: number): Record<string, string> {
+/** The variables one corner, border or scroll bar setting drives. Linked ones follow by themselves. */
+function settingVars(key: PreviewSetting, value: number): Record<string, string> {
   switch (key) {
     case 'radius': return { '--t-radius': `${value}px`, '--t-radius-lg': `${value * 1.5}px`, '--t-radius-sm': `${value * 0.625}px`, '--t-radius-xs': `${value * 0.5}px` }
     case 'field_corners': return { '--t-field-radius': `${value}px` }
@@ -121,6 +136,8 @@ function settingVars(key: NumberSetting, value: number): Record<string, string> 
     case 'panel_border': return { '--t-outline': edgeColor(value) }
     case 'field_border': return { '--t-field-border-color': edgeColor(value) }
     case 'button_border': return { '--t-button-border-color': edgeColor(value) }
+    case 'scrollbar_opacity': return { '--t-scrollbar-opacity': `${value}%` }
+    case 'scrollbar_highlight': return { '--t-scrollbar-highlight': `${value}%` }
   }
 }
 
@@ -202,14 +219,26 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
     await showStylesheet()
   }
 
+  const undo = async (change: number) => {
+    const token = ++sent
+    let state
+    try {
+      state = await backend.call('undo', { change }) as AppearanceState
+    } catch (err) {
+      throw new Error(message(err), { cause: err })
+    }
+    if (token === sent) publish({ state, error: null })
+    await showStylesheet()
+  }
+
   /** Run one operation; its answer is the new state. False, with the error published, if it failed. */
-  const send = async (op: string, args?: Record<string, unknown>) => {
+  const send = async (op: string, args?: Record<string, unknown>): Promise<Change | false> => {
     const token = ++sent
     try {
-      const state = await backend.call(op, args) as AppearanceState
+      const { undo: change, ...state } = await backend.call(op, args) as AppearanceState & { undo?: number | null }
       if (token === sent) publish({ state, error: null })
       await showStylesheet()
-      return true
+      return { undo: change == null ? null : () => undo(change) }
     } catch (err) {
       clearPreview()
       if (token === sent) publish({ error: message(err) })
@@ -266,7 +295,7 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
     /** Save every setting as a new preset and select it. */
     createPreset: (name: string) => send('create_preset', { name }),
     renamePreset: (preset: string, name: string) => send('rename_preset', { preset, name }),
-    /** Write the app's look to its preset, for every setting the preset has. */
+    /** Write the app's settings to its preset. */
     savePreset: () => send('save_preset'),
     /** A built-in preset as it came with the kit. */
     resetPreset: (preset: string) => send('reset_preset', { preset }),
@@ -275,7 +304,7 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
     rememberColor: (color: HexColor) => send('patch', { palette_add: [color] }),
     forgetColor: (color: HexColor) => send('patch', { palette_remove: [color] }),
     /** Show a value while its slider is dragged; the saved stylesheet replaces it. */
-    preview(key: NumberSetting, value: number) {
+    preview(key: PreviewSetting, value: number) {
       for (const [name, text] of Object.entries(settingVars(key, value))) {
         root?.style.setProperty(name, text)
         previewed.add(name)

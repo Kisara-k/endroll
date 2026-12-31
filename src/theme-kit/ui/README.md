@@ -18,18 +18,21 @@ here, as a token, a class or a component, and let every screen use it. Rules sel
 | `tokens.css` | Every repeatable styling value: type, spacing, borders, focus, motion, layers, icons, surfaces |
 | `ui-kit.css` | Every control class |
 | `NumberField.tsx` | Number field with step buttons and an optional unit (replaces `type="number"`) |
+| `useWheel.ts` | The wheel over a slider, number or time field, or the color picker's hue bar changes it. A page scroll that only passes over one does not |
 | `Slider.tsx` | Slider with its value in an editable field |
 | `LevelSlider.tsx` | Slider over a few named levels |
 | `LinkedSliders.tsx` | Slider rows that can follow the one above |
 | `FieldRow.tsx` | Label with its control to the right, on a shared left edge |
 | `ToggleBar.tsx` | One of a few choices, all visible |
 | `Combobox.tsx` | Both dropdowns: `Select`, and `Combobox` with search for long lists |
+| `SearchField.tsx` | Search field with its shortcut key, or a button that clears it |
 | `DateField.tsx`, `Calendar.tsx` | Day field with a month grid (replaces `type="date"`) |
 | `TimeField.tsx` | Time of day (replaces `type="time"`) |
 | `fonts.ts` | Which of the fonts the panel offers are installed |
 | `ColorPicker.tsx`, `colors.ts` | Color circles, the custom color menu and the picker (replaces `type="color"`) |
 | `AppearanceSettings.tsx` | The whole Appearance panel |
 | `AppearanceProvider.tsx`, `useAppearance.ts` | Gives the app its appearance; `ThemeScope` shows another app's look in one area |
+| `WindowControls.tsx` | Minimize, maximize and close for a window that draws its own title bar |
 | `toast.ts`, `Toasts.tsx` | Notifications: `toast('Saved')`, one `<Toasts />` at the root |
 | `Tooltips.tsx` | One delegated tooltip for every `title` and `data-tooltip` |
 
@@ -42,15 +45,28 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Button | `<button class="btn">`, plus `primary`, `ghost`, `danger`, `small`, `icon` | |
 | Button that stays on | `<button class="btn" aria-pressed>` | Accent text on a pale accent fill while on |
 | Text field | `<input class="input">` | `aria-invalid="true"` shows the error edge |
-| Dropdown | `<Select value onChange options={[{ value, label }]}>` | Opens on press. Up/Down, PageUp/PageDown, Home/End, Enter or Space, Escape, and typing jumps to an option. Never a `<select>` |
+| Search field | `<SearchField value onChange label="Search projects" shortcut="/">` | The key, or the clear button once there is text, stays inside the field at every size. Escape clears it. The app listens for the key itself |
+| Keyboard key | `<kbd>` | |
+| Dropdown | `<Select value onChange options={[{ value, label }]}>` | Opens on press. Up/Down, PageUp/PageDown, Home/End, Enter or Space, Escape, and typing jumps to an option. An option with `action` does something instead, below a line. Never a `<select>` |
 | Searchable dropdown | `<Combobox value onChange options={[{ value, label }]}>` | For a list too long to scroll, such as time zones. Type to filter (spaces match `_` and `/`), Up/Down, PageUp/PageDown, Enter, Escape. ARIA combobox with a listbox popover |
-| Number field | `<NumberField value onChange min max unit="days">` | `decimals` for places, `optional` for a field that can be empty (null). Up/Down, PageUp/PageDown, Home/End; hold a button to repeat. The unit sits inside the field, not in the label |
-| Slider | `<Slider value onChange onPreview min max unit="px">` | `onPreview` runs while dragging and saves nothing; `onChange` runs once on release or after typing |
+| Number field | `<NumberField value onChange min max unit="days">` | `decimals` for places, `optional` for a field that can be empty (null). Up/Down, PageUp/PageDown, Home/End; hold a button to repeat; the wheel over it is one step a notch. The unit sits inside the field, not in the label |
+| Slider | `<Slider value onChange onPreview min max unit="px">` | `onPreview` runs while dragging and saves nothing; `onChange` runs once on release, after typing or after the wheel over it |
 | Switch | `<input type="checkbox" role="switch" class="switch">` | For a setting that takes effect at once. A checkbox is for options sent with a button |
 | Checkbox, radio | plain `<input type="checkbox">`, `<input type="radio">` | Styled without a class; `<label class="check">` for the text |
-| Level slider | `<LevelSlider aria-label="Density" value onChange levels={[{ value, label, marked }]}>` | Steps with names. The chosen name stands beside it; `marked` levels are also named under the track. `onChange` runs once, on release |
+| Icon, checkbox or dot before text | `.with-mark` on the row, the mark first; `data-mark` and `--mark-size` for one that is neither an icon nor a checkbox | Level with the first line, however many lines follow and at every text size. Never a `margin-top` in pixels. A smaller second line goes inside the text's own element |
+| Text on one line | `.truncate` | Ends in an ellipsis. Cuts only the sides (`overflow-x: clip`): `overflow: hidden` also cuts the tops and tails of letters |
+| Dot | `.dot` (`accent`, `good`, `warn`, `danger`, `info`) | Or a `background` of the app's own, for a project or kind |
+| Nothing to show | `.empty` with an icon, `.empty-title`, text and a button, all optional | |
+| Progress bar | `<span class="progress-bar" role="img" aria-label="3 of 8"><span style="width: 38%">` | |
+| Message in the page | `<div class="notice" role="status">` (`good`, `warn`, `danger`): an icon, a `<p>`, then a button or `.notice-actions` | For something that stays true until it is dealt with. News of an action is a toast |
+| Main navigation | `<nav class="nav-tabs glide">` of buttons or links, `aria-current="page"` on the open one | An icon and a name each. The app hides names where the bar is narrow |
+| Window buttons | `<WindowControls win={getCurrentWindow()}>` | Any object with those methods; the kit does not need Tauri |
+| Loading icon | `.spin` on an icon | |
+| Small note | `.hint`; `.muted` for the color alone | |
+| App icon and name | `.brand` with `.brand-icon` around the icon | The app sets the colors and sizes |
+| Level slider | `<LevelSlider aria-label="Density" value onChange levels={[{ value, label, marked }]}>` | Steps with names. The chosen name stands beside it; `marked` levels are also named under the track. `onChange` runs once, on release or after the wheel over it |
 | Linked sliders | `<LinkedSliders what="corner rounding" min max unit rows={[{ label, value, linked, onChange, onPreview }]}>` | Linked rows move along while one is dragged. `onChange(null)` links a row again |
-| Label and control row | `<FieldRow label id htmlFor note>` | Every control starts on one left edge, `--ui-label-width` in |
+| Label and control row | `<FieldRow label id htmlFor note>` | Rows go in a `.field-rows` container: in a narrow panel its sliders, and what ends with them, get shorter before a row wraps. Every control starts on one left edge, `--ui-label-width` in, and ends where a slider or the value beside it ends. Boxes sit 1px further left, because their faint border makes them look indented. Several things after the label go in one `.field-fill` |
 | Toggle bar | `<ToggleBar value onChange options={[{ value, label }]}>` | The highlight glides to the chosen button and reaches the bar's edge |
 | Color circle | `<button class="swatch" aria-pressed>` in `.swatches` | The ring of the chosen one is inside the circle |
 | Row, tile or tag that is a link or label | add `.pressable` | Shrinks when pressed; buttons do without it |
@@ -60,10 +76,11 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Menu | `.menu` of `.menu-item` inside a popover | |
 | Date field | `<DateField label value onChange>` | "YYYY-MM-DD" by typing or from the calendar. `<Calendar value onPick>` alone goes inside a popover |
 | Time field | `<TimeField value onChange step>` | "HH:MM"; takes 9, 930 and 9:30. Up/Down, PageUp/PageDown |
+| Question or short form in a popover | `<div popover role="dialog" class="popover popover-form">` | A `<strong>` title, text, `.btn.choice` for choices with a second line, and `.popover-actions` last |
 | Custom color | `<SavedColorMenu label selection seed onSelect>` in `.swatches` | Colors saved here are the app's palette |
-| Panel | `.card`, `.card-head`, `.subhead`, `.row`, `.stack` | |
+| Panel | `.card` (`flush` for one whose content or own class sets the padding), `.card-head`, `.subhead`, `.row`, `.stack` | |
 | Title | `.page-title`, `.section-title`, `.card-title`, `.subhead`, or `font: var(--ui-title-<page, section, card or group>)` | By what it heads, whatever its tag |
-| Toast | `toast(text, 'success' | 'info' | 'error')` | Errors stay until dismissed |
+| Toast | `toast(text, 'success' | 'info' | 'error', { undo })` | Errors stay until dismissed. `undo` adds an Undo button; pass it whenever the action can be taken back. With it the toast stays 8 seconds instead of 4.5, and no toast closes under the pointer or the focus |
 | Tooltip | `title="..."` or `data-tooltip="..."` on any element | |
 | Dialog | `.dialog-backdrop` > `.dialog` | |
 
@@ -122,11 +139,11 @@ callout that means one of the four refers to it. Canvas, 3D and terminal views u
 - **Compact shrinks space, not content.** `--ui-compact` is 1 for compact and 0 for comfortable. Every step becomes three quarters, rounded down to
   whole pixels (1, 3, 4, 6, 7, 9, 12, 18, 24), and controls, menu items and navigation items get 4 px lower. Text, icons, checkboxes,
   switches, borders and column widths stay. Cloudscape's compact mode does the same: less space between elements, comfortable by default.
-  A row or bar with a fixed height does it in the app's tokens: `--app-row-height: calc(36px - 6px * var(--ui-compact))`.
+  A row or bar with a fixed height does it in the app's tokens: `--app-row-height`, with the formula below.
 - **Density has levels between and beyond those two:** spacious -0.5, cozy 0.5, tight 1.5 and tightest 2 (gaps half of
   comfortable, controls 8 px lower). Sizes come from the same formula, so a level needs none of its own. Take an even number of
-  pixels off, so that half levels stay whole, and check that a row still holds its text at tightest and text size 130%;
-  where it does not, `max()` with the height of the text. The setting stores the level's name, so files keep their meaning if a number changes.
+  pixels off, so that half levels stay whole. A height that shrinks this way ends at the height of its text:
+  `max(calc(36px - 6px * var(--ui-compact)), var(--ui-control-height-min))`. Check it with `scripts/check_layout.js`. The setting stores the level's name, so files keep their meaning if a number changes.
 - **Text size and Zoom are different settings.** Text size changes `--ui-text-scale` alone. Zoom is the web
   view's own, so layouts adapt as in a browser; CSS `zoom` would leave `100vh` and media queries at the old size.
 - **Titles have four roles**, `--ui-title-page`, `-section`, `-card` and `-group`, each a whole `font` value. Text a
@@ -149,11 +166,12 @@ callout that means one of the four refers to it. Canvas, 3D and terminal views u
 | `--t-compact` | Density | -0.5 to 2 in halves; 0 is comfortable, 1 compact |
 | `--t-text-scale` | Text size | 0.85 to 1.3 |
 | `--t-font` | Font | A quoted family name; unset for the Windows default |
-| `--t-field-radius` | Corner rounding, Fields | 0 to 20 px; linked (the default) it is the panel radius |
+| `--t-field-radius` | Corner rounding, Input fields | 0 to 20 px; linked (the default) it is the panel radius |
 | `--t-button-radius` | Corner rounding, Buttons | 0 to 20 px; linked it is the field radius |
-| `--t-outline` | Border strength, Panels | 0 to 100% of `--t-control-border`; unset follows the outline setting |
-| `--t-field-border-color` | Border strength, Fields | 0 to 100%; linked it is the panel border |
-| `--t-button-border-color` | Border strength, Buttons | 0 to 100%; linked it is the field border |
+| `--t-outline` | Border opacity, Panels | 0 to 100% of `--t-control-border`; unset follows the outline setting |
+| `--t-field-border-color` | Border opacity, Input fields | 0 to 100%; linked it is the panel border |
+| `--t-button-border-color` | Border opacity, Buttons | 0 to 100%; linked it is the field border |
+| `--t-scrollbar-opacity`, `--t-scrollbar-highlight` | Scrollbars | 0 to 100% of the accent text color; 55 and 100 by default |
 
 The kit reads them as `--ui-field-radius` (inputs, dropdowns, number fields) and `--ui-button-radius`
 (buttons, toggle bars, and chips and badges through `--ui-pill-radius`). A linked value is written
@@ -181,8 +199,8 @@ Rules the Appearance and Preferences cards follow, each from a source below.
   a Corner Rounding slider, while Radix Themes and shadcn/ui offer four or five named radius steps,
   and KDE's outline intensity is a five-step list. Sliders were chosen because the page restyles
   live while dragging, which shows more than a step named "Medium" can.
-- **Groups of the same things have the same rows.** Corner rounding and Border strength both list
-  Panels, Fields, Buttons. Fields and Buttons each end with a link toggle after the value (`.link-toggle`, a bare
+- **Groups of the same things have the same rows.** Corner rounding and Border opacity both list
+  Panels, Input fields, Buttons. The last two each end with a link toggle after the value (`.link-toggle`, a bare
   pressed icon button with a tooltip): linked, the row follows the one above and its slider only
   shows the value; unlinked, it keeps that value and can be moved. All links start on, so one
   slider moves a whole group. Design tools use the same link icon for values that move together.

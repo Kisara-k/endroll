@@ -7,6 +7,12 @@ use crate::color::{BLACK, Rgba, WHITE, contrast, delta_e_ok, oklch_of, oklch_to_
 use crate::model::Look;
 use serde_json::Value;
 
+/// Shown to the user, like NOT_TRANSPARENT.
+const HARD_TO_READ: &str =
+    "Some text or controls may be hard to read with these colors. Try a different accent or background color.";
+const NOT_TRANSPARENT: &str =
+    "Panels aren't transparent with these colors, because text on them would be hard to read.";
+
 const STEP: f64 = 0.005;
 const GLASS_MIN: f64 = 0.60;
 const GLASS_MAX: f64 = 0.97;
@@ -226,7 +232,7 @@ pub fn resolve(look: &Look, mode: Mode, level: Level, material: Material) -> Var
     for (role, (start, cap)) in TEXT_ROLES.into_iter().zip(starts) {
         let (color, met) = solve(|l| surface(l, cap, 1.0), start, away, |c| min_ratio(c, &bgs) >= t_text);
         if !met {
-            warnings.push(format!("{}: could not reach {t_text:?}:1", role.name()));
+            warnings.push(HARD_TO_READ.into());
         }
         v.set(role, color);
     }
@@ -238,7 +244,7 @@ pub fn resolve(look: &Look, mode: Mode, level: Level, material: Material) -> Var
     let fill_bgs = backdrop_and(&[panel_solid]);
     let (mut accent, met) = solve(fill, al.max(lo).min(hi), away, |c| min_ratio(c, &fill_bgs) >= t_ui);
     if !met {
-        warnings.push(format!("accent: could not reach {t_ui:?}:1 against the panel"));
+        warnings.push(HARD_TO_READ.into());
     }
     let hover_step = 0.05 * away;
     let accent_l = oklch_of(accent)[0];
@@ -255,12 +261,10 @@ pub fn resolve(look: &Look, mode: Mode, level: Level, material: Material) -> Var
             (on_accent, ratio) = pick_on(accent, hover);
         }
         if ratio < t_text {
-            warnings.push(format!("on-accent: could not reach {t_text:?}:1"));
+            warnings.push(HARD_TO_READ.into());
         }
         if min_ratio(accent, &fill_bgs) < t_ui {
-            warnings.push(format!(
-                "accent: {t_ui:?}:1 against the panel and {t_text:?}:1 for its text cannot both hold for this seed"
-            ));
+            warnings.push(HARD_TO_READ.into());
         }
     }
     let accent_subtle = accent.with_alpha(quantize(by_mode(0.14, 0.12)));
@@ -269,7 +273,7 @@ pub fn resolve(look: &Look, mode: Mode, level: Level, material: Material) -> Var
     let accent_line = |l: f64| lch(l, ac.min(0.14), ah, 1.0);
     let (accent_text, met) = solve(accent_line, start, away, |c| min_ratio(c, &text_accent_bgs) >= t_text);
     if !met {
-        warnings.push(format!("accent-text: could not reach {t_text:?}:1"));
+        warnings.push(HARD_TO_READ.into());
     }
 
     // 5. Lines.
@@ -287,13 +291,13 @@ pub fn resolve(look: &Look, mode: Mode, level: Level, material: Material) -> Var
         let (color, met) = solve(make, line_l, away, |c| min_ratio(c, &border_bgs) >= t_ui);
         control_border = color;
         if !met {
-            warnings.push(format!("control-border: could not reach {t_ui:?}:1"));
+            warnings.push(HARD_TO_READ.into());
         }
     }
     let focus_bgs = backdrop_and(&[panel_solid, over(raised, panel_solid), overlay_solid]);
     let (focus, met) = solve(accent_line, oklch_of(accent_text)[0], away, |c| min_ratio(c, &focus_bgs) >= t_ui);
     if !met {
-        warnings.push(format!("focus: could not reach {t_ui:?}:1"));
+        warnings.push(HARD_TO_READ.into());
     }
 
     for (role, color) in [
@@ -323,7 +327,7 @@ pub fn resolve(look: &Look, mode: Mode, level: Level, material: Material) -> Var
     // 7. Glass panel alpha, 8. overlay alpha (solid material: both opaque).
     if material == Material::Glass {
         if !most_translucent(&mut v, Role::Panel, panel_solid, (GLASS_MAX * 255.0).round_ties_even() as u8) {
-            warnings.push("glass: panels would need to be nearly opaque for these colors; using solid panels".into());
+            warnings.push(NOT_TRANSPARENT.into());
         }
         most_translucent(&mut v, Role::Overlay, overlay_solid, 255);
     }
@@ -368,11 +372,9 @@ fn apply_role_overrides(v: &mut Variant, look: &Look) {
     }
     for pair in failures(v, None) {
         v.warnings.push(format!(
-            "{} on {}: {:.2}:1 is below {:?}:1 (set by hand in the file)",
+            "The color \"{}\" set in the settings file is hard to read on \"{}\".",
             pair.role.name(),
-            pair.on.name(),
-            pair.ratio,
-            pair.target
+            pair.on.name()
         ));
     }
 }

@@ -18,6 +18,12 @@ button_corners = "linked"
 panel_border = 22
 field_border = "linked"
 button_border = "linked"
+density = "comfortable"
+font = "system"
+text_size = 100
+zoom = 100
+scrollbar_opacity = 55
+scrollbar_highlight = 100
 
 [settings.light.seeds]
 # The dark-mode accent is too bright for light panels.

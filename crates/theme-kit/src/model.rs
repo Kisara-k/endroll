@@ -18,7 +18,7 @@ pub const LINKED: &str = "linked";
 /// The kit's own list of Windows fonts.
 pub const SYSTEM_FONT: &str = "system";
 pub const SEED_KEYS: [&str; 2] = ["accent", "surface"];
-pub const SETTING_KEYS: [&str; 16] = [
+pub const SETTING_KEYS: [&str; 18] = [
     "mode",
     "contrast",
     "animations",
@@ -35,9 +35,11 @@ pub const SETTING_KEYS: [&str; 16] = [
     "panel_border",
     "field_border",
     "button_border",
+    "scrollbar_opacity",
+    "scrollbar_highlight",
 ];
 
-/// A partial set of settings by name, in file order: an absent key means "none". A value is a string
+/// Settings by name, in file order; an app's own may be partial. A value is a string
 /// or a whole number.
 pub type Values = Map<String, Value>;
 pub type Warnings = Vec<String>;
@@ -91,6 +93,9 @@ fn kind(key: &str) -> Option<Kind> {
         "field_corners" | "button_corners" => corner(true),
         "panel_border" => border(false),
         "field_border" | "button_border" => border(true),
+        "scrollbar_opacity" | "scrollbar_highlight" => {
+            Kind::Number { lowest: 0, highest: 100, linkable: false, unit: "percent" }
+        }
         _ => return None,
     })
 }
@@ -114,6 +119,8 @@ pub fn defaults() -> Values {
         "panel_border": 22,
         "field_border": LINKED,
         "button_border": LINKED,
+        "scrollbar_opacity": 55,
+        "scrollbar_highlight": 100,
     }) else {
         unreachable!("the literal above is an object")
     };
@@ -232,6 +239,7 @@ pub enum Source {
 pub struct Preset {
     pub id: String,
     pub name: String,
+    /// Every setting: one the file leaves out has its default.
     pub settings: Settings,
     pub description: String,
     pub source: Source,
@@ -301,28 +309,27 @@ fn color(value: &Value, place: &str, warnings: &mut Warnings) -> Option<String> 
     if let Some(s) = value.as_str().filter(|s| is_hex(s)) {
         return Some(s.to_ascii_lowercase());
     }
-    warnings.push(format!("{place}: expected a color like \"#336699\", got {}", show(value)));
+    warnings.push(format!("{place} is {}. Use a color like \"#336699\".", show(value)));
     None
 }
 
 /// One setting, checked. None (with a warning) when it is not a valid value for that setting.
 pub fn setting_value(key: &str, value: &Value, place: &str, warnings: &mut Warnings) -> Option<Value> {
     match kind(key) {
-        None => warnings.push(format!("{place}: unknown setting ignored")),
+        None => warnings.push(format!("{place} is an unknown setting and was ignored.")),
         Some(Kind::Color) => return color(value, place, warnings).map(Value::from),
         Some(Kind::Choice(_)) if key == "density" && value == "tightest" => return Some("dense".into()), // its name in 5.3 and 5.4
         Some(Kind::Choice(allowed)) => {
             if value.as_str().is_some_and(|v| allowed.contains(&v)) {
                 return Some(value.clone());
             }
-            warnings.push(format!("{place}: expected one of {}, got {}", allowed.join(", "), show(value)));
+            warnings.push(format!("{place} is {}. Use one of these: {}.", show(value), allowed.join(", ")));
         }
         Some(Kind::Font) => {
             if value.as_str().is_some_and(is_font) {
                 return Some(value.clone());
             }
-            warnings
-                .push(format!("{place}: expected a font name such as \"Verdana\", or \"system\", got {}", show(value)));
+            warnings.push(format!("{place} is {}. Use a font name such as \"Verdana\", or \"system\".", show(value)));
         }
         Some(Kind::Number { lowest, highest, linkable, unit }) => {
             let in_range = value.as_i64().is_some_and(|n| (lowest..=highest).contains(&n));
@@ -331,7 +338,7 @@ pub fn setting_value(key: &str, value: &Value, place: &str, warnings: &mut Warni
             }
             let also = if linkable { ", or \"linked\"" } else { "" };
             warnings.push(format!(
-                "{place}: expected a whole number of {unit} from {lowest} to {highest}{also}, got {}",
+                "{place} is {}. Use a whole number from {lowest} to {highest} {unit}{also}.",
                 show(value)
             ));
         }
@@ -342,14 +349,14 @@ pub fn setting_value(key: &str, value: &Value, place: &str, warnings: &mut Warni
 pub fn check_schema(data: &Values, place: &str, warnings: &mut Warnings) -> Result<(), SchemaTooNew> {
     match data.get("schema") {
         None | Some(Value::Null) => {
-            warnings.push(format!("{place}: no schema version, assuming {SCHEMA_VERSION}"));
+            warnings.push(format!("{place} has no version number, so it was read as version {SCHEMA_VERSION}."));
         }
         Some(version) => match version.as_i64() {
-            None => warnings.push(format!("{place}: schema must be a whole number, assuming {SCHEMA_VERSION}")),
+            None => warnings.push(format!(
+                "The version number in {place} isn't a whole number, so it was read as version {SCHEMA_VERSION}."
+            )),
             Some(v) if v > SCHEMA_VERSION => {
-                return Err(SchemaTooNew(format!(
-                    "{place}: schema {v} is newer than this app understands ({SCHEMA_VERSION})"
-                )));
+                return Err(SchemaTooNew(format!("{place} was saved by a newer version of the app")));
             }
             Some(_) => {}
         },
@@ -359,7 +366,7 @@ pub fn check_schema(data: &Values, place: &str, warnings: &mut Warnings) -> Resu
 
 fn warn_unknown<'a>(data: &'a Values, mut known: impl FnMut(&'a str) -> bool, place: &str, warnings: &mut Warnings) {
     for key in data.keys().filter(|k| !known(k)) {
-        warnings.push(format!("{place}: unknown key {} ignored", quoted(key)));
+        warnings.push(format!("{place}: unknown setting {} was ignored.", quoted(key)));
     }
 }
 
@@ -416,7 +423,7 @@ pub fn parse_settings(data: Option<&Value>, place: &str, warnings: &mut Warnings
         None | Some(Value::Null) => return out,
         Some(Value::Object(table)) => table,
         Some(_) => {
-            warnings.push(format!("{place}: expected a table"));
+            warnings.push(format!("{place} must be a section, not a single value."));
             return out;
         }
     };
@@ -434,7 +441,7 @@ pub fn parse_settings(data: Option<&Value>, place: &str, warnings: &mut Warnings
             None | Some(Value::Null) => continue,
             Some(Value::Object(table)) => table,
             Some(_) => {
-                warnings.push(format!("{place}: expected a table"));
+                warnings.push(format!("{place} must be a section, not a single value."));
                 continue;
             }
         };
@@ -453,7 +460,7 @@ pub fn parse_settings(data: Option<&Value>, place: &str, warnings: &mut Warnings
         if let Some(Value::Object(roles)) = raw.get("roles") {
             for (role, raw) in roles {
                 if !ROLES.contains(&role.as_str()) {
-                    warnings.push(format!("{place}.roles: unknown role {} ignored", quoted(role)));
+                    warnings.push(format!("{place}.roles: unknown color name {} was ignored.", quoted(role)));
                 } else if let Some(v) = color(raw, &format!("{place}.roles.{role}"), warnings) {
                     block.roles.insert(role.clone(), v.into());
                 }
@@ -465,10 +472,12 @@ pub fn parse_settings(data: Option<&Value>, place: &str, warnings: &mut Warnings
 
 pub fn parse_preset(data: &Values, id: &str, source: Source) -> Result<(Preset, Warnings), SchemaTooNew> {
     let mut warnings = Warnings::new();
-    let place = format!("preset {id}");
+    let place = format!("{id}.toml");
     check_schema(data, &place, &mut warnings)?;
     warn_unknown(data, |k| ["schema", "name", "description", "settings"].contains(&k), &place, &mut warnings);
-    let settings = parse_settings(current_settings(data).as_ref(), &format!("{place} [settings]"), &mut warnings);
+    let parsed = parse_settings(current_settings(data).as_ref(), &format!("{place}: settings"), &mut warnings);
+    let mut settings = Settings { values: defaults(), modes: parsed.modes };
+    merge(&mut settings.values, &parsed.values);
     let name = data.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).unwrap_or(id);
     let description = data.get("description").and_then(Value::as_str).unwrap_or_default();
     let preset = Preset { id: id.into(), name: name.into(), settings, description: description.into(), source };
@@ -479,33 +488,34 @@ pub fn parse_appearance(data: &Values, place: &str) -> Result<(Appearance, Warni
     let mut warnings = Warnings::new();
     check_schema(data, place, &mut warnings)?;
     warn_unknown(data, |k| ["schema", "preset", "sync", "palette", "settings"].contains(&k), place, &mut warnings);
-    let settings = parse_settings(current_settings(data).as_ref(), &format!("{place} [settings]"), &mut warnings);
+    let settings = parse_settings(current_settings(data).as_ref(), &format!("{place}: settings"), &mut warnings);
     let mut out = Appearance { settings, ..Appearance::default() };
     if let Some(raw) = data.get("preset") {
         match raw.as_str().filter(|id| is_preset_id(id)) {
             Some(id) => out.preset = Some(id.into()),
-            None => {
-                warnings.push(format!("{place}: preset must be a preset id such as \"glass-green\", got {}", show(raw)))
-            }
+            None => warnings.push(format!(
+                "{place}: preset is {}. Use the preset's file name without \".toml\", such as \"glass-green\".",
+                show(raw)
+            )),
         }
     }
     match data.get("sync") {
         None => {}
         Some(Value::Bool(on)) => out.sync = *on && out.preset.is_some(),
-        Some(raw) => warnings.push(format!("{place}.sync: expected true or false, got {}", show(raw))),
+        Some(raw) => warnings.push(format!("{place}: sync is {}. Use true or false.", show(raw))),
     }
     match data.get("palette") {
         None => {}
         Some(Value::Array(items)) => {
             for (i, item) in items.iter().enumerate() {
-                if let Some(v) = color(item, &format!("{place}.palette[{i}]"), &mut warnings)
+                if let Some(v) = color(item, &format!("{place}: palette[{i}]"), &mut warnings)
                     && !out.palette.contains(&v)
                 {
                     out.palette.push(v);
                 }
             }
         }
-        Some(_) => warnings.push(format!("{place}.palette: expected a list of colors")),
+        Some(_) => warnings.push(format!("{place}: palette must be a list of colors.")),
     }
     Ok((out, warnings))
 }

@@ -183,6 +183,8 @@ const theme = {
   panel_border: 30,
   field_border: "linked",
   button_border: 0,
+  scrollbar_opacity: 55,
+  scrollbar_highlight: 100,
   contrast: "standard",
   animations: "system",
   transparency: "system",
@@ -192,7 +194,13 @@ const theme = {
   zoom: 100,
 };
 
+/** The settings before each change, for its Undo. */
+const themeBefore: (typeof theme)[] = [];
+
 function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> }): unknown {
+  const changes = op === "patch" || op === "reset";
+  if (changes) themeBefore.push({ ...theme });
+  if (op === "undo") Object.assign(theme, themeBefore[args!.change as number]);
   if (op === "patch") Object.assign(theme, args?.settings);
   if (op === "reset") theme.mode = "system";
   if (op === "css") {
@@ -205,6 +213,7 @@ function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> })
   }
   const { radius, field_corners, button_corners, panel_border, field_border, button_border } = theme;
   return {
+    undo: changes ? themeBefore.length - 1 : null,
     settings: { ...theme },
     effective: { radius, field_corners, button_corners, panel_border, field_border: field_border === "linked" ? panel_border : field_border, button_border },
     preset: null,

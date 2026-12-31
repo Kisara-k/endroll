@@ -39,8 +39,8 @@ export function LinkedSliders({ what, rows, min, max, unit }: { what: string; ro
           onPreview={(value) => { row.onPreview?.(value); setDragged((d) => ({ ...d, [i]: value })) }} onChange={row.onChange} />
         {row.linked !== undefined && (
           <button type="button" className="link-toggle" aria-pressed={row.linked} aria-label={`Link ${name} ${what} to ${above}`}
-            data-tooltip={row.linked ? `Linked: ${name} use the same ${what} as ${above}. Click to set it separately.`
-              : `Not linked. Click to make ${name} use the same ${what} as ${above}.`}
+            data-tooltip={row.linked ? `Same as ${above}. Click to set separately.`
+              : `Set separately. Click to use the same value as ${above}.`}
             onClick={() => row.onChange(row.linked ? shown[i] : null)}>
             {row.linked ? <Link2 aria-hidden="true" /> : <Link2Off aria-hidden="true" />}
           </button>

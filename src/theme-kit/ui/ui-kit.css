@@ -94,10 +94,75 @@
   .page-title { font: var(--ui-title-page); margin: 0; }
   .section-title { font: var(--ui-title-section); margin: 0; }
   .card-head h2, .card-title { font: var(--ui-title-card); margin: 0; }
-  .card-head .hint { font-size: var(--ui-text-sm); color: var(--t-text-3); }
+  .hint { font-size: var(--ui-text-sm); color: var(--t-text-3); }
   .stack { display: flex; flex-direction: column; gap: var(--ui-space-lg); }
   .row { display: flex; align-items: center; gap: var(--ui-space-sm); flex-wrap: wrap; }
   .spacer { flex: 1; }
+  /* One line that ends in an ellipsis. Only the sides are cut: with overflow hidden, a tight line height or a tall font would lose the tops and tails of letters too. */
+  .truncate { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
+  /* An icon, checkbox or dot before text that may take several lines: level with the first one, at every text size. A smaller
+     line below goes inside the text's own element, so that the first line has the text size of this one. */
+  .with-mark, .check { display: flex; align-items: flex-start; gap: var(--ui-space-sm); }
+  :is(.with-mark, .check) > :is(input, [data-mark]):first-child { flex: none; margin-block: calc((1lh - var(--mark-size, var(--ui-check-size))) / 2) 0; }
+  :is(.with-mark, .check) > svg:first-child { flex: none; height: 1lh; } /* the picture keeps its size, in the middle */
+  :is(.with-mark, .check) > .switch:first-child { --mark-size: var(--ui-switch-height); }
+  /* The app's icon and name. */
+  .brand { display: flex; align-items: center; gap: var(--ui-space-sm); min-width: 0; }
+  .brand > .brand-icon { display: grid; place-items: center; flex: none; } /* a grid, as an icon in a line of text sits too high */
+  .brand > svg { flex: none; }
+  /* A round mark: a state by the badge's words, or any color of the app's own as its background. */
+  .dot { display: inline-block; flex: none; width: var(--ui-dot-size); height: var(--ui-dot-size); border-radius: 50%; background: var(--t-text-3); }
+  .dot.accent { background: var(--t-accent); }
+  .dot.good { background: var(--ui-success); }
+  .dot.warn { background: var(--ui-warning); }
+  .dot.danger { background: var(--ui-danger); }
+  .dot.info { background: var(--ui-info); }
+  /* Nothing to show: an icon if there is one, a title, a sentence and what can be done. */
+  .empty { display: grid; justify-items: center; gap: var(--ui-space-sm); max-width: 460px; margin: 0 auto; padding: var(--ui-space-3xl) var(--ui-space-xl); text-align: center; color: var(--t-text-2); }
+  .empty > svg { width: var(--ui-icon-xl); height: var(--ui-icon-xl); color: var(--t-text-3); }
+  .empty-title { margin: 0; font: var(--ui-title-section); color: var(--t-text); }
+  /* How far something is: <span class="progress-bar" role="img" aria-label="3 of 8"><span style="width: 38%"> */
+  .progress-bar { display: block; height: 4px; border-radius: 2px; background: var(--ui-line-color); overflow: hidden; }
+  .progress-bar > * { display: block; height: 100%; background: var(--t-accent); transition: width var(--ui-duration-lg) var(--ui-ease); }
+  /* A message that stays in the page: an icon, text, then what can be done. For news of an action there are toasts. On a shared
+     baseline, so that the first line, the buttons' text and the icon are level however long the text is. */
+  .notice {
+    --notice-color: var(--ui-info); display: flex; flex: none; flex-wrap: wrap; align-items: baseline; gap: var(--ui-space-xs) var(--ui-space-sm);
+    padding: var(--ui-space-sm) var(--ui-space-lg); border-radius: var(--ui-box-radius); background: color-mix(in srgb, var(--notice-color) var(--ui-status-fill), transparent);
+    color: var(--t-text); overflow-wrap: anywhere;
+  }
+  .notice.good { --notice-color: var(--ui-success); }
+  .notice.warn { --notice-color: var(--ui-warning); }
+  .notice.danger { --notice-color: var(--ui-danger); }
+  .notice > svg { flex: none; width: var(--ui-icon-md); height: var(--ui-icon-md); translate: 0 calc((var(--ui-icon-md) - 1cap) / 2); color: var(--notice-color); }
+  .notice > :is(p, div, span):not(.notice-actions) { flex: 1 1 calc(100% - 180px); min-width: min(180px, 100% - 2 * var(--ui-icon-md)); margin: 0; }
+  .notice > .btn.icon { align-self: center; }
+  .notice-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-xs); }
+
+  /* The app's main views, side by side in the top bar: <nav class="nav-tabs glide"> with aria-current="page" on the open one. */
+  .nav-tabs { display: inline-flex; gap: var(--ui-space-3xs); --glide-radius: var(--ui-button-radius); --glide-bg: var(--t-accent-subtle); }
+  .nav-tabs > :is(button, a) {
+    display: inline-flex; flex: none; align-items: center; gap: var(--ui-space-xs); height: var(--ui-control-height); padding: 0 var(--ui-space-md); border: 0; border-radius: var(--ui-button-radius);
+    background: transparent; color: var(--t-text-2); font-size: var(--ui-control-font-size); font-weight: var(--ui-weight-semibold); text-decoration: none; white-space: nowrap; cursor: pointer;
+  }
+  .nav-tabs svg { flex: none; width: var(--ui-icon-md); height: var(--ui-icon-md); }
+  .nav-tabs > :is(button, a):hover { background: var(--ui-hover-bg-soft); color: var(--t-text); }
+  .nav-tabs > [aria-current="page"] { background: var(--t-accent-subtle); color: var(--t-text); }
+
+  /* Minimize, maximize and close (WindowControls.tsx) */
+  .window-controls { display: flex; flex: none; align-items: center; gap: var(--ui-space-3xs); }
+  .window-controls button {
+    display: grid; place-items: center; width: calc(var(--ui-control-height) + 6px); height: var(--ui-control-height); padding: 0; border: 0; border-radius: var(--ui-button-radius);
+    background: none; color: var(--t-text-2); cursor: pointer;
+  }
+  .window-controls button:hover { background: var(--ui-button-bg-hover); color: var(--t-text); }
+  .window-controls svg { width: var(--ui-icon-sm); height: var(--ui-icon-sm); }
+  .window-controls .square { width: 11px; height: 11px; }
+  .window-controls .restore { width: 12px; height: 12px; scale: -1 1; }
+
+  /* An icon that turns while something loads. */
+  .spin { animation: ui-spin var(--ui-duration-loop) linear infinite; }
+  @keyframes ui-spin { to { rotate: 360deg; } }
   .subhead { font: var(--ui-title-group); text-transform: var(--ui-label-transform); letter-spacing: var(--ui-label-tracking-wide); color: var(--t-text-3); margin: var(--ui-space-lg) 0 0; }
 
   /* Button ----------------------------------------------------------------------------------- */
@@ -128,6 +193,19 @@
   }
   .input::placeholder { color: var(--ui-field-placeholder); }
   .input[aria-invalid="true"] { border-color: var(--ui-danger); }
+
+  /* Search field (SearchField.tsx), and a keyboard key ------------------------------------------ */
+  kbd {
+    display: inline-grid; place-items: center; min-width: var(--ui-key-size); height: var(--ui-key-size); padding: 0 var(--ui-space-2xs); border: var(--ui-line);
+    border-radius: var(--ui-mark-radius); color: var(--t-text-3); font: var(--ui-text-xs)/1 var(--ui-font-mono);
+  }
+  .search-field { --end-size: calc(var(--ui-control-height) - 6px); position: relative; display: inline-flex; align-items: center; min-width: 0; color: var(--t-text-3); }
+  .search-field > svg { position: absolute; left: var(--ui-space-md); width: var(--ui-icon-md); height: var(--ui-icon-md); pointer-events: none; }
+  .search-field > .input { width: 100%; padding-inline: calc(var(--ui-space-md) + var(--ui-icon-md) + var(--ui-space-sm)) var(--ui-control-height); }
+  .search-field > .input::-webkit-search-cancel-button { display: none; }
+  .search-field > :is(kbd, .btn) { position: absolute; min-width: var(--end-size); height: var(--end-size); right: calc((var(--ui-control-height) - var(--end-size)) / 2); } /* as far from the end as from the top and bottom */
+  .search-field > kbd { --end-size: min(var(--ui-key-size), calc(var(--ui-control-height) - 4px)); pointer-events: none; }
+  .search-field > .btn { width: var(--end-size); }
   textarea.input {
     height: auto; min-height: calc(3 * var(--ui-control-height)); padding-block: var(--ui-space-sm); line-height: var(--ui-line-height);
     border-radius: min(var(--ui-field-radius), var(--ui-box-radius)); resize: vertical;
@@ -140,7 +218,7 @@
   .combobox .input[aria-expanded="true"] { cursor: text; }
   .combobox.select { width: auto; }
   .combobox.select .input { display: flex; align-items: center; min-width: 7em; text-align: start; cursor: pointer; }
-  .combobox-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .combobox-value { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
   .combobox .input::placeholder { color: var(--t-text-2); }
   .combobox-icon {
     position: absolute; inset-block: 0; inset-inline-end: 8px; margin: auto 0; width: var(--ui-icon-sm); height: var(--ui-icon-sm);
@@ -153,7 +231,7 @@
   }
   .combobox-list:not(:popover-open) { display: none; }
   .combobox-list .menu-item { flex: none; white-space: nowrap; line-height: calc(var(--ui-menu-item-height) - 6px); }
-  .combobox-list .menu-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .combobox-list .menu-item > span { flex: 1; min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
   .combobox-list .menu-item > svg { width: var(--ui-icon-sm); height: var(--ui-icon-sm); color: var(--ui-menu-item-text-selected); }
   .combobox-list .menu-item { transition: var(--ui-press); } /* the highlight follows the arrow keys, so it never trails */
   .combobox-list .menu-item:hover { background: transparent; color: var(--t-text-2); }
@@ -198,6 +276,28 @@
   .field-row { display: flex; align-items: center; gap: var(--ui-space-lg); flex-wrap: wrap; }
   .field-note { flex-basis: 100%; margin: calc(-1 * var(--ui-space-xs)) 0 0 calc(var(--ui-label-width) + var(--ui-space-lg)); font-size: var(--ui-text-sm); }
   .field-label { width: var(--ui-label-width); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-medium); color: var(--t-text-2); }
+  /* A box's border is faint, so its dark fill seems to start one pixel late: it sits that much further out,
+     and what is as wide as a slider reaches as far past the other end. */
+  .field-row > .field-label + :is(.combobox, .seg, .input, .stepper, .date-field, .swatches),
+  .field-row > .field-fill > :is(.combobox, .input):first-child { margin-inline-start: calc(-1 * var(--ui-border-width)); }
+  .field-row > .field-label + .combobox.select,
+  .field-row > .field-fill > :is(.combobox.select, .input):first-child {
+    width: calc(var(--ui-slider-width) + 2 * var(--ui-border-width)); margin-inline-end: calc(-1 * var(--ui-border-width));
+  }
+  .field-row > .field-label + .seg { flex: none; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; min-width: calc(var(--ui-slider-width) + 2 * var(--ui-border-width)); margin-inline-end: calc(-1 * var(--ui-border-width)); } /* choices of equal width; more or longer ones make it wider */
+  .field-row > .field-label + .combobox:not(.select) { width: calc(var(--ui-control-width) + var(--ui-border-width)); }
+  .field-row > .muted:not(.field-note) { flex: 1 1 0; min-width: 88px; } /* a note stays beside its control, on more lines if it must */
+  /* Around the rows of one panel. In a narrow panel the sliders, and all that end with them, get shorter
+     together, down to 72px, and labels a little; only below that does a row wrap. The room left is for the value and a link toggle. */
+  .field-rows {
+    container-type: inline-size;
+    --ui-label-width: clamp(116px * var(--ui-text-room), 36cqi, 132px * var(--ui-text-room));
+    --ui-slider-width: clamp(72px, 100cqi - var(--ui-label-width) - 2 * var(--ui-space-lg) - var(--ui-space-md) - var(--ui-slider-value-width) - 22px, 220px * var(--ui-text-room));
+    --ui-control-width: calc(var(--ui-slider-width) + var(--ui-space-md) + var(--ui-slider-value-width));
+  }
+  /* Several things after the label: they wrap in their own column, not below the label. */
+  .field-fill { flex: 1; min-width: min(100%, var(--ui-slider-width)); }
+  .row.field-fill { column-gap: var(--ui-space-md); }
   /* Fields side by side share their columns, so every row lines up; one column when two do not fit. */
   .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, max-content)); max-width: 420px; gap: var(--ui-space-lg) var(--ui-space-2xl); }
   .field-grid .stepper { width: calc(130px * var(--ui-text-room)); }
@@ -206,7 +306,7 @@
   /* Checkbox and radio: every one in the app, no class needed ----------------------------------- */
   input:is([type="checkbox"], [type="radio"]) {
     appearance: none; flex: none; display: inline-grid; place-content: center; margin: 0;
-    width: var(--ui-check-size); height: var(--ui-check-size); vertical-align: middle; cursor: pointer;
+    width: var(--ui-check-size); height: var(--ui-check-size); vertical-align: calc((1cap - var(--ui-check-size)) / 2); cursor: pointer; /* in a line of text, level with its capitals */
     background: var(--ui-check-bg); border: var(--ui-border-width) solid var(--ui-check-border-color);
     border-radius: var(--ui-mark-radius);
   }
@@ -224,7 +324,7 @@
   input:is([type="checkbox"], [type="radio"]):focus-visible { border-radius: var(--ui-mark-radius); }
   input[type="radio"]:focus-visible { border-radius: 50%; }
   input:is([type="checkbox"], [type="radio"]):disabled { opacity: var(--ui-disabled-opacity); cursor: default; }
-  .check { display: inline-flex; align-items: center; gap: var(--ui-space-xs); cursor: pointer; color: var(--t-text-2); user-select: none; font-size: var(--ui-control-font-size); }
+  .check { display: inline-flex; gap: var(--ui-space-xs); cursor: pointer; color: var(--t-text-2); user-select: none; font-size: var(--ui-control-font-size); }
 
   /* Switch: <input type="checkbox" role="switch" class="switch"> for a setting that is on or off -- */
   input[type="checkbox"].switch {
@@ -257,7 +357,7 @@
   .link-toggle svg { width: var(--ui-icon-lg); height: var(--ui-icon-lg); }
   .link-toggle[aria-pressed="true"] { color: var(--t-accent-text); }
   .slider {
-    appearance: none; width: calc(220px * var(--ui-text-room)); height: var(--ui-check-size); margin: 0; background: transparent; cursor: pointer;
+    appearance: none; width: var(--ui-slider-width); height: var(--ui-check-size); margin: 0; background: transparent; cursor: pointer;
     --slider-track: linear-gradient(to right, var(--t-accent) var(--slider-fill, 0%), var(--t-raised-hover) var(--slider-fill, 0%));
   }
   .slider::-webkit-slider-runnable-track { height: var(--ui-slider-track-height); border-radius: calc(var(--ui-slider-track-height) / 2); background: var(--slider-track); }
@@ -278,14 +378,17 @@
   .slider:focus-visible::-webkit-slider-thumb { outline: var(--ui-focus-line); outline-offset: var(--ui-focus-offset); }
   .slider:focus-visible::-moz-range-thumb { outline: var(--ui-focus-line); outline-offset: var(--ui-focus-offset); }
   .slider:disabled { opacity: var(--ui-disabled-opacity); cursor: default; }
-  .slider-value.stepper { width: calc(66px * var(--ui-text-room) + var(--slider-extra, 0) * 1ch); } /* longer numbers and units get more room */
+  .slider-value.stepper { --stepper-end: 6px; flex: none; width: calc(var(--ui-slider-value-width) + var(--slider-extra, 0) * 1ch); } /* longer numbers and units get more room */
+  .slider-value.stepper .input { padding-inline: 4px calc(var(--stepper-end) + var(--stepper-unit) + 3px); }
 
   /* Level slider (LevelSlider.tsx): named steps. A mark per level on the track; a named one reaches down to its name, so the thumb never hides it.
      --at is a level's place, 0 to 1; the thumb's middle travels the track less one thumb. */
   .level-slider { position: relative; display: inline-flex; align-items: center; gap: var(--ui-space-md); }
   .field-row:has(.level-slider) { margin-bottom: calc(var(--ui-text-sm) * var(--ui-line-height) + 4px); } /* the names hang below, so the label lines up with the track */
   .level-slider .slider { --slider-fill: calc(var(--ui-slider-thumb-size) / 2 + var(--at) * (100% - var(--ui-slider-thumb-size))); }
-  .level-track { position: relative; display: grid; }
+  .level-track { position: relative; display: grid; width: var(--ui-slider-width); container-type: inline-size; }
+  .level-track .slider { width: 100%; }
+  @container (max-width: 13em) { .level-names { display: none; } } /* no room; the chosen name is beside the track */
   .level-dot {
     position: absolute; top: calc(50% - 4px); left: calc(var(--ui-slider-thumb-size) / 2 + var(--at) * (100% - var(--ui-slider-thumb-size)));
     margin-left: -1px; height: 8px; pointer-events: none;
@@ -351,7 +454,7 @@
   .chip:hover { background: var(--ui-button-bg-hover); color: var(--t-text); }
   .chip[aria-pressed="true"] { background: var(--ui-chip-bg-selected); color: var(--t-text); }
   .badge {
-    display: inline-flex; align-items: center; height: var(--ui-badge-height); padding: 0 var(--ui-space-xs); border-radius: var(--ui-pill-radius);
+    display: inline-flex; flex: none; align-items: center; gap: var(--ui-space-2xs); white-space: nowrap; height: var(--ui-badge-height); padding: 0 var(--ui-space-xs); border-radius: var(--ui-pill-radius);
     font-size: var(--ui-text-xs); font-weight: var(--ui-weight-semibold); background: var(--t-raised); color: var(--t-text-2); font-variant-numeric: tabular-nums;
   }
   .badge.warn { color: var(--ui-warning); }
@@ -388,8 +491,19 @@
   }
   .menu-item:active { background: var(--t-accent-subtle); }
   .menu-item:is(:hover, :focus-visible) { background: var(--ui-menu-item-bg-hover); color: var(--t-text); outline: none; }
+  .menu-item.menu-action { position: relative; margin-top: calc(2 * var(--ui-space-2xs)); }
+  .menu-item.menu-action::before { content: ""; position: absolute; inset: calc(-1 * var(--ui-space-2xs)) 0 auto; border-top: var(--ui-border-width) solid var(--t-line); }
   .menu-item.danger { color: var(--ui-danger); }
   .menu-item svg { width: var(--ui-icon-md); height: var(--ui-icon-md); flex: none; }
+
+  /* A short question or form in a popover: a title, text, and its buttons at the end. */
+  .popover-form { width: calc(300px * var(--ui-text-room)); padding: var(--ui-space-lg); }
+  .popover-form:popover-open, .popover-form form { display: grid; gap: var(--ui-space-md); }
+  .popover-form p { margin: 0; color: var(--t-text-2); font-size: var(--ui-text-sm); }
+  .popover-form .input { width: 100%; }
+  .popover-actions { display: flex; justify-content: flex-end; gap: var(--ui-space-sm); }
+  .btn.choice { display: grid; justify-content: start; justify-items: start; gap: 0; height: auto; padding-block: var(--ui-space-xs); text-align: start; white-space: normal; }
+  .btn.choice span { color: var(--t-text-2); font-size: var(--ui-text-sm); font-weight: var(--ui-weight-normal); }
 
   /* Calendar (Calendar.tsx) ---------------------------------------------------------------------- */
   .calendar { display: grid; gap: var(--ui-space-xs); width: max-content; }

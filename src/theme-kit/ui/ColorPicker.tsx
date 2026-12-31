@@ -3,7 +3,9 @@ import { HexColorPicker } from 'react-colorful'
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { HexColor } from '../appearance'
 import { isHexColor, normalizeHex } from './colors'
+import { toast } from './toast'
 import { useAppearance } from './useAppearance'
+import { useWheel } from './useWheel'
 
 function ColorEditor({ initial, onApply, onCancel }: { initial: HexColor; onApply: (color: HexColor) => void; onCancel: () => void }) {
   const { state, rememberColor } = useAppearance()
@@ -14,16 +16,23 @@ function ColorEditor({ initial, onApply, onCancel }: { initial: HexColor; onAppl
   const input = useRef<HTMLInputElement>(null)
   const errorId = useId()
   const hex = normalizeHex(text)
-  useEffect(() => { input.current?.focus({ preventScroll: true }) }, [])
+  const form = useRef<HTMLFormElement>(null)
+  const hue = useRef<HTMLElement>(null)
+  useEffect(() => {
+    input.current?.focus({ preventScroll: true })
+    hue.current = form.current?.querySelector<HTMLElement>('.react-colorful__hue .react-colorful__interactive') ?? null
+  }, [])
+  // The picker keeps its hue to itself, so a wheel step presses its arrow key.
+  useWheel(hue, (direction) => hue.current?.dispatchEvent(new KeyboardEvent('keydown', { keyCode: direction > 0 ? 39 : 37, bubbles: true })))
 
   return (
-    <form className="color-editor" onSubmit={(event) => { event.preventDefault(); if (hex) onApply(hex) }}>
+    <form ref={form} className="color-editor" onSubmit={(event) => { event.preventDefault(); if (hex) onApply(hex) }}>
       <HexColorPicker color={color} onChange={(value) => {
         const next = normalizeHex(value)
         if (next) { setColor(next); setText(next) }
       }} />
       <div className="color-editor-field">
-        <label><span>Hex color {!hex && <span id={errorId} className="color-error">Use #336699</span>}</span>
+        <label><span>Hex color {!hex && <span id={errorId} className="color-error">Example: #336699</span>}</span>
           <input ref={input} className="input" value={text} aria-label="Hex color" autoComplete="off" spellCheck={false}
             aria-invalid={!hex} aria-describedby={!hex ? errorId : undefined}
             onChange={(event) => {
@@ -37,11 +46,11 @@ function ColorEditor({ initial, onApply, onCancel }: { initial: HexColor; onAppl
       </div>
       <div className="color-editor-actions">
         <button type="button" className="btn color-add" disabled={!hex || palette.includes(hex)}
-          onClick={() => { if (hex) { void rememberColor(hex); setAdded(hex) } }}>Add color</button>
+          onClick={() => { if (hex) { void rememberColor(hex); setAdded(hex) } }}>Save color</button>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn primary" disabled={!hex}>Save</button>
+        <button type="submit" className="btn primary" disabled={!hex}>Apply</button>
       </div>
-      <span className="sr-only" role="status">{added && `${added.toUpperCase()} added to the palette`}</span>
+      <span className="sr-only" role="status">{added && `${added.toUpperCase()} added to your saved colors`}</span>
     </form>
   )
 }
@@ -134,7 +143,7 @@ function SavedSwatch({ hex, selected, onSelect, onDelete }: {
       }}>
       <button ref={remove} type="button" className="menu-item danger" role="menuitem" onClick={() => {
         menu.current?.hidePopover()
-        void forgetColor(hex)
+        void forgetColor(hex).then((done) => { if (done) toast(`${label} deleted`, 'success', done) })
         onDelete()
       }}><Trash2 aria-hidden="true" />Delete color</button>
     </div>
