@@ -1,7 +1,7 @@
 // Small controls on top of theme-kit's, for the whole app.
-import { AlertTriangle } from "lucide-react";
 import { type ButtonHTMLAttributes, type ReactNode, useSyncExternalStore } from "react";
 import { Combobox, type ComboboxOption, Select } from "./theme-kit/ui/Combobox";
+import { Notice } from "./theme-kit/ui/Notice";
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;
@@ -37,13 +37,17 @@ interface ErrorNoticeProps {
 /** What went wrong, in the page until it is dismissed or tried again. */
 export function ErrorNotice({ children, action = "Dismiss", onAction, inset }: ErrorNoticeProps) {
   return (
-    <div className={inset ? "notice danger notice-inset" : "notice danger"} role="alert">
-      <AlertTriangle aria-hidden="true" />
-      <p>{children}</p>
-      <button type="button" className="btn ghost small" onClick={onAction}>
-        {action}
-      </button>
-    </div>
+    <Notice
+      kind="danger"
+      className={inset ? "notice-inset" : ""}
+      action={
+        <button type="button" className="btn ghost small" onClick={onAction}>
+          {action}
+        </button>
+      }
+    >
+      {children}
+    </Notice>
   );
 }
 

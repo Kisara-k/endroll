@@ -1,5 +1,5 @@
 // The instruction box and the requests, newest first under it.
-import { AlertTriangle, CornerDownRight, SendHorizontal, Sparkles, X } from "lucide-react";
+import { CornerDownRight, SendHorizontal, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { modelsApi } from "../models/api";
 import type { ModelsData } from "../agent-kit/models/types";
@@ -7,6 +7,7 @@ import { errorText, useRefresh } from "../time/parts";
 import { Choice, ErrorNotice, IconButton } from "../ui";
 import { type Ready, type RequestView, onRequestsChanged, requestsApi } from "./api";
 import { RequestCard } from "./RequestCard";
+import { Notice } from "../theme-kit/ui/Notice";
 import "./assistant.css";
 
 const LIMIT = 30;
@@ -93,13 +94,11 @@ export function AssistantView({ onOpenModels }: Props) {
             </ErrorNotice>
           )}
           {ready && !ready.ready && (
-            <div className="notice warn" role="status">
-              <AlertTriangle aria-hidden="true" />
-              <p>{ready.kind === "no_model" ? "No model is chosen for the Assistant." : ready.problem}</p>
+            <Notice kind="warn" action={
               <button type="button" className="btn small" onClick={onOpenModels}>
                 Choose a model
               </button>
-            </div>
+            }>{ready.kind === "no_model" ? "No model is chosen for the Assistant." : ready.problem}</Notice>
           )}
 
           <form

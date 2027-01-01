@@ -9,6 +9,7 @@ import { useSettingsChange } from "./useSettingsChange";
 import { VideosPanel } from "./VideosPanel";
 import { WatchedPanel } from "./WatchedPanel";
 import { type RowMessage, WindowRow } from "./WindowRow";
+import { Notice } from "../theme-kit/ui/Notice";
 import "./capture.css";
 
 const REFRESH = 2000;
@@ -126,13 +127,11 @@ export function WindowsPart(p: Props) {
     <main className="main card flush" data-screen="windows">
       <div className="view-scroll capture-scroll">
         {p.status?.screenshots_paused && (
-          <div className="notice warn" role="status">
-            <Info aria-hidden="true" />
-            <p>Screenshots are off. Watching starts once they are turned on.</p>
+          <Notice kind="warn" icon={<Info aria-hidden="true" />} action={
             <button type="button" className="btn primary small" disabled={p.busy} onClick={() => p.onRecorderCommand("resume_screenshots")}>
               Turn on screenshots
             </button>
-          </div>
+          }>Screenshots are off. Watching starts once they are turned on.</Notice>
         )}
         <div className="windows-grid">
           <section className="panel" aria-labelledby="open-title">

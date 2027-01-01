@@ -16,7 +16,7 @@ Deliver what [SPEC.md](SPEC.md) specifies. M5 (instruction box with Endroll's ow
 undo, models as settings, interface for Franziska) is built and checked on the release build; two
 criteria wait for a real day of use and for Franziska herself.
 
-## State (theme-kit 5.13.0, 2027-01-01)
+## State (theme-kit 5.14.0, 2027-01-01)
 - The viewer uses the kit's own notices, navigation, search field and Undo notifications
   ([record](history/records/2027-01-01-kit-elements-replace-own.md)).
 - [verified, sample data in a headless browser] Layout at nine appearance settings, 1500 and 1000 px wide; Undo, conflict, search.
@@ -75,7 +75,7 @@ M6 to M10 are built. [PLAN.md](PLAN.md) lists what waits for a person (T15 to T1
   (R22, [record](history/records/2026-12-23-screenshots-off-by-default.md)). Results are in the record.
 
 ## State (appearance, 2026-12-24)
-- The viewer uses `theme-kit` 5.13.0 for its look and every control, with an Appearance part in
+- The viewer uses `theme-kit` 5.14.0 for its look and every control, with an Appearance part in
   Settings (R57, AC34, [record](history/records/2026-12-24-appearance-from-theme-kit.md)).
 - Error, warning and recording colors follow the kit's `--ui-danger-color` and `--ui-warning-color`;
   the tray icon and the program icon do not

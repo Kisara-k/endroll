@@ -103,9 +103,10 @@
   /* An icon, checkbox or dot before text that may take several lines: level with the first one, at every text size. A smaller
      line below goes inside the text's own element, so that the first line has the text size of this one. */
   .with-mark, .check { display: flex; align-items: flex-start; gap: var(--ui-space-sm); }
-  :is(.with-mark, .check) > :is(input, [data-mark]):first-child { flex: none; margin-block: calc((1lh - var(--mark-size, var(--ui-check-size))) / 2) 0; }
+  :is(.with-mark, .check) > :is(input, .dot, [data-mark]):first-child { flex: none; margin-block: calc((1lh - var(--mark-size, var(--ui-check-size))) / 2) 0; }
   :is(.with-mark, .check) > svg:first-child { flex: none; height: 1lh; } /* the picture keeps its size, in the middle */
   :is(.with-mark, .check) > .switch:first-child { --mark-size: var(--ui-switch-height); }
+  :is(.with-mark, .check) > .dot:first-child { --mark-size: var(--ui-dot-size); }
   /* The app's icon and name. */
   .brand { display: flex; align-items: center; gap: var(--ui-space-sm); min-width: 0; }
   .brand > .brand-icon { display: grid; place-items: center; flex: none; } /* a grid, as an icon in a line of text sits too high */
@@ -135,8 +136,9 @@
   .notice.warn { --notice-color: var(--ui-warning); }
   .notice.danger { --notice-color: var(--ui-danger); }
   .notice > svg { flex: none; width: var(--ui-icon-md); height: var(--ui-icon-md); translate: 0 calc((var(--ui-icon-md) - 1cap) / 2); color: var(--notice-color); }
-  .notice > :is(p, div, span):not(.notice-actions) { flex: 1 1 calc(100% - 180px); min-width: min(180px, 100% - 2 * var(--ui-icon-md)); margin: 0; }
-  .notice > .btn.icon { align-self: center; }
+  .notice > :is(p, div, span):not(.notice-actions) { flex: 1 1 min(28ch, 100% - 2 * var(--ui-icon-lg)); min-width: 0; margin: 0; } /* beside the icon at any width; buttons go below where 28 letters would not fit */
+  .notice > .btn.icon { --button-size: var(--ui-control-height); align-self: flex-start; line-height: inherit; margin-block: calc((1lh - var(--button-size)) / 2); } /* level with the first line */
+  .notice > .btn.icon.small { --button-size: var(--ui-control-height-sm); }
   .notice-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-xs); }
 
   /* The app's main views, side by side in the top bar: <nav class="nav-tabs glide"> with aria-current="page" on the open one. */
@@ -197,11 +199,11 @@
   /* Search field (SearchField.tsx), and a keyboard key ------------------------------------------ */
   kbd {
     display: inline-grid; place-items: center; min-width: var(--ui-key-size); height: var(--ui-key-size); padding: 0 var(--ui-space-2xs); border: var(--ui-line);
-    border-radius: var(--ui-mark-radius); color: var(--t-text-3); font: var(--ui-text-xs)/1 var(--ui-font-mono);
+    border-radius: var(--ui-mark-radius); color: var(--t-text-3); font: var(--ui-text-xs)/1 var(--ui-font-mono); white-space: nowrap;
   }
   .search-field { --end-size: calc(var(--ui-control-height) - 6px); position: relative; display: inline-flex; align-items: center; min-width: 0; color: var(--t-text-3); }
   .search-field > svg { position: absolute; left: var(--ui-space-md); width: var(--ui-icon-md); height: var(--ui-icon-md); pointer-events: none; }
-  .search-field > .input { width: 100%; padding-inline: calc(var(--ui-space-md) + var(--ui-icon-md) + var(--ui-space-sm)) var(--ui-control-height); }
+  .search-field > .input { width: 100%; text-overflow: ellipsis; padding-inline: calc(var(--ui-space-md) + var(--ui-icon-md) + var(--ui-space-sm)) var(--ui-control-height); }
   .search-field > .input::-webkit-search-cancel-button { display: none; }
   .search-field > :is(kbd, .btn) { position: absolute; min-width: var(--end-size); height: var(--end-size); right: calc((var(--ui-control-height) - var(--end-size)) / 2); } /* as far from the end as from the top and bottom */
   .search-field > kbd { --end-size: min(var(--ui-key-size), calc(var(--ui-control-height) - 4px)); pointer-events: none; }
@@ -526,7 +528,7 @@
   /* Date and time fields (DateField.tsx, TimeField.tsx) ------------------------------------------ */
   .date-field { position: relative; display: inline-flex; align-items: center; width: fit-content; }
   .date-field .input.date { width: calc(132px * var(--ui-text-room)); padding-inline-end: var(--ui-control-height); font-variant-numeric: tabular-nums; }
-  .date-trigger { position: absolute; inset-inline-end: 1px; }
+  .date-trigger { --end-size: calc(var(--ui-control-height) - 6px); position: absolute; inset-inline-end: 3px; width: var(--end-size); height: var(--end-size); }
   .date-trigger svg { width: var(--ui-icon-sm); height: var(--ui-icon-sm); }
   .field-error {
     position: absolute; z-index: var(--ui-layer-field-error); inset: calc(100% + var(--ui-space-2xs)) auto auto 0; width: max-content;

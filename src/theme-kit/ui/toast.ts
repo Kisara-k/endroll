@@ -1,7 +1,7 @@
 /**
  * Notifications (ui-kit README, "Toast"). Call `toast('Saved')` from anywhere; mount <Toasts />
  * (Toasts.tsx) once near the root. A change that can be taken back passes `undo`, which puts an Undo
- * button on it; one that fails throws an Error whose message is shown. Success and info close after a
+ * button on it; one that fails throws an Error, or anything with a `message`, which is shown. Success and info close after a
  * few seconds, not while the pointer or the keyboard is on them; errors stay until dismissed.
  */
 export type ToastKind = 'success' | 'info' | 'error'
@@ -54,7 +54,8 @@ export async function undoToast({ id, undo }: ToastItem) {
   try {
     await undo?.()
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), 'error')
+    const message = typeof err === 'object' && err !== null && 'message' in err ? err.message : err // a Tauri command rejects with a plain object
+    toast(String(message), 'error')
   }
 }
 

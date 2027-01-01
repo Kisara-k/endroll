@@ -32,6 +32,7 @@ here, as a token, a class or a component, and let every screen use it. Rules sel
 | `ColorPicker.tsx`, `colors.ts` | Color circles, the custom color menu and the picker (replaces `type="color"`) |
 | `AppearanceSettings.tsx` | The whole Appearance panel |
 | `AppearanceProvider.tsx`, `useAppearance.ts` | Gives the app its appearance; `ThemeScope` shows another app's look in one area |
+| `Notice.tsx` | Message that stays in the page |
 | `WindowControls.tsx` | Minimize, maximize and close for a window that draws its own title bar |
 | `toast.ts`, `Toasts.tsx` | Notifications: `toast('Saved')`, one `<Toasts />` at the root |
 | `Tooltips.tsx` | One delegated tooltip for every `title` and `data-tooltip` |
@@ -53,12 +54,12 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Slider | `<Slider value onChange onPreview min max unit="px">` | `onPreview` runs while dragging and saves nothing; `onChange` runs once on release, after typing or after the wheel over it |
 | Switch | `<input type="checkbox" role="switch" class="switch">` | For a setting that takes effect at once. A checkbox is for options sent with a button |
 | Checkbox, radio | plain `<input type="checkbox">`, `<input type="radio">` | Styled without a class; `<label class="check">` for the text |
-| Icon, checkbox or dot before text | `.with-mark` on the row, the mark first; `data-mark` and `--mark-size` for one that is neither an icon nor a checkbox | Level with the first line, however many lines follow and at every text size. Never a `margin-top` in pixels. A smaller second line goes inside the text's own element |
+| Icon, checkbox or dot before text | `.with-mark` on the row, the mark first; `data-mark` and `--mark-size` for one that is no icon, checkbox or `.dot` | Level with the first line, however many lines follow and at every text size. Never a `margin-top` in pixels. A smaller second line goes inside the text's own element |
 | Text on one line | `.truncate` | Ends in an ellipsis. Cuts only the sides (`overflow-x: clip`): `overflow: hidden` also cuts the tops and tails of letters |
 | Dot | `.dot` (`accent`, `good`, `warn`, `danger`, `info`) | Or a `background` of the app's own, for a project or kind |
 | Nothing to show | `.empty` with an icon, `.empty-title`, text and a button, all optional | |
 | Progress bar | `<span class="progress-bar" role="img" aria-label="3 of 8"><span style="width: 38%">` | |
-| Message in the page | `<div class="notice" role="status">` (`good`, `warn`, `danger`): an icon, a `<p>`, then a button or `.notice-actions` | For something that stays true until it is dealt with. News of an action is a toast |
+| Message in the page | `<Notice kind="warn" action={<button class="btn">}>` (`info`, `good`, `warn`, `danger`) | Several buttons go in `.notice-actions`. For something that stays true until it is dealt with. News of an action is a toast |
 | Main navigation | `<nav class="nav-tabs glide">` of buttons or links, `aria-current="page"` on the open one | An icon and a name each. The app hides names where the bar is narrow |
 | Window buttons | `<WindowControls win={getCurrentWindow()}>` | Any object with those methods; the kit does not need Tauri |
 | Loading icon | `.spin` on an icon | |
@@ -80,7 +81,7 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Custom color | `<SavedColorMenu label selection seed onSelect>` in `.swatches` | Colors saved here are the app's palette |
 | Panel | `.card` (`flush` for one whose content or own class sets the padding), `.card-head`, `.subhead`, `.row`, `.stack` | |
 | Title | `.page-title`, `.section-title`, `.card-title`, `.subhead`, or `font: var(--ui-title-<page, section, card or group>)` | By what it heads, whatever its tag |
-| Toast | `toast(text, 'success' | 'info' | 'error', { undo })` | Errors stay until dismissed. `undo` adds an Undo button; pass it whenever the action can be taken back. With it the toast stays 8 seconds instead of 4.5, and no toast closes under the pointer or the focus |
+| Toast | `toast(text, 'success' | 'info' | 'error', { undo })` | Errors stay until dismissed. `undo` adds an Undo button; pass it whenever the action can be taken back. With it the toast stays 8 seconds instead of 4.5, and no toast closes under the pointer or the focus. `<Toasts>` is an open popover: a check for `:popover-open` before Escape closes a dialog leaves out `.toasts` |
 | Tooltip | `title="..."` or `data-tooltip="..."` on any element | |
 | Dialog | `.dialog-backdrop` > `.dialog` | |
 

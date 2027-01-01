@@ -1,23 +1,26 @@
 import { Search, X } from 'lucide-react'
-import { useRef } from 'react'
+import { type Ref, useImperativeHandle, useRef } from 'react'
 
 /**
  * Search field (ui-kit README): a magnifier, the text, and at the end the key that jumps to the field or, once
  * there is text, a button that clears it. Escape clears it too. The app itself listens for the key.
  */
-export function SearchField({ value, onChange, label, placeholder = label, shortcut, id, className = '' }: {
+export function SearchField({ value, onChange, label, placeholder = label, shortcut, id, title, ref, className = '' }: {
   value: string; onChange: (value: string) => void
   /** The accessible name, and the placeholder unless one is given. */
   label: string; placeholder?: string
   /** The key as it is printed on a keyboard, such as "/". */
   shortcut?: string
-  id?: string; className?: string
+  id?: string; title?: string; className?: string
+  /** The input itself, to focus it. */
+  ref?: Ref<HTMLInputElement>
 }) {
   const input = useRef<HTMLInputElement>(null)
+  useImperativeHandle(ref, () => input.current as HTMLInputElement)
   return (
     <span className={`search-field ${className}`}>
       <Search aria-hidden="true" />
-      <input ref={input} id={id} type="search" className="input" autoComplete="off" spellCheck={false} placeholder={placeholder}
+      <input ref={input} id={id} title={title} type="search" className="input" autoComplete="off" spellCheck={false} placeholder={placeholder}
         aria-label={label} aria-keyshortcuts={shortcut} value={value} onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key !== 'Escape' || !value) return

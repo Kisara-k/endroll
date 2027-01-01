@@ -27,11 +27,11 @@ export function WindowControls({ win }: { win: AppWindow }) {
 
   return (
     <div className="window-controls">
-      <button type="button" aria-label="Minimize" onClick={() => void win.minimize()}><Minus aria-hidden="true" /></button>
-      <button type="button" aria-label={maximized ? 'Restore' : 'Maximize'} onClick={() => void win.toggleMaximize()}>
+      <button type="button" aria-label="Minimize" title="Minimize" onClick={() => void win.minimize()}><Minus aria-hidden="true" /></button>
+      <button type="button" aria-label={maximized ? 'Restore' : 'Maximize'} title={maximized ? 'Restore' : 'Maximize'} onClick={() => void win.toggleMaximize()}>
         {maximized ? <Copy className="restore" aria-hidden="true" /> : <Square className="square" aria-hidden="true" />}
       </button>
-      <button type="button" aria-label="Close" onClick={() => void win.close()}><X aria-hidden="true" /></button>
+      <button type="button" aria-label="Close" title="Close" onClick={() => void win.close()}><X aria-hidden="true" /></button>
     </div>
   )
 }
