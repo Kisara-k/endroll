@@ -126,9 +126,20 @@ const WRITES: Record<string, string> = {
   save_settings: "Changed settings",
 };
 
+const COUNTDOWN_WRITES: Record<string, string> = {
+  add: "Added the countdown",
+  update: "Changed the countdown",
+  remove: "Deleted the countdown",
+};
+
 /** Record a sample change for a write command of the preview. */
-export function mockNote(command: string) {
-  const text = WRITES[command];
+export function mockNote(command: string, args: Record<string, unknown> = {}) {
+  const text =
+    command === "countdown_action"
+      ? COUNTDOWN_WRITES[(args.action as { action: string }).action]
+      : command === "resolve_away" && args.discard
+        ? "Discarded the time away"
+        : WRITES[command];
   if (!text) return;
   const change = add(0, YOU, text);
   emit("history-changed", { changes: [change.id], notice: text });

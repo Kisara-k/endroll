@@ -27,7 +27,7 @@ export interface SortStatus {
   last: RequestView | null;
 }
 
-/** `project_id: null` dismisses the group for good. */
+/** `project_id: null` dismisses the group: it is not asked about again. */
 export interface Decision {
   group: number;
   project_id: number | null;
@@ -38,4 +38,6 @@ export const sortApi = {
   status: () => call<SortStatus>("sort_status", {}),
   decide: (request: number, decisions: Decision[]) =>
     call<{ changes: number[] }>("sort_decide", { request, decisions }),
+  /** Take back that a group was dismissed: it waits in its review again. */
+  restore: (request: number, group: ReviewGroup) => call<void>("sort_restore", { request, group }),
 };

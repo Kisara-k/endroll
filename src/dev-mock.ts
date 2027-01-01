@@ -230,7 +230,7 @@ function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> })
 }
 
 export function mockInvoke(command: string, args?: Record<string, unknown>): unknown {
-  mockNote(command);
+  mockNote(command, args);
   if (command.startsWith("focus_")) return mockFocus(command, args);
   if (command.startsWith("block_")) return mockLists(command, args);
   if (command.startsWith("todo")) return mockTodos(command, args);

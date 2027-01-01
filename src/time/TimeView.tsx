@@ -31,7 +31,8 @@ import {
   shiftDay,
   suggestionKey,
 } from "./logic";
-import { Bars, ConfirmDialog, Dot, type ViewProps, errorText, projectInfo, useRefresh } from "./parts";
+import { toast } from "../theme-kit/ui/toast";
+import { Bars, Dot, type ViewProps, errorText, projectInfo, useRefresh } from "./parts";
 import { TagChips, TagFilter } from "./TagInput";
 import { TimerBar } from "./TimerBar";
 
@@ -82,8 +83,6 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
   const [dayField, setDayField] = useState(0);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [draft, setDraft] = useState<EntryDraft | null>(null);
-  const [deleting, setDeleting] = useState<Entry | null>(null);
-  const [deleteError, setDeleteError] = useState("");
   const [tagFilter, setTagFilter] = useState("");
   const [, setDismissals] = useState(0);
   const dayRef = useRef(day);
@@ -220,15 +219,14 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleting) return;
+  /** No question first: History and the Undo notice bring it back. */
+  const removeEntry = async (e: Entry) => {
     try {
-      await timeApi.entryDelete(deleting.id);
-      setDeleting(null);
-      setDeleteError("");
+      await timeApi.entryDelete(e.id);
+      setError("");
       load();
-    } catch (e) {
-      setDeleteError(errorText(e));
+    } catch (err) {
+      fail(err);
     }
   };
 
@@ -474,7 +472,7 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                                   <IconButton className="small" label={`Edit ${what}`} data-action="edit-entry" onClick={() => setDraft({ kind: "edit", entry: e })}>
                                     <Pencil size={15} />
                                   </IconButton>
-                                  <IconButton className="small" label={`Delete ${what}`} data-action="delete-entry" onClick={() => setDeleting(e)}>
+                                  <IconButton className="small" label={`Delete ${what}`} data-action="delete-entry" onClick={() => removeEntry(e)}>
                                     <Trash2 size={15} />
                                   </IconButton>
                                 </td>
@@ -524,6 +522,12 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
                                   onClick={() => {
                                     dismissed.add(suggestionKey(s));
                                     setDismissals((n) => n + 1);
+                                    toast("Dismissed the suggestion", "success", {
+                                      undo: () => {
+                                        dismissed.delete(suggestionKey(s));
+                                        setDismissals((n) => n + 1);
+                                      },
+                                    });
                                   }}
                                 >
                                   Dismiss
@@ -604,25 +608,6 @@ export function TimeView({ onShowScreenshots, away, onAwayResolved }: Props) {
       </main>
 
       {draft && <EntryDialog draft={draft} projects={projects} allTags={allTags} onSaved={load} onClose={() => setDraft(null)} />}
-      {deleting && (
-        <ConfirmDialog
-          title="Delete this entry?"
-          confirmLabel="Delete entry"
-          error={deleteError}
-          onConfirm={confirmDelete}
-          onClose={() => {
-            setDeleting(null);
-            setDeleteError("");
-          }}
-        >
-          <p>
-            {projectInfo(projects, deleting.project_id).name}, {formatClock(deleting.start_ts)}
-            {deleting.end_ts !== null ? ` to ${formatClock(deleting.end_ts)}` : ", still running"}
-            {deleting.description ? `: ${deleting.description}` : ""}
-          </p>
-          <p className="muted">The entry is removed from the time record. Activity and screenshots stay.</p>
-        </ConfirmDialog>
-      )}
     </div>
   );
 }

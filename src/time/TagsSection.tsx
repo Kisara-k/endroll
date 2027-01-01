@@ -98,14 +98,15 @@ export function useTagManagement(): { section: ReactNode; dialogs: ReactNode } {
   }, []);
   useRefresh(load, REFRESH_MS);
 
-  const remove = async () => {
-    if (!deleting) return;
+  const remove = async (tag: Tag) => {
     try {
-      await timeApi.tagDelete(deleting.id);
+      await timeApi.tagDelete(tag.id);
       setDeleting(null);
       setDeleteError("");
       load();
     } catch (e) {
+      // The question shows it, also for a tag deleted without one.
+      setDeleting(tag);
       setDeleteError(errorText(e));
     }
   };
@@ -136,7 +137,7 @@ export function useTagManagement(): { section: ReactNode; dialogs: ReactNode } {
               <IconButton className="small" label={`Rename tag ${t.name}`} data-action="rename-tag" onClick={() => setRenaming(t)}>
                 <Pencil size={14} />
               </IconButton>
-              <IconButton className="small" label={`Delete tag ${t.name}`} data-action="delete-tag" onClick={() => setDeleting(t)}>
+              <IconButton className="small" label={`Delete tag ${t.name}`} data-action="delete-tag" onClick={() => (t.entries > 1 ? setDeleting(t) : remove(t))}>
                 <Trash2 size={14} />
               </IconButton>
             </li>
@@ -154,7 +155,7 @@ export function useTagManagement(): { section: ReactNode; dialogs: ReactNode } {
           title={`Delete the tag ${deleting.name}?`}
           confirmLabel="Delete tag"
           error={deleteError}
-          onConfirm={remove}
+          onConfirm={() => remove(deleting)}
           onClose={() => {
             setDeleting(null);
             setDeleteError("");

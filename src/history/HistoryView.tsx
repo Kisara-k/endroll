@@ -2,6 +2,7 @@
 // undone and redone; a recorded change can be erased for good.
 import { ChevronRight, Eraser, History, Redo2, Undo2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { UndoButton } from "../theme-kit/ui/UndoButton";
 import { ConfirmDialog, errorText, useRefresh } from "../time/parts";
 import { ErrorNotice, IconButton } from "../ui";
 import { takeBack } from "./actions";
@@ -142,16 +143,20 @@ export function HistoryView() {
       <span className="history-state">{row.undone && <span className="badge">Undone</span>}</span>
       <span className="history-actions">
         {!row.erased && (
-          <button
-            type="button"
-            className="btn ghost small"
-            disabled={busy}
-            aria-label={`${row.undone ? "Redo" : "Undo"}: ${row.text}`}
-            onClick={() => run(() => (row.undone ? historyApi.redo([row.id]) : historyApi.undo([row.id])))}
-          >
-            {row.undone ? <Redo2 size={14} aria-hidden="true" /> : <Undo2 size={14} aria-hidden="true" />}
-            <span>{row.undone ? "Redo" : "Undo"}</span>
-          </button>
+          row.undone ? (
+            <button
+              type="button"
+              className="btn small"
+              disabled={busy}
+              aria-label={`Redo: ${row.text}`}
+              onClick={() => run(() => historyApi.redo([row.id]))}
+            >
+              <Redo2 aria-hidden="true" />
+              Redo
+            </button>
+          ) : (
+            <UndoButton disabled={busy} aria-label={`Undo: ${row.text}`} onClick={() => run(() => historyApi.undo([row.id]))} />
+          )
         )}
         {!row.erased && (
           <IconButton className="small" label="Erase for good" disabled={busy} onClick={() => setErasing(row)}>
@@ -200,25 +205,25 @@ export function HistoryView() {
             {!allUndone && (
               <button
                 type="button"
-                className="btn ghost small"
+                className="btn small"
                 disabled={busy || item.state === "open"}
                 aria-label={`Undo all of: ${item.text}`}
                 onClick={() => run(() => historyApi.undoRequest(item.id))}
               >
-                <Undo2 size={14} aria-hidden="true" />
-                <span>Undo all</span>
+                <Undo2 aria-hidden="true" />
+                Undo all
               </button>
             )}
             {allUndone && (
               <button
                 type="button"
-                className="btn ghost small"
+                className="btn small"
                 disabled={busy}
                 aria-label={`Redo all of: ${item.text}`}
                 onClick={() => redoRequest(item.id)}
               >
-                <Redo2 size={14} aria-hidden="true" />
-                <span>Redo all</span>
+                <Redo2 aria-hidden="true" />
+                Redo all
               </button>
             )}
           </span>
@@ -257,6 +262,7 @@ export function HistoryView() {
                 run(() => (pickedUndone ? historyApi.redo(ids) : historyApi.undo(ids)));
               }}
             >
+              {pickedUndone ? <Redo2 aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
               {pickedUndone ? "Redo selected" : "Undo selected"}
             </button>
             <button type="button" className="btn ghost small" onClick={() => setSelected(new Map())}>

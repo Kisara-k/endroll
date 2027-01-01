@@ -128,6 +128,23 @@ export function SortView() {
       toast(text, "success", { undo: changes.length ? () => undo(changes) : null });
     });
 
+  const dismiss = (review: PendingReview, group: ReviewGroup, name: string) =>
+    act(async () => {
+      await sortApi.decide(review.request, [{ group: group.id, project_id: null }]);
+      toast(`Dismissed "${name}". It will not be asked again.`, "success", { undo: () => restore(review, group) });
+    });
+
+  const restore = async (review: PendingReview, group: ReviewGroup) => {
+    try {
+      await sortApi.restore(review.request, group);
+      toast("Undone.");
+    } catch (e) {
+      throw new Error(errorText(e), { cause: e });
+    } finally {
+      await load();
+    }
+  };
+
   const undo = async (changes: number[]) => {
     try {
       const result = await takeBack(() => historyApi.undo(changes));
@@ -243,9 +260,7 @@ export function SortView() {
                               `Assigned "${name}" to ${projectInfo(projects, value).name}.`,
                             )
                           }
-                          onDismiss={() =>
-                            decide(review, [{ group: g.id, project_id: null }], `Dismissed "${name}". It will not be asked again.`)
-                          }
+                          onDismiss={() => dismiss(review, g, name)}
                         />
                       );
                     })}

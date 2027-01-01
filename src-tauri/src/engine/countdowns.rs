@@ -9,10 +9,12 @@ use end_core::ipc::{self, CountdownAction, CountdownView, Request, Response, Sta
 use end_core::storage::write_atomic;
 use end_countdown::indicator::{self, Fonts, IndicatorInput, Visual};
 use end_countdown::settings::IndicatorStyle;
+use end_time::history::{ChangeRow, Filter, Origin};
 use end_time::{Error, TimeDb};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::history::{Noted, current_acting, history_error};
 use super::{Data, Engine, Result};
 
 const NOT_RUNNING: &str = "The recorder is not running. Start it to use countdowns.";
@@ -40,6 +42,15 @@ fn current_id(ids: &Ids, list: &[CountdownView], mut id: u64) -> u64 {
 fn target_id(id: &str) -> Result<u64> {
     id.parse()
         .map_err(|_| format!("There is no countdown \"{id}\"."))
+}
+
+fn newest_changes(db: &TimeDb, limit: usize) -> end_time::Result<Vec<ChangeRow>> {
+    db.journal()?
+        .list(Filter {
+            limit: Some(limit),
+            ..Filter::default()
+        })
+        .map_err(history_error)
 }
 
 /// The recorder's answer as a status, or a sentence for the interface.
@@ -239,8 +250,25 @@ impl Engine {
 
     /// Answer the pending time away: keep it, or discard it (`discard`).
     pub fn resolve_away(&self, from_ts: i64, discard: bool) -> Result<Status> {
+        let last = self.time(|db| Ok(newest_changes(db, 1)?.first().map_or(0, |r| r.id.0)))?;
         let status = reply((self.inner.pipe)(Request::ResolveAway { from_ts, discard }))?;
         self.data_changed(&[Data::Entries]);
+        if discard && current_acting().is_none() {
+            // The recorder wrote it, so what it changed is read from the history.
+            let rows = self.time(|db| newest_changes(db, 16)).unwrap_or_default();
+            let new = |r: &&ChangeRow| r.id.0 > last && r.origin == Origin::User;
+            let request = rows.iter().find(new).and_then(|r| r.request);
+            let ids: Vec<_> = rows
+                .iter()
+                .filter(new)
+                .filter(|r| r.request == request)
+                .map(|r| r.id)
+                .collect();
+            self.history_noted((!ids.is_empty()).then(|| Noted {
+                ids,
+                notice: Some("Discarded the time away".to_string()),
+            }));
+        }
         Ok(status)
     }
 
@@ -283,7 +311,7 @@ mod tests {
     use crate::engine::testutil::{Events, engine};
     use crate::engine::{Engine, Pipe};
     use end_core::ipc::CountdownPhase;
-    use end_time::Actor;
+    use end_time::{Actor, NewTimer, OwnerFilter, USER};
     use std::sync::{Arc, Mutex};
 
     /// A recorder stand-in that keeps countdowns as the real one does: ids are never reused,
@@ -470,6 +498,53 @@ mod tests {
         assert_eq!(t.countdowns(), one("Tea", false));
         t.engine.history_undo(&[change]).unwrap();
         assert!(t.countdowns().is_empty());
+    }
+
+    #[test]
+    fn discarding_time_away_is_announced_with_its_undo() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("time.db");
+        let recorder = move |_| {
+            let db = TimeDb::open(&path).unwrap();
+            db.set_actor(Actor::new(Origin::User, "viewer"));
+            db.cut_running(USER, 60_000, 120_000, "viewer", 130_000)
+                .unwrap();
+            Ok(Response::Ok { status: status() })
+        };
+        let events = Arc::new(Events::default());
+        let engine = Engine::new(dir.path().to_path_buf(), events.clone(), Arc::new(recorder));
+        let timer = NewTimer {
+            owner: USER.into(),
+            created_by: "viewer".into(),
+            ..NewTimer::default()
+        };
+        engine.time(|db| db.timer_start(&timer, 0)).unwrap();
+        let entries = || {
+            engine
+                .time(|db| db.entries_between(0, i64::MAX, &OwnerFilter::All))
+                .unwrap()
+        };
+        let before = entries();
+        events.take();
+
+        engine.resolve_away(60_000, true).unwrap();
+        assert_eq!(entries().len(), 2);
+        let (_, said) = events
+            .take()
+            .into_iter()
+            .find(|(name, _)| name == crate::engine::history::HISTORY_CHANGED)
+            .expect("announced");
+        assert_eq!(said["notice"], "Discarded the time away");
+        let ids: Vec<i64> = serde_json::from_value(said["changes"].clone()).unwrap();
+        assert_eq!(ids.len(), 2);
+
+        let result = engine.history_undo(&ids).unwrap();
+        assert!(result.conflicts.is_empty());
+        let after = entries();
+        assert_eq!(after.len(), 1);
+        assert_eq!((after[0].id, after[0].end_ts), (before[0].id, None));
+        assert!(engine.history_undo(&ids).unwrap().undone.is_empty());
+        assert_eq!(entries().len(), 1);
     }
 
     fn status() -> Status {

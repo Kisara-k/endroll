@@ -53,7 +53,9 @@ image pixel on one screen pixel at every zoom.
 - The app's own, on tokens: the tag field, the time axis (`.axis-seg`), and
   presets in two parts. Charts keep their own bars (`.bar-track`).
 - A change made in the viewer shows a notification with Undo. The next one takes its place, as older
-  changes are in History.
+  changes are in History. In lists of changes Undo is the kit's `UndoButton`; Redo and "Undo all" look like it.
+- Deleting one thing that Undo brings back completely asks nothing first. A question stays for a
+  project, a tag on several entries, a countdown that runs or is paused, a screenshot, and erasing for good.
 - Lists: rows on a transparent ground, `--t-raised` on hover.
 
 ## Layout

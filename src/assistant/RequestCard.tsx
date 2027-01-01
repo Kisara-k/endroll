@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { takeBack } from "../history/actions";
 import { type ChangeView, type ConflictView, type Keep, type UndoResult, historyApi, onBackend } from "../history/api";
 import { ConflictDialog } from "../history/ConflictDialog";
+import { UndoButton } from "../theme-kit/ui/UndoButton";
 import { formatLength } from "../time/logic";
 import { errorText } from "../time/parts";
 import { type Figures, type Question, type RequestView, requestsApi } from "./api";
@@ -246,23 +247,23 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
             {!working && r.history_id !== null && left.length > 1 && (
               <button
                 type="button"
-                className="btn ghost small"
+                className="btn small"
                 disabled={busy}
                 onClick={() => undo(() => historyApi.undoRequest(r.history_id as number))}
               >
-                <Undo2 size={14} aria-hidden="true" />
-                <span>Undo all</span>
+                <Undo2 aria-hidden="true" />
+                Undo all
               </button>
             )}
             {!working && left.length === 0 && undone.length > 1 && (
               <button
                 type="button"
-                className="btn ghost small"
+                className="btn small"
                 disabled={busy}
                 onClick={() => undo(() => historyApi.redo(undone.map((c) => c.id)))}
               >
-                <Redo2 size={14} aria-hidden="true" />
-                <span>Redo all</span>
+                <Redo2 aria-hidden="true" />
+                Redo all
               </button>
             )}
           </header>
@@ -272,16 +273,20 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
                 <span>{c.text}</span>
                 {c.undone && <span className="badge">Undone</span>}
                 {!c.erased && (
-                  <button
-                    type="button"
-                    className="btn ghost small"
-                    disabled={busy || working}
-                    aria-label={`${c.undone ? "Redo" : "Undo"}: ${c.text}`}
-                    onClick={() => undo(() => (c.undone ? historyApi.redo([c.id]) : historyApi.undo([c.id])))}
-                  >
-                    {c.undone ? <Redo2 size={14} aria-hidden="true" /> : <Undo2 size={14} aria-hidden="true" />}
-                    <span>{c.undone ? "Redo" : "Undo"}</span>
-                  </button>
+                  c.undone ? (
+                    <button
+                      type="button"
+                      className="btn small"
+                      disabled={busy || working}
+                      aria-label={`Redo: ${c.text}`}
+                      onClick={() => undo(() => historyApi.redo([c.id]))}
+                    >
+                      <Redo2 aria-hidden="true" />
+                      Redo
+                    </button>
+                  ) : (
+                    <UndoButton disabled={busy || working} aria-label={`Undo: ${c.text}`} onClick={() => undo(() => historyApi.undo([c.id]))} />
+                  )
                 )}
               </li>
             ))}

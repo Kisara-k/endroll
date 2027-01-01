@@ -4,7 +4,7 @@ import type { RequestView } from "../assistant/api";
 import type { Project } from "../time/api";
 import { dateInputValue, presetRange } from "../time/logic";
 import { mockTime } from "../time/mock";
-import type { Decision, PendingReview, SortStatus } from "./api";
+import type { Decision, PendingReview, ReviewGroup, SortStatus } from "./api";
 
 const params = new URLSearchParams(location.search);
 const MIN = 60_000;
@@ -85,6 +85,14 @@ export function mockSort(command: string, args: Record<string, unknown> = {}): u
         .filter((r) => r.groups.length > 0);
       if (!reviews.length) last = run("done", "Everything that waited is decided.");
       return { changes: (args.decisions as Decision[]).some((d) => d.project_id !== null) ? [1] : [] };
+    }
+    case "sort_restore": {
+      const group = args.group as ReviewGroup;
+      const old = reviews.find((r) => r.request === args.request) ?? { request: args.request as number, from: yesterday, to: yesterday, groups: [] };
+      const groups = [...old.groups.filter((g) => g.id !== group.id), group].sort((a, b) => a.id - b.id);
+      reviews = [{ ...old, groups }, ...reviews.filter((r) => r !== old)];
+      last = run("needs_review", null);
+      return null;
     }
     default:
       return undefined;

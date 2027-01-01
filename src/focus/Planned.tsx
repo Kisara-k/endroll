@@ -5,7 +5,7 @@ import { dateToDay } from "../format";
 import { DateField } from "../theme-kit/ui/DateField";
 import { TimeField } from "../theme-kit/ui/TimeField";
 import { ToggleBar } from "../theme-kit/ui/ToggleBar";
-import { ConfirmDialog, Dialog, errorText } from "../time/parts";
+import { Dialog, errorText } from "../time/parts";
 import { customRange } from "../time/logic";
 import { IconButton, Switch } from "../ui";
 import { type FocusAction, type PlannedSession, focusApi } from "./api";
@@ -37,7 +37,6 @@ interface Props {
 
 export function PlannedPanel({ planned, choices, disabled, act, run }: Props) {
   const [editing, setEditing] = useState<PlannedSession | "new" | null>(null);
-  const [deleting, setDeleting] = useState<PlannedSession | null>(null);
   const today = dateToDay(new Date());
 
   return (
@@ -93,7 +92,7 @@ export function PlannedPanel({ planned, choices, disabled, act, run }: Props) {
                   <IconButton className="small" label={`Edit ${name}`} onClick={() => setEditing(p)}>
                     <Pencil size={15} />
                   </IconButton>
-                  <IconButton className="small" label={`Delete ${name}`} onClick={() => setDeleting(p)}>
+                  <IconButton className="small" label={`Delete ${name}`} onClick={() => run(() => focusApi.deleteSchedule(schedule.id))}>
                     <Trash2 size={15} />
                   </IconButton>
                 </div>
@@ -109,19 +108,6 @@ export function PlannedPanel({ planned, choices, disabled, act, run }: Props) {
           run={run}
           onClose={() => setEditing(null)}
         />
-      )}
-      {deleting && (
-        <ConfirmDialog
-          title="Delete planned session"
-          confirmLabel="Delete"
-          onClose={() => setDeleting(null)}
-          onConfirm={async () => {
-            await run(() => focusApi.deleteSchedule(deleting.schedule.id));
-            setDeleting(null);
-          }}
-        >
-          <p>Delete {scheduleName(deleting.schedule)}? Past sessions stay.</p>
-        </ConfirmDialog>
       )}
     </section>
   );

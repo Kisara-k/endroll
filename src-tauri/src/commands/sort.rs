@@ -1,8 +1,9 @@
-//! Sort activity. `src/review/api.ts` mirrors these. Only the window reaches `sort_decide`.
+//! Sort activity. `src/review/api.ts` mirrors these. Only the window reaches `sort_decide` and
+//! `sort_restore`.
 
 use tauri::State;
 
-use crate::ai::sort::{Decided, Decision, SortStatus};
+use crate::ai::sort::{Decided, Decision, ReviewGroup, SortStatus};
 use crate::engine::{Engine, Result};
 use crate::requests::{RequestView, Requester};
 
@@ -23,4 +24,9 @@ pub fn sort_decide(
     decisions: Vec<Decision>,
 ) -> Result<Decided> {
     engine.sort_decide(request, decisions)
+}
+
+#[tauri::command]
+pub fn sort_restore(engine: State<Engine>, request: i64, group: ReviewGroup) -> Result<()> {
+    engine.sort_restore(request, group)
 }

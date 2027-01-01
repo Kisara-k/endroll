@@ -227,6 +227,17 @@ impl Memory {
             .map_err(broken)
     }
 
+    /// Ask about it again.
+    fn ask_again(&self, key: &Key) -> Result<()> {
+        self.0
+            .execute(
+                "DELETE FROM sort_dismissed WHERE app = ?1 AND title = ?2",
+                params![key.0, key.1],
+            )
+            .map_err(broken)?;
+        Ok(())
+    }
+
     fn mark_sorted(&self, day: u32) -> Result<()> {
         self.0
             .execute("INSERT OR IGNORE INTO sort_days VALUES (?1)", [day])
@@ -988,6 +999,36 @@ impl Engine {
             .collect();
         Ok(Decided { changes })
     }
+
+    /// Take back that `group` was dismissed: it waits in its review again. Does nothing when it
+    /// is not dismissed (any more). Only the window calls this.
+    pub fn sort_restore(&self, request: i64, group: ReviewGroup) -> Result<()> {
+        let _one = DECIDING.lock().unwrap_or_else(PoisonError::into_inner);
+        let memory = Memory::open(self.home())?;
+        let key = key(&group.app, &group.title);
+        if !memory.dismissed(&key)? {
+            return Ok(());
+        }
+        let store = self.request_store()?;
+        let state = store.get(request)?.state;
+        let saved = store.review(request)?.filter(|r| r.kind == REVIEW_KIND);
+        let (State::NeedsReview | State::Done, Some(saved)) = (state, saved) else {
+            return Err("These days are being sorted again.".to_string());
+        };
+        let mut review: SortReview = serde_json::from_value(saved.data)
+            .map_err(|e| format!("The review could not be read: {e}"))?;
+        if !review.groups.iter().any(|g| g.id == group.id) {
+            review.groups.push(group);
+            review.groups.sort_by_key(|g| g.id);
+        }
+        save_review(self, request, &review)?;
+        self.request_update(request, |r| {
+            r.state = State::NeedsReview;
+            r.answer = Some(waiting_text(review.groups.len()));
+            Ok(())
+        })?;
+        memory.ask_again(&key)
+    }
 }
 
 #[cfg(test)]
@@ -1169,6 +1210,41 @@ mod tests {
         let view = run(&h, 1, 1).await;
         assert_eq!(view.answer.as_deref(), Some("There was nothing to sort."));
         assert!(assigned(&h).is_empty());
+    }
+
+    #[tokio::test]
+    async fn sort_a_dismissal_can_be_taken_back() {
+        let h = home(vec![]);
+        project(&h, "Castle");
+        span(&h, at(1, 0), 20, "firefox.exe", "News");
+        span(&h, at(1, 30), 10, "code.exe", "notes.txt");
+        let h = set_script(h, vec![form(&[(1, None, false), (2, None, false)])]);
+        run(&h, 1, 1).await;
+        let before = waiting(&h);
+        let request = before[0].0;
+        let dismiss = |group: u32| {
+            let decision = Decision {
+                group,
+                project_id: None,
+            };
+            h.engine.sort_decide(request, vec![decision]).unwrap();
+        };
+        for (_, group) in &before {
+            dismiss(group.id);
+        }
+        assert_eq!(h.engine.request(request).unwrap().state, State::Done);
+
+        for (_, group) in before.iter().rev() {
+            h.engine.sort_restore(request, group.clone()).unwrap();
+        }
+        assert_eq!(waiting(&h), before, "the same groups in the same order");
+        assert_eq!(h.engine.request(request).unwrap().state, State::NeedsReview);
+
+        // Twice is harmless, also after the group was decided another way.
+        h.engine.sort_restore(request, before[0].1.clone()).unwrap();
+        assert_eq!(waiting(&h), before);
+        dismiss(before[0].1.id);
+        assert_eq!(waiting(&h), before[1..]);
     }
 
     #[tokio::test]

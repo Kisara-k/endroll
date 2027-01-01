@@ -164,7 +164,7 @@ impl Names {
     }
 }
 
-fn history_error(e: end_time::history::Error) -> Error {
+pub(super) fn history_error(e: end_time::history::Error) -> Error {
     Error::Invalid(e.to_string())
 }
 

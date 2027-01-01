@@ -334,6 +334,7 @@ pub fn run() {
             commands::sort::sort_activity,
             commands::sort::sort_status,
             commands::sort::sort_decide,
+            commands::sort::sort_restore,
             theme::theme,
         ])
         .build(tauri::generate_context!())

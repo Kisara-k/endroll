@@ -381,15 +381,20 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
     setSelectedId(Math.max(...list.map((c) => c.id)));
   };
 
-  const confirmDelete = async () => {
-    if (!deleting) return;
+  const remove = async (c: CountdownView) => {
     setDeleteBusy(true);
-    const s = await act({ action: "remove", id: deleting.id });
+    const s = await act({ action: "remove", id: c.id });
     setDeleteBusy(false);
     if (s) {
       setDeleting(null);
-      if (deleting.id === selectedId) setSelectedId(null);
+      if (c.id === selectedId) setSelectedId(null);
     }
+  };
+
+  /** Undo brings a timer back, but not the time it had left: only then is there a question. */
+  const askOrRemove = (c: CountdownView) => {
+    if (c.phase === "running" || c.phase === "paused") setDeleting(c);
+    else remove(c);
   };
 
   let body: ReactNode;
@@ -468,7 +473,7 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
                       setSelectedId(c.id);
                     }}
                     onPrimary={() => act({ action: "command", id: c.id, command: primaryCommand(c.phase).command })}
-                    onDelete={() => setDeleting(c)}
+                    onDelete={() => askOrRemove(c)}
                   />
                 ))}
               </ul>
@@ -486,7 +491,7 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
               presets={settings ? presets : null}
               onAct={act}
               onCreated={selectNewest}
-              onDelete={setDeleting}
+              onDelete={askOrRemove}
               onSavePreset={(p) => savePresets([...presets, p])}
             />
           </section>
@@ -531,11 +536,11 @@ export function TimersView({ settings, onSettingsSaved, onStartRecorder, busy }:
           title="Delete this timer?"
           confirmLabel="Delete"
           busy={deleteBusy}
-          onConfirm={confirmDelete}
+          onConfirm={() => remove(deleting)}
           onClose={() => setDeleting(null)}
         >
           <p>
-            <strong>{deleting.name}</strong> is removed from the recorder and the tray. This cannot be undone.
+            <strong>{deleting.name}</strong> is {deleting.phase === "paused" ? "paused" : "still running"}. Undo brings the timer back, stopped and with its full time.
           </p>
         </ConfirmDialog>
       )}

@@ -230,10 +230,8 @@ await demo(
 
     await d.steps("24-take-it-back", { viewport, title: "Take a change back", text: "Deleted the wrong thing, or did the Assistant go too far? History has every change." }, async (page, step) => {
       await entry("Invoices")(page).locator('[data-action="delete-entry"]').click();
-      await step("Say you delete the entry Invoices by mistake.", { at: ".dialog" });
-      await page.getByRole("button", { name: "Delete entry" }).click();
       await page.locator(".toast").waitFor();
-      await step("Right after it, the notice offers Undo.", { at: ".toast" });
+      await step("Say you delete the entry Invoices by mistake. The notice offers Undo right away.", { at: ".toast" });
       await open(page, "history");
       await page.getByRole("button", { name: "Dismiss" }).first().click();
       await step("Later, open History and press Undo on the change, whoever made it.", { at: ".history-row" });

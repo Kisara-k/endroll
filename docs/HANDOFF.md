@@ -1,7 +1,7 @@
 ---
-updated: 2027-01-01
+updated: 2027-01-02
 branch: main
-history: [2027-01-01-kit-elements-replace-own, 2026-12-30-window-video-recording, 2026-12-30-window-screenshots, 2026-12-27-closing-stays-the-default, 2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
+history: [2027-01-02-undo-in-place-of-questions, 2027-01-01-kit-elements-replace-own, 2026-12-30-window-video-recording, 2026-12-30-window-screenshots, 2026-12-27-closing-stays-the-default, 2026-12-27-focus-suite-scope, 2026-12-27-focus-suite-design, 2026-12-27-focus-and-productivity-suite, 2026-12-27-density-text-size-font-and-zoom, 2026-12-25-undo-notice-as-a-kit-toast, 2026-12-24-library-values-everywhere, 2026-12-24-status-colors-from-the-kit, 2026-12-24-appearance-from-theme-kit, 2026-12-22-one-way-to-sort, 2026-12-22-held-approvals-in-the-requests-queue, 2026-12-22-viewer-hosts-the-assistant, 2026-12-22-journal-below-the-time-record]
 plan: docs/PLAN.md
 ---
 
@@ -16,11 +16,18 @@ Deliver what [SPEC.md](SPEC.md) specifies. M5 (instruction box with Endroll's ow
 undo, models as settings, interface for Franziska) is built and checked on the release build; two
 criteria wait for a real day of use and for Franziska herself.
 
+## State (Undo, theme-kit 5.15.0, 2027-01-02)
+- Single deletions ask nothing and show Undo; "Dismiss" in Sort and on a suggestion and "Discard that time" have Undo
+  too ([record](history/records/2027-01-02-undo-in-place-of-questions.md)). The recorder is unchanged.
+- [verified, debug build, temporary home, off the screen] Delete and Undo of a countdown, preset, entry, tag and planned session.
+- [verified, sample data] Every main screen in light mode; Sort and suggestion Undo.
+- [verified, release build of 2027-01-01, before this change] `viewer-check.ps1`, `window-check.mjs`.
+- [not run] The release build of this change; "Discard that time" with a real absence (engine test only); `pnpm demo`, whose Undo scene changed.
+
 ## State (theme-kit 5.14.0, 2027-01-01)
 - The viewer uses the kit's own notices, navigation, search field and Undo notifications
   ([record](history/records/2027-01-01-kit-elements-replace-own.md)).
 - [verified, sample data in a headless browser] Layout at nine appearance settings, 1500 and 1000 px wide; Undo, conflict, search.
-- [not run] The release build and the scripts that walk it (`viewer-check.ps1`, `window-check.mjs`), whose selector changed.
 
 ## State (video of windows, 2026-12-30)
 M12 is built ([record](history/records/2026-12-30-window-video-recording.md)); `scripts/video-check.mjs` covers it on the release build.
@@ -127,7 +134,8 @@ Focus suite:
   itself after ten idle minutes.
 - Sort activity "after each day" happens only at the next start of the viewer program.
 - The rule added after the same sorting on three days can be wrong; it applies until undone.
-- Undo of a countdown definition needs the recorder running.
+- Undo of a countdown definition needs the recorder running. A deleted one comes back at the end of
+  the list, stopped, and is no longer the one shown in the tray.
 
 ## Known small gaps
 - A preset named for one request does not apply to a sort it starts.

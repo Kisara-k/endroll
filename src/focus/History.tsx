@@ -2,10 +2,10 @@
 import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { formatClock } from "../format";
-import { ConfirmDialog, Dot, ProjectSelect, errorText, projectInfo } from "../time/parts";
+import { Dot, ProjectSelect, projectInfo } from "../time/parts";
 import { formatLength } from "../time/logic";
 import { type SessionReport, focusApi } from "./api";
-import { type SessionDay, dayText, lengthText, whenText } from "./logic";
+import { type SessionDay, dayText, lengthText } from "./logic";
 import { type Choices, GoalList, InlineText } from "./parts";
 
 interface Props {
@@ -19,24 +19,6 @@ interface Props {
 
 export function PastSessions({ days, choices, range, onOlder, run }: Props) {
   const [open, setOpen] = useState<number | null>(null);
-  const [deleting, setDeleting] = useState<SessionReport | null>(null);
-  const [deleteError, setDeleteError] = useState("");
-
-  const remove = async () => {
-    if (!deleting) return;
-    const ok = await run(async () => {
-      try {
-        await focusApi.deleteSession(deleting.session.id);
-      } catch (e) {
-        setDeleteError(errorText(e));
-        throw e;
-      }
-    });
-    if (ok) {
-      setDeleting(null);
-      setDeleteError("");
-    }
-  };
 
   return (
     <section className="panel focus-past" aria-labelledby="past-title">
@@ -63,7 +45,7 @@ export function PastSessions({ days, choices, range, onOlder, run }: Props) {
                   choices={choices}
                   open={open === r.session.id}
                   onToggle={() => setOpen(open === r.session.id ? null : r.session.id)}
-                  onDelete={() => setDeleting(r)}
+                  onDelete={() => run(() => focusApi.deleteSession(r.session.id))}
                   run={run}
                 />
               ))}
@@ -74,22 +56,6 @@ export function PastSessions({ days, choices, range, onOlder, run }: Props) {
       <button type="button" className="btn ghost small focus-older" onClick={onOlder}>
         Show older
       </button>
-      {deleting && (
-        <ConfirmDialog
-          title="Delete session"
-          confirmLabel="Delete"
-          error={deleteError}
-          onClose={() => {
-            setDeleting(null);
-            setDeleteError("");
-          }}
-          onConfirm={remove}
-        >
-          <p>
-            Delete the session that started {whenText(deleting.session.started_ts)}? Its time entries stay.
-          </p>
-        </ConfirmDialog>
-      )}
     </section>
   );
 }
