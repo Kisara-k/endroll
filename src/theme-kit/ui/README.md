@@ -35,6 +35,7 @@ here, as a token, a class or a component, and let every screen use it. Rules sel
 | `Notice.tsx` | Message that stays in the page |
 | `WindowControls.tsx` | Minimize, maximize and close for a window that draws its own title bar |
 | `toast.ts`, `Toasts.tsx` | Notifications: `toast('Saved')`, one `<Toasts />` at the root |
+| `UndoButton.tsx` | The Undo button, for a list of changes; notifications have it built in |
 | `Tooltips.tsx` | One delegated tooltip for every `title` and `data-tooltip` |
 
 Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `react-colorful` for the picker.
@@ -81,7 +82,7 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Custom color | `<SavedColorMenu label selection seed onSelect>` in `.swatches` | Colors saved here are the app's palette |
 | Panel | `.card` (`flush` for one whose content or own class sets the padding), `.card-head`, `.subhead`, `.row`, `.stack` | |
 | Title | `.page-title`, `.section-title`, `.card-title`, `.subhead`, or `font: var(--ui-title-<page, section, card or group>)` | By what it heads, whatever its tag |
-| Toast | `toast(text, 'success' | 'info' | 'error', { undo })` | Errors stay until dismissed. `undo` adds an Undo button; pass it whenever the action can be taken back. With it the toast stays 8 seconds instead of 4.5, and no toast closes under the pointer or the focus. `<Toasts>` is an open popover: a check for `:popover-open` before Escape closes a dialog leaves out `.toasts` |
+| Toast | `toast(text, 'success' | 'info' | 'error', { undo, action })` | Errors stay until dismissed. `undo` adds an Undo button; pass it whenever the action can be taken back. Say what happened in a few plain words ("Task deleted"), and leave out a question before an action that Undo covers. `action: { label, run }` is another next step, such as Open. With a button the toast stays 8 seconds instead of 4.5, and no toast closes under the pointer or the focus. `<Toasts>` is an open popover: a check for `:popover-open` before Escape closes a dialog leaves out `.toasts` |
 | Tooltip | `title="..."` or `data-tooltip="..."` on any element | |
 | Dialog | `.dialog-backdrop` > `.dialog` | |
 
