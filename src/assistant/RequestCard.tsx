@@ -1,6 +1,6 @@
 // One request: what was asked, how far it got, what it needs from the user, what it answered and
 // what it changed, each change with Undo.
-import { CornerDownRight, Redo2, Reply, RotateCcw, Square, Undo2 } from "lucide-react";
+import { CornerDownRight, Reply, RotateCcw, Square } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { takeBack } from "../history/actions";
 import { type ChangeView, type ConflictView, type Keep, type UndoResult, historyApi, onBackend } from "../history/api";
@@ -245,26 +245,10 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
           <header>
             <h4>{changes.length === 1 ? "1 change" : `${changes.length} changes`}</h4>
             {!working && r.history_id !== null && left.length > 1 && (
-              <button
-                type="button"
-                className="btn small"
-                disabled={busy}
-                onClick={() => undo(() => historyApi.undoRequest(r.history_id as number))}
-              >
-                <Undo2 aria-hidden="true" />
-                Undo all
-              </button>
+              <UndoButton label="Undo all" disabled={busy} onClick={() => undo(() => historyApi.undoRequest(r.history_id as number))} />
             )}
             {!working && left.length === 0 && undone.length > 1 && (
-              <button
-                type="button"
-                className="btn small"
-                disabled={busy}
-                onClick={() => undo(() => historyApi.redo(undone.map((c) => c.id)))}
-              >
-                <Redo2 aria-hidden="true" />
-                Redo all
-              </button>
+              <UndoButton redo label="Redo all" disabled={busy} onClick={() => undo(() => historyApi.redo(undone.map((c) => c.id)))} />
             )}
           </header>
           <ul>
@@ -274,16 +258,7 @@ export function RequestCard({ request: r, before, onChanged, onFollowUp }: Props
                 {c.undone && <span className="badge">Undone</span>}
                 {!c.erased && (
                   c.undone ? (
-                    <button
-                      type="button"
-                      className="btn small"
-                      disabled={busy || working}
-                      aria-label={`Redo: ${c.text}`}
-                      onClick={() => undo(() => historyApi.redo([c.id]))}
-                    >
-                      <Redo2 aria-hidden="true" />
-                      Redo
-                    </button>
+                    <UndoButton redo disabled={busy || working} aria-label={`Redo: ${c.text}`} onClick={() => undo(() => historyApi.redo([c.id]))} />
                   ) : (
                     <UndoButton disabled={busy || working} aria-label={`Undo: ${c.text}`} onClick={() => undo(() => historyApi.undo([c.id]))} />
                   )

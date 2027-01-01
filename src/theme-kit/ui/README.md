@@ -35,7 +35,7 @@ here, as a token, a class or a component, and let every screen use it. Rules sel
 | `Notice.tsx` | Message that stays in the page |
 | `WindowControls.tsx` | Minimize, maximize and close for a window that draws its own title bar |
 | `toast.ts`, `Toasts.tsx` | Notifications: `toast('Saved')`, one `<Toasts />` at the root |
-| `UndoButton.tsx` | The Undo button, for a list of changes; notifications have it built in |
+| `UndoButton.tsx` | The Undo button, for a list of changes, with `redo` for one that was undone and `label` for several ("Undo all"); notifications have it built in |
 | `Tooltips.tsx` | One delegated tooltip for every `title` and `data-tooltip` |
 
 Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `react-colorful` for the picker.

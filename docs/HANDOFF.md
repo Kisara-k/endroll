@@ -16,7 +16,7 @@ Deliver what [SPEC.md](SPEC.md) specifies. M5 (instruction box with Endroll's ow
 undo, models as settings, interface for Franziska) is built and checked on the release build; two
 criteria wait for a real day of use and for Franziska herself.
 
-## State (Undo, theme-kit 5.15.0, 2027-01-02)
+## State (Undo, theme-kit 5.16.0, 2027-01-02)
 - Single deletions ask nothing and show Undo; "Dismiss" in Sort and on a suggestion and "Discard that time" have Undo
   too ([record](history/records/2027-01-02-undo-in-place-of-questions.md)). The recorder is unchanged.
 - [verified, debug build, temporary home, off the screen] Delete and Undo of a countdown, preset, entry, tag and planned session.
