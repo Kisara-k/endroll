@@ -159,38 +159,63 @@ fn open_viewer_or_tell(hwnd: HWND) {
 
 // ----- icons ----------------------------------------------------------------------------------
 
-/// The colors of the application's mark (`public/icon.svg`), as red, green, blue. The recorder has
-/// no stylesheet: a change of the kit's `--ui-danger-color` does not reach the dot.
-const MARK_RING: (f32, f32, f32) = (176.0, 182.0, 190.0);
+/// The colors of the application's mark (`public/icon.svg`), as red, green, blue: the tile at its
+/// top left and bottom right, and the camera. The lens is red while recording. The recorder has no
+/// stylesheet: a change of the kit's `--ui-danger-color` does not reach the lens.
+const MARK_TILE: [(f32, f32, f32); 2] = [(47.0, 75.0, 64.0), (21.0, 27.0, 24.0)];
+const MARK_CAMERA: (f32, f32, f32) = (168.0, 236.0, 210.0);
 const MARK_RECORDING: (f32, f32, f32) = (229.0, 72.0, 77.0);
 
-/// Draw the tray icon: a ring with a red dot while recording, with pause bars otherwise.
+/// How far a point is from the edge of a rounded rectangle around `center`; negative inside.
+fn from_rounded_rect(point: (f32, f32), center: (f32, f32), half: (f32, f32), radius: f32) -> f32 {
+    let x = (point.0 - center.0).abs() - half.0 + radius;
+    let y = (point.1 - center.1).abs() - half.1 + radius;
+    x.max(0.0).hypot(y.max(0.0)) + x.max(y).min(0.0) - radius
+}
+
+/// The color of the tray icon at a point, measured in icon sizes from its center. The camera is
+/// larger on its tile than in the application's icon, so that it reads at 16 pixels.
+fn mark_color(x: f32, y: f32, recording: bool) -> Option<(f32, f32, f32)> {
+    let point = (x, y);
+    if from_rounded_rect(point, (0.0, 0.0), (0.5, 0.5), 0.2) > 0.0 {
+        return None;
+    }
+    let body = from_rounded_rect(point, (0.0, 0.05), (0.38, 0.28), 0.09);
+    let top = from_rounded_rect(point, (0.0, -0.2), (0.17, 0.13), 0.07);
+    let lens = if recording {
+        x.hypot(y - 0.05) <= 0.15
+    } else {
+        (y - 0.05).abs() <= 0.13 && (0.04..=0.12).contains(&x.abs())
+    };
+    if lens {
+        return Some(if recording {
+            MARK_RECORDING
+        } else {
+            MARK_CAMERA
+        });
+    }
+    if (-0.075..=0.0).contains(&body.min(top)) {
+        return Some(MARK_CAMERA);
+    }
+    let [from, to] = MARK_TILE;
+    let along = (x + y + 1.0) / 2.0;
+    let mix = |a: f32, b: f32| a + (b - a) * along;
+    Some((mix(from.0, to.0), mix(from.1, to.1), mix(from.2, to.2)))
+}
+
+/// Draw the tray icon: a camera with a red lens while recording, with pause bars otherwise.
 fn draw_icon(size: usize, recording: bool) -> Vec<u8> {
     const SS: usize = 4; // supersampling per axis
     let mut px = vec![0u8; size * size * 4];
-    let center = size as f32 / 2.0;
-    let unit = size as f32;
+    let place = |pixel: usize, sub: usize| {
+        (pixel as f32 + (sub as f32 + 0.5) / SS as f32) / size as f32 - 0.5
+    };
     for y in 0..size {
         for x in 0..size {
             let (mut r, mut g, mut b, mut a) = (0f32, 0f32, 0f32, 0f32);
             for sy in 0..SS {
                 for sx in 0..SS {
-                    let fx = x as f32 + (sx as f32 + 0.5) / SS as f32 - center;
-                    let fy = y as f32 + (sy as f32 + 0.5) / SS as f32 - center;
-                    let d = (fx * fx + fy * fy).sqrt() / unit;
-                    let color = if (0.36..=0.47).contains(&d) {
-                        Some(MARK_RING)
-                    } else if recording && d <= 0.24 {
-                        Some(MARK_RECORDING)
-                    } else if !recording
-                        && fy.abs() / unit <= 0.2
-                        && (0.06..=0.16).contains(&(fx.abs() / unit))
-                    {
-                        Some(MARK_RING)
-                    } else {
-                        None
-                    };
-                    if let Some((cr, cg, cb)) = color {
+                    if let Some((cr, cg, cb)) = mark_color(place(x, sx), place(y, sy), recording) {
                         r += cr;
                         g += cg;
                         b += cb;
@@ -213,7 +238,8 @@ fn draw_icon(size: usize, recording: bool) -> Vec<u8> {
 /// An icon from BGRA pixels, `size` x `size`.
 fn icon_from_bgra(pixels: &[u8], size: usize) -> HICON {
     debug_assert_eq!(pixels.len(), size * size * 4);
-    let mask = vec![0u8; size * size / 8];
+    // One bit per pixel, each row filled up to two bytes.
+    let mask = vec![0u8; size.div_ceil(16) * 2 * size];
     // SAFETY: bitmaps are created from buffers of the stated size and deleted after the icon
     // has copied them.
     unsafe {
@@ -234,8 +260,8 @@ fn icon_from_bgra(pixels: &[u8], size: usize) -> HICON {
 }
 
 fn make_icon(recording: bool) -> HICON {
-    const SIZE: usize = 32;
-    icon_from_bgra(&draw_icon(SIZE, recording), SIZE)
+    let size = small_icon_size() as usize;
+    icon_from_bgra(&draw_icon(size, recording), size)
 }
 
 /// Straight-alpha RGBA (what the indicator renderer returns) to the premultiplied BGRA of an

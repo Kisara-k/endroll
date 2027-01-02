@@ -1,4 +1,4 @@
-import { Camera, Clock, History, Pause, Play, Settings as SettingsIcon } from "lucide-react";
+import { Camera, Clock, Pause, Play, Settings as SettingsIcon } from "lucide-react";
 import type { RecorderCommand, Status } from "./api";
 import { formatCount } from "./format";
 import { IconButton } from "./ui";
@@ -88,7 +88,7 @@ export function TopBar(p: Props) {
     <header className="topbar card flush">
       <div className="brand">
         <span className="brand-icon" aria-hidden="true">
-          <History size={22} />
+          <Camera size={22} />
         </span>
         <h1>Endroll</h1>
       </div>
