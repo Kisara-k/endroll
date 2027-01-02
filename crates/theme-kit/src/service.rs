@@ -56,6 +56,7 @@ pub(crate) fn state_with(store: &Store, transparency: bool) -> Value {
         "effective": effective(&st.values), // corners and borders with their links followed
         "preset": st.preset.map(|p| p.id),
         "synced": st.synced,
+        "own_colors": st.appearance.own_colors,
         "modified": st.modified,
         "presets": presets,
         "palette": st.appearance.palette,
@@ -173,6 +174,7 @@ fn change(store: &Store, op: &str, args: &Map<String, Value>) -> Result<(), Erro
             Some(_) => store.apply(Some(required(args, "preset")?), is_on("sync"))?,
         },
         "sync" => store.set_sync(is_on("on"))?,
+        "own_color" => store.set_own_color(required(args, "setting")?, is_on("on"))?,
         "reset" => store.reset()?,
         "create_preset" => _ = store.create_preset(required(args, "name")?, None, true)?,
         "rename_preset" => store.rename_preset(required(args, "preset")?, required(args, "name")?)?,

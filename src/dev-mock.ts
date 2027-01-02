@@ -218,6 +218,7 @@ function mockTheme({ op, args }: { op: string; args?: Record<string, unknown> })
     effective: { radius, field_corners, button_corners, panel_border, field_border: field_border === "linked" ? panel_border : field_border, button_border },
     preset: null,
     synced: false,
+    own_colors: [],
     modified: false,
     presets: [{ id: "sample", name: "Sample preset", built_in: true, edited: false, accent: theme.accent, surface: theme.surface }],
     palette: [],

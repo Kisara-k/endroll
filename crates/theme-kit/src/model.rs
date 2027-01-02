@@ -192,6 +192,16 @@ impl Settings {
         merge(&mut out.values, &top.values);
         out
     }
+
+    /// These settings without some colors, also where a mode has its own.
+    pub fn without(&self, colors: &[String]) -> Settings {
+        let mut out = self.clone();
+        out.values.retain(|k, _| !colors.contains(k));
+        for mode in MODES {
+            out.modes.get_mut(mode).seeds.retain(|k, _| !colors.contains(k));
+        }
+        out
+    }
 }
 
 fn merge(into: &mut Values, from: &Values) {
@@ -251,6 +261,8 @@ pub struct Appearance {
     pub settings: Settings,
     pub preset: Option<String>,
     pub sync: bool,
+    /// The [`SEED_KEYS`] the app keeps to itself: no preset changes them, and they change no preset.
+    pub own_colors: Vec<String>,
     pub palette: Vec<String>,
 }
 
@@ -487,7 +499,12 @@ pub fn parse_preset(data: &Values, id: &str, source: Source) -> Result<(Preset, 
 pub fn parse_appearance(data: &Values, place: &str) -> Result<(Appearance, Warnings), SchemaTooNew> {
     let mut warnings = Warnings::new();
     check_schema(data, place, &mut warnings)?;
-    warn_unknown(data, |k| ["schema", "preset", "sync", "palette", "settings"].contains(&k), place, &mut warnings);
+    warn_unknown(
+        data,
+        |k| ["schema", "preset", "sync", "own_colors", "palette", "settings"].contains(&k),
+        place,
+        &mut warnings,
+    );
     let settings = parse_settings(current_settings(data).as_ref(), &format!("{place}: settings"), &mut warnings);
     let mut out = Appearance { settings, ..Appearance::default() };
     if let Some(raw) = data.get("preset") {
@@ -503,6 +520,16 @@ pub fn parse_appearance(data: &Values, place: &str) -> Result<(Appearance, Warni
         None => {}
         Some(Value::Bool(on)) => out.sync = *on && out.preset.is_some(),
         Some(raw) => warnings.push(format!("{place}: sync is {}. Use true or false.", show(raw))),
+    }
+    match data.get("own_colors") {
+        None => {}
+        Some(Value::Array(items)) if items.iter().all(|v| SEED_KEYS.iter().any(|k| v == k)) => {
+            out.own_colors =
+                SEED_KEYS.iter().filter(|k| items.iter().any(|v| v == *k)).map(|k| k.to_string()).collect();
+        }
+        Some(raw) => {
+            warnings.push(format!("{place}: own_colors is {}. Use a list of \"accent\" and \"surface\".", show(raw)));
+        }
     }
     match data.get("palette") {
         None => {}

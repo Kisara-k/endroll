@@ -117,6 +117,14 @@ impl Document {
         self.set("palette", colors.into_iter().collect::<Array>());
     }
 
+    pub fn set_own_colors(&mut self, keys: &[String]) {
+        if keys.is_empty() {
+            self.remove("own_colors");
+        } else {
+            self.set("own_colors", keys.iter().map(String::as_str).collect::<Array>());
+        }
+    }
+
     /// Set settings in `[settings]`; null removes one. A seed set here applies in every mode, so any
     /// per-mode value of that seed is removed. False when `settings` is not a table.
     #[must_use]

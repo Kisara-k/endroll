@@ -225,6 +225,17 @@
       "default": false,
       "description": "true: the preset's settings win, and changes made in the app are written to the preset."
     },
+    "own_colors": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "accent",
+          "surface"
+        ]
+      },
+      "description": "Colors the app keeps to itself: no preset changes them, and they change no preset."
+    },
     "palette": {
       "type": "array",
       "items": {

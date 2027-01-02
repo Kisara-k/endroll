@@ -9,7 +9,7 @@
 //! An app's look always comes from its own file, with one exception: while it keeps a preset in sync,
 //! the preset's settings win, and a change made in the app is written to the preset too. No process
 //! has to keep running for that: every app reads the preset file when it starts and watches it while
-//! open.
+//! open. Colors in `own_colors` take no part in any of this: they are only ever the app's own.
 //!
 //! Readers never fail. Writers patch only the keys they change and refuse files they cannot safely
 //! patch.
@@ -17,8 +17,8 @@
 use crate::app::Manifest;
 use crate::document::{self, Document, OpenError};
 use crate::model::{
-    Appearance, Look, Modes, Preset, SCHEMA_VERSION, SETTING_KEYS, Settings, Source, Values, Warnings, defaults,
-    is_preset_id, parse_appearance, parse_preset, parse_settings, quoted, setting_value,
+    Appearance, Look, MODES, Modes, Preset, SCHEMA_VERSION, SEED_KEYS, SETTING_KEYS, Settings, Source, Values,
+    Warnings, defaults, is_preset_id, parse_appearance, parse_preset, parse_settings, quoted, setting_value,
 };
 use crate::render::{Rendered, render};
 use serde_json::Value;
@@ -441,7 +441,7 @@ impl Store {
         let preset = appearance.preset.as_deref().and_then(|id| find(&presets, id)).cloned();
         let synced = preset.is_some() && appearance.sync;
         let mine = &appearance.settings;
-        let merged = preset.as_ref().map(|p| mine.overlay(&p.settings));
+        let merged = preset.as_ref().map(|p| mine.overlay(&p.settings.without(&appearance.own_colors)));
         let (full, modified) = match &merged {
             Some(merged) if synced => (self.full(merged), false),
             other => {
@@ -470,7 +470,11 @@ impl Store {
         let presets: Vec<_> = st.presets.iter().map(|p| (&p.id, &p.name, p.source)).collect();
         let mut hasher = DefaultHasher::new();
         out.css.hash(&mut hasher);
-        format!("{:?}", (&st.values, &st.preset, st.synced, &st.appearance.palette, presets)).hash(&mut hasher);
+        format!(
+            "{:?}",
+            (&st.values, &st.preset, st.synced, &st.appearance.own_colors, &st.appearance.palette, presets)
+        )
+        .hash(&mut hasher);
         (out, format!("{:016x}", hasher.finish()), st)
     }
 
@@ -600,7 +604,7 @@ impl Store {
         let st = self.state();
         if let Some(preset) = st.preset.as_ref().filter(|_| st.synced) {
             let mut shared = settings.clone();
-            shared.retain(|_, v| !v.is_null());
+            shared.retain(|k, v| !v.is_null() && !st.appearance.own_colors.contains(k));
             if !shared.is_empty() {
                 self.patch_preset(preset, |doc| doc.set_values(&shared))?;
             }
@@ -642,9 +646,10 @@ impl Store {
 
     fn apply_preset(&self, preset_id: &str, sync: bool) -> Result<(), Error> {
         let preset = existing(&self.presets(&mut Warnings::new()), preset_id)?;
-        let own = self.appearance(&mut Warnings::new()).unwrap_or_default().settings;
-        let modes = own.overlay(&preset.settings).modes;
-        let look = Settings { values: preset.settings.values, modes };
+        let app = self.appearance(&mut Warnings::new()).unwrap_or_default();
+        let (own, shared) = (app.settings, preset.settings.without(&app.own_colors));
+        let modes = own.overlay(&shared).modes;
+        let look = Settings { values: shared.values, modes };
         self.patch_app(|doc| {
             doc.set("preset", preset.id.as_str());
             if sync {
@@ -679,6 +684,29 @@ impl Store {
         })
     }
 
+    /// Keep one of the app's colors out of its preset, or let it follow the preset again. The color
+    /// stays as it is, unless the app syncs: then a color that follows again is the preset's at once.
+    pub fn set_own_color(&self, key: &str, on: bool) -> Result<(), Error> {
+        if !SEED_KEYS.contains(&key) {
+            return invalid(format!("{} isn't a color setting", quoted(key)));
+        }
+        let _lock = self.lock();
+        self.ensure_dirs()?;
+        self.first_write()?;
+        self.absorb_preset()?;
+        let st = self.state();
+        let listed = |k: &str| if k == key { on } else { st.appearance.own_colors.iter().any(|o| o == k) };
+        let keys: Vec<String> = SEED_KEYS.into_iter().filter(|k| listed(k)).map(String::from).collect();
+        // Written out, so that it no longer depends on the preset or the defaults.
+        let values = st.values.iter().filter(|(k, _)| *k == key).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let look = Settings { values, modes: st.look.modes.clone() };
+        self.patch_app(|doc| {
+            doc.set_own_colors(&keys);
+            !on || doc.set_look(&look)
+        })?;
+        self.absorb_preset().map(drop)
+    }
+
     /// Back to the preset the app has, or without one to the app's defaults.
     pub fn reset(&self) -> Result<(), Error> {
         let _lock = self.lock();
@@ -707,11 +735,12 @@ impl Store {
     fn absorb_preset(&self) -> Result<bool, Error> {
         let st = self.state();
         let Some(preset) = st.preset.filter(|_| st.synced) else { return Ok(false) };
-        let merged = st.appearance.settings.overlay(&preset.settings);
+        let shared = preset.settings.without(&st.appearance.own_colors);
+        let merged = st.appearance.settings.overlay(&shared);
         if merged == st.appearance.settings {
             return Ok(false);
         }
-        let look = Settings { values: preset.settings.values, modes: merged.modes };
+        let look = Settings { values: shared.values, modes: merged.modes };
         self.patch_app(|doc| doc.set_look(&look))?;
         Ok(true)
     }
@@ -818,7 +847,8 @@ impl Store {
         })
     }
 
-    /// Write the app's settings to the preset it has.
+    /// Write the app's settings to the preset it has, which keeps its own value of a color the app
+    /// keeps to itself.
     pub fn save_preset(&self) -> Result<(), Error> {
         let _lock = self.lock();
         self.ensure_dirs()?;
@@ -827,7 +857,12 @@ impl Store {
         if !st.modified {
             return Ok(());
         }
-        let look = Settings { values: st.values.clone(), modes: st.look.modes.clone() };
+        let own = &st.appearance.own_colors;
+        let mut look = Settings { values: st.values.clone(), modes: st.look.modes.clone() }.without(own);
+        for mode in MODES {
+            let theirs = preset.settings.modes.get(mode).seeds.iter().filter(|(k, _)| own.contains(k));
+            look.modes.get_mut(mode).seeds.extend(theirs.map(|(k, v)| (k.clone(), v.clone())));
+        }
         self.patch_preset(preset, |doc| doc.set_look(&look))
     }
 

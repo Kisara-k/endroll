@@ -602,6 +602,7 @@
   }
   .anchored-tooltip[data-below]::before { top: auto; bottom: 100%; }
   .anchored-tooltip[data-below]::after { top: auto; bottom: calc(100% - 3px); }
+  .anchored-tooltip[data-corner]::before, .anchored-tooltip[data-corner]::after { display: none; } /* beside the button's corner, with nothing to point at it */
   .tooltip-color { display: inline-block; width: var(--ui-dot-size); height: var(--ui-dot-size); border-radius: 50%; margin-inline-end: var(--ui-space-xs); background: var(--tooltip-color); }
 
   /* Dialog --------------------------------------------------------------------------------------- */

@@ -1,6 +1,6 @@
-import { MoreHorizontal } from 'lucide-react'
+import { createLucideIcon, MoreHorizontal } from 'lucide-react'
 import { useId, useRef, useState, type RefObject } from 'react'
-import { DENSITY, TEXT_SIZE, ZOOM, together, type AppearanceSettings as Settings, type Density, type Mode, type NumberSetting, type PresetSummary, type SystemSwitch } from '../appearance'
+import { DENSITY, TEXT_SIZE, ZOOM, together, type AppearanceSettings as Settings, type ColorSetting, type Density, type Mode, type NumberSetting, type PresetSummary, type SystemSwitch } from '../appearance'
 import { ColorSwatch, SavedColorMenu } from './ColorPicker'
 import { Combobox, Select } from './Combobox'
 import { FieldRow } from './FieldRow'
@@ -23,16 +23,21 @@ const BACKGROUNDS = [
 ]
 const MODES: { label: string; value: Mode }[] = [{ label: 'System', value: 'system' }, { label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }]
 const SWITCH: { label: string; value: SystemSwitch }[] = [{ label: 'System', value: 'system' }, { label: 'On', value: 'on' }, { label: 'Off', value: 'off' }]
+// Lucide's lock and lock-open with a narrower body, 14 wide instead of 18.
+const LOCK_BODY = { width: 14, height: 11, x: 5, y: 11, rx: 2, key: 'body' }
+const Lock = createLucideIcon('lock', [['rect', LOCK_BODY], ['path', { d: 'M7 11V7a5 5 0 0 1 10 0v4', key: 'shackle' }]])
+const LockOpen = createLucideIcon('lock-open', [['rect', LOCK_BODY], ['path', { d: 'M7 11V7a5 5 0 0 1 9.9-1', key: 'shackle' }]])
 const DENSITIES: Level<Density>[] = (Object.keys(DENSITY) as Density[]).map((value) => ({
   value, label: value[0].toUpperCase() + value.slice(1), marked: value === 'comfortable' || value === 'compact' || value === 'dense',
 }))
 
 /**
  * Every appearance setting of the app in the surrounding AppearanceProvider, its presets and a
- * working preview. Put it in a panel; every change applies and is saved at once.
+ * working preview. Put it in a panel; every change applies and is saved at once. The lock beside
+ * a color keeps it out of the preset.
  */
 export function AppearanceSettings() {
-  const { state, error, patch, preview } = useAppearance()
+  const { state, error, patch, preview, setOwnColor } = useAppearance()
   const reducedMotion = useReducedMotion()
   const id = useId()
   if (!state) return error ? <p className="field-problem" role="alert">{error}</p> : <p className="muted">Loading</p>
@@ -42,13 +47,22 @@ export function AppearanceSettings() {
       <ToggleBar aria-labelledby={`${id}-${key}`} value={v[key]} options={SWITCH} onChange={(value) => void patch({ [key]: value })} />
     </FieldRow>
   )
-  const colorRow = (key: 'accent' | 'surface', label: string, choices: typeof ACCENTS) => (
-    <FieldRow label={label} id={`${id}-${key}`}>
+  // The link toggle's look with an icon of its own: a link means the value of the row above.
+  const lockToggle = (key: ColorSetting, name: string, locked: boolean) => (
+    <button type="button" className="link-toggle" aria-pressed={locked} aria-label={`Exclude ${name} from the preset`}
+      data-tooltip={locked ? 'Include in preset' : 'Exclude from preset'}
+      onClick={() => void setOwnColor(key, !locked)}>
+      {locked ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}
+    </button>
+  )
+  const colorRow = (key: ColorSetting, label: string, choices: typeof ACCENTS) => (
+    <FieldRow label={label} id={`${id}-${key}`} note={state.own_colors.includes(key) ? 'Excluded from preset' : 'Included in preset'}>
       <div className="swatches" role="group" aria-labelledby={`${id}-${key}`}>
         {choices.map((c) => <ColorSwatch key={c.value} label={c.label} color={c.value} selected={v[key] === c.value} onSelect={() => void patch({ [key]: c.value })} />)}
         <SavedColorMenu label={`Custom ${label.toLowerCase()}`} selection={choices.some((c) => c.value === v[key]) ? '' : v[key]}
           seed={v[key]} onSelect={(color) => void patch({ [key]: color })} />
       </div>
+      {lockToggle(key, label.toLowerCase(), state.own_colors.includes(key))}
     </FieldRow>
   )
   const scrollbarRow = (key: 'scrollbar_opacity' | 'scrollbar_highlight', label: string) => (

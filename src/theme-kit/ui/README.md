@@ -83,7 +83,7 @@ Needs: theme-kit's stylesheet (`--t-*`), React 19, `lucide-react` for icons, `re
 | Panel | `.card` (`flush` for one whose content or own class sets the padding), `.card-head`, `.subhead`, `.row`, `.stack` | |
 | Title | `.page-title`, `.section-title`, `.card-title`, `.subhead`, or `font: var(--ui-title-<page, section, card or group>)` | By what it heads, whatever its tag |
 | Toast | `toast(text, 'success' | 'info' | 'error', { undo, action })` | Errors stay until dismissed. `undo` adds an Undo button; pass it whenever the action can be taken back. Say what happened in a few plain words ("Task deleted"), and leave out a question before an action that Undo covers. `action: { label, run }` is another next step, such as Open. With a button the toast stays 8 seconds instead of 4.5, and no toast closes under the pointer or the focus. `<Toasts>` is an open popover: a check for `:popover-open` before Escape closes a dialog leaves out `.toasts` |
-| Tooltip | `title="..."` or `data-tooltip="..."` on any element | |
+| Tooltip | `title="..."` or `data-tooltip="..."` on any element | On an icon button, the action in two to four words ("Exclude from preset"). It opens at an icon button's bottom right corner, else bottom left or above, so it never covers the icon below; on anything else it is centered |
 | Dialog | `.dialog-backdrop` > `.dialog` | |
 
 ## Convention
@@ -206,6 +206,8 @@ Rules the Appearance and Preferences cards follow, each from a source below.
   pressed icon button with a tooltip): linked, the row follows the one above and its slider only
   shows the value; unlinked, it keeps that value and can be moved. All links start on, so one
   slider moves a whole group. Design tools use the same link icon for values that move together.
+- **A lock keeps a color out of the preset**, in the same kind of button, with gray text beside it that says which it is. Coolors
+  uses a lock for a color that stays while the rest of a palette changes. The link keeps its one meaning.
 - **Units inside the field** ("30 days"), not in the label.
 - **A disabled control says why** (Microsoft), for example when
   Increase contrast sets the field border.

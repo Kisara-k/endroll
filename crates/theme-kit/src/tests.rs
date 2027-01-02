@@ -656,3 +656,78 @@ fn the_watcher_recovers_when_a_folder_vanishes() {
     dirs.write("presets/mine.toml", "schema = 3\nname = \"Mine\"\n");
     assert_eq!(rx.recv_timeout(SOON).unwrap(), service::css(&store).version);
 }
+
+#[test]
+fn a_color_of_its_own_stays_out_of_the_preset() {
+    let dirs = Dirs::new();
+    let open = |app: &str| Store::with_dirs(PLAIN, dirs.path(app), dirs.path("presets")).unwrap();
+    let (a, b) = (open("a"), open("b"));
+    let set = |store: &Store, key: &str, value: Value| store.patch(&json!({"settings": {key: value}})).unwrap();
+    let value = |store: &Store, key: &str| store.state().values[key].clone();
+    for store in [&a, &b] {
+        store.apply(Some("graphite"), true).unwrap();
+    }
+    let (accent, surface) = (value(&a, "accent"), value(&a, "surface"));
+    a.set_own_color("accent", true).unwrap();
+    assert_eq!(value(&a, "accent"), accent, "keeping it changes nothing yet");
+    assert!(a.set_own_color("radius", true).is_err());
+
+    // Synced: neither side changes the other's accent; everything else still goes both ways.
+    set(&a, "accent", json!("#ff0000"));
+    set(&a, "radius", json!(3));
+    set(&b, "accent", json!("#00ff00"));
+    set(&b, "surface", json!("#123456"));
+    a.absorb().unwrap();
+    assert_eq!((value(&a, "accent"), value(&b, "accent")), (json!("#ff0000"), json!("#00ff00")));
+    assert_eq!((value(&a, "surface"), value(&b, "radius")), (json!("#123456"), json!(3)));
+    a.set_sync(true).unwrap();
+    assert_eq!(value(&a, "accent"), "#ff0000", "starting the sync again");
+
+    // Not synced: it does not count as a change, and discarding, updating and applying leave it.
+    a.set_sync(false).unwrap();
+    assert!(!a.state().modified);
+    set(&a, "radius", json!(9));
+    assert!(a.state().modified);
+    a.save_preset().unwrap();
+    assert_eq!((value(&b, "radius"), value(&b, "accent")), (json!(9), json!("#00ff00")));
+    assert!(!a.state().modified);
+    set(&a, "radius", json!(1));
+    a.reset().unwrap();
+    assert_eq!((value(&a, "radius"), value(&a, "accent")), (json!(9), json!("#ff0000")));
+    a.apply(Some("glass-green"), false).unwrap();
+    assert_eq!(value(&a, "accent"), "#ff0000");
+    assert_ne!(value(&a, "surface"), surface);
+
+    // Following again: a difference like any other, and with sync the preset's color at once.
+    a.set_own_color("accent", false).unwrap();
+    assert_eq!((value(&a, "accent"), a.state().modified), (json!("#ff0000"), true));
+    a.apply(Some("graphite"), true).unwrap();
+    assert_eq!(value(&a, "accent"), "#00ff00");
+    a.set_own_color("accent", true).unwrap();
+    set(&a, "accent", json!("#ff0000"));
+    let undo = a.recorded(|| a.set_own_color("accent", false)).unwrap().unwrap();
+    assert_eq!(value(&a, "accent"), "#00ff00");
+    a.undo(undo).unwrap();
+    assert_eq!((value(&a, "accent"), a.state().appearance.own_colors), (json!("#ff0000"), vec!["accent".to_string()]));
+}
+
+#[test]
+fn a_color_of_its_own_keeps_the_value_it_has_in_each_mode() {
+    let dirs = Dirs::new();
+    dirs.write(
+        "presets/two.toml",
+        "schema = 3\n[settings]\naccent = \"#111111\"\n[settings.light.seeds]\naccent = \"#222222\"\n",
+    );
+    let store = Store::with_dirs(PLAIN, dirs.path("app"), dirs.path("presets")).unwrap();
+    let light = || store.state().look.seeds_for("light").accent;
+    store.apply(Some("two"), false).unwrap();
+    store.set_own_color("accent", true).unwrap();
+    assert_eq!(light(), "#222222");
+    store.patch(&json!({"settings": {"accent": "#333333", "radius": 2}})).unwrap();
+    assert_eq!(light(), "#333333");
+    store.save_preset().unwrap();
+    let preset = store.state().preset.unwrap().settings;
+    assert_eq!((&preset.values["accent"], &preset.modes.light.seeds["accent"]), (&json!("#111111"), &json!("#222222")));
+    store.apply(Some("graphite"), true).unwrap();
+    assert_eq!(light(), "#333333");
+}

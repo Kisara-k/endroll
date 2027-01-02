@@ -42,6 +42,7 @@ export interface AppearanceSettings {
   scrollbar_opacity: number
   scrollbar_highlight: number
 }
+export type ColorSetting = 'accent' | 'surface'
 export type NumberSetting = 'radius' | 'field_corners' | 'button_corners' | 'panel_border' | 'field_border' | 'button_border'
 /** What `preview` can show before it is saved. */
 export type PreviewSetting = NumberSetting | 'scrollbar_opacity' | 'scrollbar_highlight'
@@ -63,6 +64,8 @@ export interface AppearanceState {
   /** The preset last applied, or the one kept in sync. */
   preset: string | null
   synced: boolean
+  /** Colors the app keeps to itself: no preset changes them, and they change no preset. */
+  own_colors: ColorSetting[]
   /** Not synced, and different from the preset, or without one from the app's own defaults. */
   modified: boolean
   presets: PresetSummary[]
@@ -290,6 +293,8 @@ export function createAppearance(backend: Backend, options: { scope?: string } =
     /** Copy a preset's settings, once; null is "No preset" and changes no setting. */
     applyPreset: (preset: string | null, sync = false) => send('apply', { preset, sync }),
     setSync: (on: boolean) => send('sync', { on }),
+    /** Keep a color out of the preset, or let it follow the preset again. */
+    setOwnColor: (setting: ColorSetting, on: boolean) => send('own_color', { setting, on }),
     /** Back to the preset, or without one to the app's own defaults. */
     reset: () => send('reset'),
     /** Save every setting as a new preset and select it. */

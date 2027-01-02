@@ -7,12 +7,16 @@ const hideDelay = 120
 const warm = 300 // after a tooltip closes, the next one opens at once and without motion
 const gap = 8
 
+const isIconButton = (element: Element) => element.matches('button, a') && !element.textContent.trim()
+
 type Target = { anchor: Element; text: string; instant?: boolean }
-type Placement = { left: number; top: number; arrow: number; below: boolean }
+type Placement = { left: number; top: number; arrow: number; below: boolean; corner: boolean }
 
 /**
  * Give built-in titles and explicit data-tooltip triggers one themed, delegated tooltip. It shows for
  * the control under the pointer, or for keyboard focus; its text follows the trigger's attributes.
+ * An icon button has it off its bottom right corner, or bottom left without room there, so that it
+ * never covers the icon below; anything else has it centered.
  */
 export function Tooltips() {
   const id = useId()
@@ -182,12 +186,22 @@ export function Tooltips() {
         return
       }
       const { offsetWidth: width, offsetHeight: height } = element
+      if (isIconButton(target.anchor)) {
+        const right = anchor.right + width + gap <= viewportWidth || anchor.left - width < gap
+        const below = anchor.bottom + height + gap <= viewportHeight
+        setPlacement({
+          left: right ? Math.min(anchor.right, viewportWidth - width - gap) : anchor.left - width,
+          top: below ? anchor.bottom + gap / 2 : Math.max(gap, anchor.top - height - gap / 2),
+          arrow: right ? 0 : width, below, corner: true,
+        })
+        return
+      }
       const center = anchor.left + anchor.width / 2
       const left = Math.min(Math.max(gap, center - width / 2), viewportWidth - width - gap)
       const below = anchor.bottom + height + 2 * gap <= viewportHeight
       const top = below ? anchor.bottom + gap : Math.max(gap, anchor.top - height - gap)
       const arrow = Math.max(gap, Math.min(width - gap, center - left))
-      setPlacement({ left, top, arrow, below })
+      setPlacement({ left, top, arrow, below, corner: false })
     }
     update()
     const observer = new ResizeObserver(update)
@@ -207,7 +221,7 @@ export function Tooltips() {
   const style = { left: placement?.left, top: placement?.top, '--tooltip-arrow': `${placement?.arrow ?? 0}px`, '--tooltip-color': color ?? undefined } as CSSProperties
   return createPortal(
     <div id={id} ref={tooltip} role="tooltip" popover="manual" className="tooltip anchored-tooltip"
-      data-below={placement?.below || undefined} data-ready={!!placement} data-instant={target.instant || undefined} style={style}>
+      data-below={placement?.below || undefined} data-corner={placement?.corner || undefined} data-ready={!!placement} data-instant={target.instant || undefined} style={style}>
       {color && <span className="tooltip-color" aria-hidden="true" />}
       {target.text}
     </div>,
