@@ -160,11 +160,11 @@ fn open_viewer_or_tell(hwnd: HWND) {
 // ----- icons ----------------------------------------------------------------------------------
 
 /// The colors of the application's mark (`public/icon.svg`), as red, green, blue: the tile at its
-/// top left and bottom right, and the camera. The lens is red while recording. The recorder has no
-/// stylesheet: a change of the kit's `--ui-danger-color` does not reach the lens.
+/// top left and bottom right, the clapperboard, and its dot while recording, in the accent color the
+/// app starts with. The recorder has no stylesheet: a change of the accent does not reach the dot.
 const MARK_TILE: [(f32, f32, f32); 2] = [(47.0, 75.0, 64.0), (21.0, 27.0, 24.0)];
-const MARK_CAMERA: (f32, f32, f32) = (168.0, 236.0, 210.0);
-const MARK_RECORDING: (f32, f32, f32) = (229.0, 72.0, 77.0);
+const MARK_BOARD: (f32, f32, f32) = (168.0, 236.0, 210.0);
+const MARK_RECORDING: (f32, f32, f32) = (95.0, 211.0, 168.0);
 
 /// How far a point is from the edge of a rounded rectangle around `center`; negative inside.
 fn from_rounded_rect(point: (f32, f32), center: (f32, f32), half: (f32, f32), radius: f32) -> f32 {
@@ -173,37 +173,44 @@ fn from_rounded_rect(point: (f32, f32), center: (f32, f32), half: (f32, f32), ra
     x.max(0.0).hypot(y.max(0.0)) + x.max(y).min(0.0) - radius
 }
 
-/// The color of the tray icon at a point, measured in icon sizes from its center. The camera is
-/// larger on its tile than in the application's icon, so that it reads at 16 pixels.
+/// The color of the tray icon at a point, measured in icon sizes from its center. The clapperboard
+/// is larger on its tile than in the application's icon, and its bar is filled, so that it reads
+/// at 16 pixels.
 fn mark_color(x: f32, y: f32, recording: bool) -> Option<(f32, f32, f32)> {
     let point = (x, y);
     if from_rounded_rect(point, (0.0, 0.0), (0.5, 0.5), 0.2) > 0.0 {
         return None;
     }
-    let body = from_rounded_rect(point, (0.0, 0.05), (0.38, 0.28), 0.09);
-    let top = from_rounded_rect(point, (0.0, -0.2), (0.17, 0.13), 0.07);
-    let lens = if recording {
-        x.hypot(y - 0.05) <= 0.15
+    let center = 0.15;
+    let sign = if recording {
+        x.hypot(y - center) <= 0.13
     } else {
-        (y - 0.05).abs() <= 0.13 && (0.04..=0.12).contains(&x.abs())
+        (y - center).abs() <= 0.11 && (0.04..=0.11).contains(&x.abs())
     };
-    if lens {
+    if sign {
         return Some(if recording {
             MARK_RECORDING
         } else {
-            MARK_CAMERA
+            MARK_BOARD
         });
     }
-    if (-0.075..=0.0).contains(&body.min(top)) {
-        return Some(MARK_CAMERA);
+    let board = from_rounded_rect(point, (0.0, center), (0.38, 0.24), 0.08);
+    // The bar is hinged at the board's top left corner and stands open. Along and across it:
+    let (sin, cos) = 0.25f32.sin_cos();
+    let (dx, dy) = (x + 0.38, y + 0.09);
+    let (along, across) = (dx * cos - dy * sin, dx * sin + dy * cos);
+    let bar = from_rounded_rect((along, across), (0.38, -0.085), (0.38, 0.075), 0.04) <= 0.0;
+    let gap = (along + across * 0.6 - 0.18).rem_euclid(0.28) < 0.06;
+    if (-0.07..=0.0).contains(&board) || (bar && !gap) {
+        return Some(MARK_BOARD);
     }
     let [from, to] = MARK_TILE;
-    let along = (x + y + 1.0) / 2.0;
-    let mix = |a: f32, b: f32| a + (b - a) * along;
+    let down = (x + y + 1.0) / 2.0;
+    let mix = |a: f32, b: f32| a + (b - a) * down;
     Some((mix(from.0, to.0), mix(from.1, to.1), mix(from.2, to.2)))
 }
 
-/// Draw the tray icon: a camera with a red lens while recording, with pause bars otherwise.
+/// Draw the tray icon: a clapperboard with a dot while recording, with pause bars otherwise.
 fn draw_icon(size: usize, recording: bool) -> Vec<u8> {
     const SS: usize = 4; // supersampling per axis
     let mut px = vec![0u8; size * size * 4];
